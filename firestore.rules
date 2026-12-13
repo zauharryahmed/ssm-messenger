@@ -42,7 +42,7 @@ service cloud.firestore {
     // Validation blueprint: UserProfile (private PII isolated to owner)
     function isValidUserProfile(data) {
       return data.keys().hasAll(['uid', 'email', 'pin', 'displayName', 'avatarColor', 'about', 'isOnline', 'lastSeen']) &&
-        data.keys().hasOnly(['uid', 'email', 'pin', 'displayName', 'avatarColor', 'about', 'photoURL', 'blockedUsers', 'isOnline', 'lastSeen']) &&
+        data.keys().hasOnly(['uid', 'email', 'pin', 'displayName', 'avatarColor', 'about', 'photoURL', 'blockedUsers', 'fcmToken', 'isOnline', 'lastSeen']) &&
         isValidId(data.uid) &&
         data.uid == request.auth.uid &&
         data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
@@ -52,6 +52,7 @@ service cloud.firestore {
         data.about is string && data.about.size() <= 160 &&
         (!('photoURL' in data) || isValidPhotoUrl(data.photoURL)) &&
         (!('blockedUsers' in data) || (data.blockedUsers is list && data.blockedUsers.size() <= 500)) &&
+        (!('fcmToken' in data) || data.fcmToken == null || (data.fcmToken is string && data.fcmToken.size() <= 4096)) &&
         data.isOnline is bool &&
         data.lastSeen is timestamp;
     }
@@ -163,7 +164,7 @@ service cloud.firestore {
         incoming().email == existing().email &&
         incoming().pin == existing().pin &&
         incoming().lastSeen == request.time &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'about', 'avatarColor', 'photoURL', 'blockedUsers', 'isOnline', 'lastSeen']);
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'about', 'avatarColor', 'photoURL', 'blockedUsers', 'fcmToken', 'isOnline', 'lastSeen']);
       allow delete: if isValidId(userId) && isOwner(userId);
     }
 

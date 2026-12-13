@@ -11,13 +11,14 @@ import {
 } from 'firebase/firestore';
 import { auth, db, isFirebaseConfigured } from './firebase.js';
 import type { ChatThread, StoryGroup, TextStory, UserProfile } from './types/chat';
-import { ensureUserProfile, updatePresence } from './services/ssmService';
+import { ensureUserProfile, saveUserFcmToken, updatePresence } from './services/ssmService';
 import { OperationType, handleFirestoreError } from './utils/firestoreErrors';
 import {
   playNotificationSound,
   requestNotificationPermission,
   showBrowserNotification,
 } from './utils/notificationUtils';
+import { resolveDeviceFcmToken } from './utils/pushTokenUtils';
 import { LanguageProvider, useTranslation } from './i18n/LanguageContext';
 import { AddContactModal } from './components/AddContactModal';
 import { AuthScreen } from './components/AuthScreen';
@@ -395,6 +396,7 @@ function MessengerApp() {
         setCurrentUser({
           ...data,
           photoURL: data.photoURL ?? null,
+          fcmToken: data.fcmToken ?? null,
           blockedUsers: Array.isArray(data.blockedUsers) ? data.blockedUsers : [],
         });
       },
@@ -486,14 +488,31 @@ function MessengerApp() {
     };
   }, [currentUser?.pin, currentUser?.uid]);
 
-  // Request browser Notification permission right after login
+  // Request browser Notification permission and register device FCM token right after login
   useEffect(() => {
     if (!currentUser?.uid) {
       chatsInitializedRef.current = false;
       chatBaselineRef.current.clear();
       return;
     }
-    void requestNotificationPermission();
+
+    let cancelled = false;
+    const uid = currentUser.uid;
+
+    const syncDevicePushToken = async () => {
+      await requestNotificationPermission();
+      const token = await resolveDeviceFcmToken();
+      if (cancelled || !token) return;
+      if (currentUserRef.current?.fcmToken !== token) {
+        await saveUserFcmToken(uid, token);
+      }
+    };
+
+    void syncDevicePushToken();
+
+    return () => {
+      cancelled = true;
+    };
   }, [currentUser?.uid]);
 
   // Real-time chat threads listener + Incoming Message Notifications (ignoring blocked users)

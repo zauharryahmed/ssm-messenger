@@ -47,6 +47,7 @@ export async function fetchUserProfile(uid: string): Promise<UserProfile | null>
     return {
       ...data,
       photoURL: data.photoURL ?? null,
+      fcmToken: data.fcmToken ?? null,
       blockedUsers: Array.isArray(data.blockedUsers) ? data.blockedUsers : [],
     };
   } catch (error) {
@@ -104,6 +105,7 @@ export async function ensureUserProfile(
     return {
       ...existingProfile,
       photoURL: existingProfile.photoURL ?? null,
+      fcmToken: existingProfile.fcmToken ?? null,
       blockedUsers: Array.isArray(existingProfile.blockedUsers)
         ? existingProfile.blockedUsers
         : [],
@@ -192,6 +194,49 @@ export async function updatePresence(
   } catch (error) {
     // Ignore transient presence errors on signout/unload
     console.warn('Pembaruan status kehadiran tertunda:', error);
+  }
+}
+
+export async function saveUserFcmToken(uid: string, fcmToken: string): Promise<void> {
+  const cleanToken = fcmToken.trim();
+  if (!uid || !cleanToken) return;
+
+  try {
+    await updateDoc(doc(db, 'users', uid), {
+      fcmToken: cleanToken,
+      lastSeen: serverTimestamp(),
+    });
+  } catch (error) {
+    console.warn('Gagal menyimpan token notifikasi perangkat:', error);
+  }
+}
+
+async function dispatchPushNotification(params: {
+  recipientUid: string;
+  senderName: string;
+  messageText: string;
+  chatId: string;
+}): Promise<void> {
+  if (typeof window === 'undefined' || typeof fetch !== 'function') return;
+
+  try {
+    const idToken = await auth.currentUser?.getIdToken().catch(() => '');
+    await fetch('/api/send-push', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+      },
+      body: JSON.stringify({
+        recipientUid: params.recipientUid,
+        senderName: params.senderName,
+        messageText: params.messageText,
+        chatId: params.chatId,
+      }),
+      keepalive: true,
+    });
+  } catch {
+    // Fire-and-forget: never block or fail chat delivery if push API is unreachable
   }
 }
 
@@ -541,6 +586,13 @@ export async function sendChatMessage(params: SendMessageParams): Promise<void> 
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `chats/${chatId}/messages`);
   }
+
+  void dispatchPushNotification({
+    recipientUid,
+    senderName: sender.displayName,
+    messageText: previewText.slice(0, 300),
+    chatId,
+  });
 }
 
 export async function markMessagesAsRead(

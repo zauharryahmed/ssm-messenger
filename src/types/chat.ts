@@ -9,6 +9,7 @@ export interface UserProfile {
   about: string;
   photoURL?: string | null;
   blockedUsers?: string[];
+  fcmToken?: string | null;
   isOnline: boolean;
   lastSeen: Timestamp | null;
 }

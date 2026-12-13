@@ -2,13 +2,11 @@ import React, { useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { ArrowLeft, Check, Copy, Mail, Pencil, Save, X } from 'lucide-react';
 import type { UserProfile } from '../types/chat';
-import { demoUpdateProfileDetails } from '../services/demoService';
 import { updateProfileDetails } from '../services/ssmService';
 import { Avatar } from './Avatar';
 
 interface ProfileDrawerProps {
   isOpen: boolean;
-  isDemoMode: boolean;
   user: UserProfile;
   onClose: () => void;
   onProfileUpdated: (updated: Partial<UserProfile>) => void;
@@ -16,7 +14,6 @@ interface ProfileDrawerProps {
 
 export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
   isOpen,
-  isDemoMode,
   user,
   onClose,
   onProfileUpdated,
@@ -65,9 +62,7 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
 
     setSaving(true);
     try {
-      const updated = isDemoMode
-        ? demoUpdateProfileDetails(displayName, about)
-        : await updateProfileDetails(user.uid, user.pin, displayName, about);
+      const updated = await updateProfileDetails(user.uid, user.pin, displayName, about);
       onProfileUpdated(updated);
       setSaveMessage('Profil berhasil diperbarui.');
       window.setTimeout(() => setSaveMessage(null), 2600);

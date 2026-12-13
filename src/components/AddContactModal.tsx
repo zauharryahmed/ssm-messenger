@@ -11,18 +11,12 @@ import {
   X,
 } from 'lucide-react';
 import type { PinDirectoryEntry, UserProfile } from '../types/chat';
-import {
-  DEMO_SAMPLE_CONTACTS,
-  demoCreateOrOpenChat,
-  demoSearchUserByPin,
-} from '../services/demoService';
 import { createOrOpenChat, searchUserByPin } from '../services/ssmService';
 import { isValidPinFormat, normalizePinInput } from '../utils/pinUtils';
 import { Avatar } from './Avatar';
 
 interface AddContactModalProps {
   isOpen: boolean;
-  isDemoMode: boolean;
   currentUser: UserProfile;
   onClose: () => void;
   onChatStarted: (chatId: string) => void;
@@ -32,7 +26,6 @@ type ModalTab = 'pin' | 'scan';
 
 export const AddContactModal: React.FC<AddContactModalProps> = ({
   isOpen,
-  isDemoMode,
   currentUser,
   onClose,
   onChatStarted,
@@ -99,9 +92,7 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({
 
       setSearching(true);
       try {
-        const result = isDemoMode
-          ? demoSearchUserByPin(normalized)
-          : await searchUserByPin(normalized);
+        const result = await searchUserByPin(normalized);
         if (!result) {
           setErrorMsg(`Pengguna dengan PIN ${normalized} tidak ditemukan.`);
         } else if (result.uid === currentUser.uid) {
@@ -115,7 +106,7 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({
         setSearching(false);
       }
     },
-    [currentUser.pin, currentUser.uid, isDemoMode]
+    [currentUser.pin, currentUser.uid]
   );
 
   // Start / stop rear camera when switching to Scan QR tab
@@ -233,9 +224,7 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({
     setStartingChat(true);
     setErrorMsg(null);
     try {
-      const chatId = isDemoMode
-        ? demoCreateOrOpenChat(currentUser, foundContact)
-        : await createOrOpenChat(currentUser, foundContact);
+      const chatId = await createOrOpenChat(currentUser, foundContact);
       onChatStarted(chatId);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Gagal memulai obrolan.');
@@ -348,23 +337,6 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({
                 <p className="mt-1.5 text-xs text-[#667781]">
                   PIN Anda: <span className="font-mono-pin font-semibold text-[#111B21]">{currentUser.pin}</span>
                 </p>
-                {isDemoMode && (
-                  <p className="mt-1 text-xs text-[#008069]">
-                    PIN kontak demo untuk dicoba:{' '}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const samplePin = DEMO_SAMPLE_CONTACTS[1].pin;
-                        setPinInput(samplePin);
-                        void executePinSearch(samplePin);
-                      }}
-                      className="font-mono-pin font-semibold underline cursor-pointer"
-                    >
-                      {DEMO_SAMPLE_CONTACTS[1].pin}
-                    </button>{' '}
-                    ({DEMO_SAMPLE_CONTACTS[1].displayName})
-                  </p>
-                )}
               </div>
             </form>
           ) : (

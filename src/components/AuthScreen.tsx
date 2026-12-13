@@ -9,7 +9,6 @@ import {
   ArrowRight,
   Eye,
   EyeOff,
-  HardDrive,
   KeyRound,
   Lock,
   Mail,
@@ -22,14 +21,12 @@ import { SsmLogo } from './SsmLogo';
 
 interface AuthScreenProps {
   onPendingDisplayName: (name: string) => void;
-  onEnterDemoMode: () => void;
 }
 
 type AuthTab = 'login' | 'register';
 
 export const AuthScreen: React.FC<AuthScreenProps> = ({
   onPendingDisplayName,
-  onEnterDemoMode,
 }) => {
   const [activeTab, setActiveTab] = useState<AuthTab>('login');
   const [displayName, setDisplayName] = useState('');
@@ -67,7 +64,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
 
     if (!isFirebaseConfigured) {
       setErrorMsg(
-        'Konfigurasi Firebase masih menggunakan placeholder di src/firebase.js. Lengkapi kredensial Anda atau gunakan tombol Demo Mode (LocalStorage) di bawah.'
+        'Konfigurasi Firebase masih menggunakan placeholder di src/firebase.js. Lengkapi kredensial proyek Firebase Anda terlebih dahulu.'
       );
       return;
     }
@@ -129,8 +126,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                   <code className="font-mono-pin text-xs">projectId</code>,{' '}
                   <code className="font-mono-pin text-xs">storageBucket</code>,{' '}
                   <code className="font-mono-pin text-xs">messagingSenderId</code>, dan{' '}
-                  <code className="font-mono-pin text-xs">appId</code> dengan proyek Firebase Anda. Atau langsung uji aplikasi memakai{' '}
-                  <strong>Demo Mode (LocalStorage)</strong> di bawah tanpa perlu akun Firebase.
+                  <code className="font-mono-pin text-xs">appId</code> dengan proyek Firebase Anda, lalu aktifkan{' '}
+                  <strong>Authentication (Email/Password)</strong> dan <strong>Firestore Database</strong>.
                 </p>
               </div>
             </div>
@@ -352,25 +349,6 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 )}
               </button>
             </form>
-
-            <div className="relative my-5 flex items-center">
-              <div className="flex-1 border-t border-[#E6ECE9]" />
-              <span className="px-3 text-xs text-[#667781]">atau uji langsung</span>
-              <div className="flex-1 border-t border-[#E6ECE9]" />
-            </div>
-
-            <button
-              type="button"
-              onClick={onEnterDemoMode}
-              disabled={loading}
-              className="w-full py-2.5 px-4 rounded-xl border border-[#008069]/35 bg-[#F4FBF7] hover:bg-[#E7F7EE] text-[#006B57] text-sm font-semibold flex items-center justify-center gap-2.5 transition-colors cursor-pointer min-h-[46px]"
-            >
-              <HardDrive className="w-4 h-4 text-[#008069]" />
-              <span>Demo Mode (LocalStorage)</span>
-            </button>
-            <p className="mt-2 text-center text-xs text-[#667781]">
-              Uji seluruh fitur PIN, QR, obrolan, foto, dan lokasi secara lokal tanpa akun Google Cloud.
-            </p>
           </div>
         </div>
       </div>

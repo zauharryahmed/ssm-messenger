@@ -31,14 +31,6 @@ import {
   markChatAsRead,
   sendChatMessage,
 } from '../services/ssmService';
-import {
-  demoDeleteOwnMessage,
-  demoMarkChatAsRead,
-  demoSendChatMessage,
-  getDemoContactByPin,
-  getDemoMessages,
-  subscribeDemoChanges,
-} from '../services/demoService';
 import { OperationType, handleFirestoreError } from '../utils/firestoreErrors';
 import { compressImageToBase64 } from '../utils/imageUtils';
 import { Avatar } from './Avatar';
@@ -46,7 +38,6 @@ import { MessageBubble } from './MessageBubble';
 import { SsmLogo } from './SsmLogo';
 
 interface ChatWindowProps {
-  isDemoMode: boolean;
   currentUser: UserProfile;
   activeChat: ChatThread | null;
   lightboxImage: string | null;
@@ -88,7 +79,6 @@ function formatLastSeen(entry: PinDirectoryEntry | null): string {
 }
 
 export const ChatWindow: React.FC<ChatWindowProps> = ({
-  isDemoMode,
   currentUser,
   activeChat,
   lightboxImage,
@@ -108,6 +98,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
   const [actionError, setActionError] = useState<string | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const messagesContainerRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const textInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -120,7 +111,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
     about: '',
   };
 
-  // Real-time messages listener (Demo LocalStorage or Firestore)
+  // Real-time messages listener
   useEffect(() => {
     if (!activeChat?.id) {
       setMessages([]);
@@ -129,12 +120,6 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
 
     setReplyTo(null);
     setActionError(null);
-
-    if (isDemoMode) {
-      const load = () => setMessages(getDemoMessages(activeChat.id));
-      load();
-      return subscribeDemoChanges(load);
-    }
 
     const path = `chats/${activeChat.id}/messages`;
     const msgQuery = query(
@@ -158,7 +143,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
     );
 
     return unsubscribe;
-  }, [activeChat?.id, isDemoMode]);
+  }, [activeChat?.id]);
 
   // Real-time contact online presence listener via pinDirectory/{pin}
   useEffect(() => {
@@ -166,12 +151,6 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
     if (!contactPin) {
       setContactPresence(null);
       return;
-    }
-
-    if (isDemoMode) {
-      const load = () => setContactPresence(getDemoContactByPin(contactPin));
-      load();
-      return subscribeDemoChanges(load);
     }
 
     const path = `pinDirectory/${contactPin}`;
@@ -188,7 +167,52 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
     );
 
     return unsubscribe;
-  }, [fallbackContact.pin, isDemoMode]);
+  }, [fallbackContact.pin]);
+
+  const scrollToBottomInstant = () => {
+    const container = messagesContainerRef.current;
+    if (container) {
+      container.scrollTop = container.scrollHeight;
+    }
+    messagesEndRef.current?.scrollIntoView({ behavior: 'auto' });
+  };
+
+  // Handle virtual keyboard resize/scroll in Android WebView via visualViewport
+  useEffect(() => {
+    const root = document.documentElement;
+    const vv = window.visualViewport;
+
+    const syncViewportMetrics = () => {
+      if (vv) {
+        root.style.setProperty('--ssm-vv-height', `${Math.round(vv.height)}px`);
+        root.style.setProperty('--ssm-vv-top', `${Math.round(vv.offsetTop)}px`);
+      } else {
+        root.style.setProperty('--ssm-vv-height', `${window.innerHeight}px`);
+        root.style.setProperty('--ssm-vv-top', '0px');
+      }
+      requestAnimationFrame(() => {
+        scrollToBottomInstant();
+      });
+    };
+
+    syncViewportMetrics();
+
+    if (vv) {
+      vv.addEventListener('resize', syncViewportMetrics);
+      vv.addEventListener('scroll', syncViewportMetrics);
+    }
+    window.addEventListener('resize', syncViewportMetrics);
+
+    return () => {
+      if (vv) {
+        vv.removeEventListener('resize', syncViewportMetrics);
+        vv.removeEventListener('scroll', syncViewportMetrics);
+      }
+      window.removeEventListener('resize', syncViewportMetrics);
+      root.style.removeProperty('--ssm-vv-height');
+      root.style.removeProperty('--ssm-vv-top');
+    };
+  }, [activeChat?.id]);
 
   // Auto-scroll to bottom on new messages
   useEffect(() => {
@@ -207,16 +231,12 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
       const currentUnreadCount = activeChat.unreadCount?.[currentUser.uid] ?? 0;
 
       if (unreadIncoming.length > 0 || currentUnreadCount > 0) {
-        if (isDemoMode) {
-          demoMarkChatAsRead(activeChat.id, currentUser.uid);
-        } else {
-          void markChatAsRead(
-            activeChat.id,
-            currentUser.uid,
-            unreadIncoming,
-            currentUnreadCount
-          );
-        }
+        void markChatAsRead(
+          activeChat.id,
+          currentUser.uid,
+          unreadIncoming,
+          currentUnreadCount
+        );
       }
     };
 
@@ -225,7 +245,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
     return () => {
       document.removeEventListener('visibilitychange', flushReadReceipts);
     };
-  }, [activeChat?.id, activeChat?.unreadCount, currentUser.uid, isDemoMode, messages]);
+  }, [activeChat?.id, activeChat?.unreadCount, currentUser.uid, messages]);
 
   if (!activeChat) {
     return (
@@ -300,20 +320,15 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
     setReplyTo(null);
 
     try {
-      const payload = {
+      await sendChatMessage({
         chatId: activeChat.id,
         sender: currentUser,
         recipientUid: otherUid,
         recipientDetails,
-        type: 'text' as const,
+        type: 'text',
         text: trimmed,
         replyTo: activeReply,
-      };
-      if (isDemoMode) {
-        demoSendChatMessage(payload);
-      } else {
-        await sendChatMessage(payload);
-      }
+      });
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Gagal mengirim pesan.');
       setTextInput(trimmed);
@@ -338,21 +353,16 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
       setTextInput('');
       setReplyTo(null);
 
-      const payload = {
+      await sendChatMessage({
         chatId: activeChat.id,
         sender: currentUser,
         recipientUid: otherUid,
         recipientDetails,
-        type: 'image' as const,
+        type: 'image',
         text: caption,
         imageData: compressedBase64,
         replyTo: activeReply,
-      };
-      if (isDemoMode) {
-        demoSendChatMessage(payload);
-      } else {
-        await sendChatMessage(payload);
-      }
+      });
     } catch (err) {
       setActionError(
         err instanceof Error ? err.message : 'Gagal memproses atau mengirim foto.'
@@ -376,24 +386,19 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
         try {
           const activeReply = replyTo;
           setReplyTo(null);
-          const payload = {
+          await sendChatMessage({
             chatId: activeChat.id,
             sender: currentUser,
             recipientUid: otherUid,
             recipientDetails,
-            type: 'location' as const,
+            type: 'location',
             text: 'Lokasi terkini',
             location: {
               lat: position.coords.latitude,
               lng: position.coords.longitude,
             },
             replyTo: activeReply,
-          };
-          if (isDemoMode) {
-            demoSendChatMessage(payload);
-          } else {
-            await sendChatMessage(payload);
-          }
+          });
         } catch (err) {
           setActionError(
             err instanceof Error ? err.message : 'Gagal membagikan lokasi.'
@@ -437,18 +442,14 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
     if (message.senderId !== currentUser.uid || message.isDeleted) return;
     const isLast = messages[messages.length - 1]?.id === message.id;
     try {
-      if (isDemoMode) {
-        demoDeleteOwnMessage(activeChat.id, message.id, isLast);
-      } else {
-        await deleteOwnMessage(activeChat.id, message.id, isLast);
-      }
+      await deleteOwnMessage(activeChat.id, message.id, isLast);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Gagal menghapus pesan.');
     }
   };
 
   return (
-    <section className="flex-1 flex flex-col h-full min-w-0 bg-[#EFEAE2]">
+    <section className="flex-1 flex flex-col h-[var(--ssm-vv-height,100dvh)] md:h-full min-h-0 min-w-0 bg-[#EFEAE2]">
       {/* Active Contact Header */}
       <header className="bg-[#F0F2F5] px-3 sm:px-4 py-2.5 border-b border-[#E2E6E9] flex items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -485,7 +486,10 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
       </header>
 
       {/* Message Stream */}
-      <div className="flex-1 overflow-y-auto ssm-scroll ssm-chat-wallpaper px-3 sm:px-6 py-4 space-y-2">
+      <div
+        ref={messagesContainerRef}
+        className="flex-1 min-h-0 overflow-y-auto ssm-scroll ssm-chat-wallpaper px-3 sm:px-6 py-4 space-y-2"
+      >
         {messages.length === 0 ? (
           <div className="h-full flex items-center justify-center">
             <div className="bg-white/90 backdrop-blur-xs border border-black/5 rounded-2xl px-5 py-3.5 text-center max-w-xs shadow-2xs">
@@ -605,6 +609,11 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
           type="text"
           value={textInput}
           onChange={(e) => setTextInput(e.target.value)}
+          onFocus={() => {
+            window.setTimeout(() => {
+              scrollToBottomInstant();
+            }, 120);
+          }}
           placeholder="Ketik pesan..."
           maxLength={4000}
           className="flex-1 min-w-0 px-4 py-2.5 rounded-xl bg-white border border-black/5 text-sm text-[#111B21] placeholder:text-[#8696A0] focus:outline-none focus:ring-2 focus:ring-[#008069]/20 min-h-[44px]"

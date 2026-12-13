@@ -10,14 +10,6 @@ import {
 import { auth, db, isFirebaseConfigured } from './firebase.js';
 import type { ChatThread, UserProfile } from './types/chat';
 import { ensureUserProfile, updatePresence } from './services/ssmService';
-import {
-  enterDemoMode,
-  exitDemoMode,
-  getDemoChats,
-  getDemoUser,
-  isDemoModeActive,
-  subscribeDemoChanges,
-} from './services/demoService';
 import { OperationType, handleFirestoreError } from './utils/firestoreErrors';
 import {
   playNotificationSound,
@@ -49,17 +41,10 @@ const BASE_HISTORY_STATE: SsmHistoryState = {
 };
 
 function MessengerApp() {
-  const [isDemoMode, setIsDemoMode] = useState<boolean>(() => isDemoModeActive());
-  const [authReady, setAuthReady] = useState<boolean>(() =>
-    isDemoModeActive() || !isFirebaseConfigured
-  );
-  const [currentUser, setCurrentUser] = useState<UserProfile | null>(() =>
-    isDemoModeActive() ? getDemoUser() : null
-  );
+  const [authReady, setAuthReady] = useState<boolean>(() => !isFirebaseConfigured);
+  const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   const [profileLoading, setProfileLoading] = useState(false);
-  const [chats, setChats] = useState<ChatThread[]>(() =>
-    isDemoModeActive() ? getDemoChats() : []
-  );
+  const [chats, setChats] = useState<ChatThread[]>([]);
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isAddContactOpen, setIsAddContactOpen] = useState(false);
@@ -250,15 +235,8 @@ function MessengerApp() {
     }
   }, []);
 
-  // Firebase Auth listener (skipped in Demo Mode or when placeholders are active)
+  // Firebase Auth listener
   useEffect(() => {
-    if (isDemoMode) {
-      setCurrentUser(getDemoUser());
-      setAuthReady(true);
-      setProfileLoading(false);
-      return;
-    }
-
     if (!isFirebaseConfigured) {
       setCurrentUser(null);
       setChats([]);
@@ -293,11 +271,11 @@ function MessengerApp() {
     });
 
     return unsubscribe;
-  }, [commitNavState, isDemoMode]);
+  }, [commitNavState]);
 
-  // Live online/offline presence tracking (Firebase mode)
+  // Live online/offline presence tracking
   useEffect(() => {
-    if (isDemoMode || !isFirebaseConfigured) return;
+    if (!isFirebaseConfigured) return;
     if (!currentUser?.uid || !currentUser?.pin) return;
 
     const handleVisibilityChange = () => {
@@ -319,7 +297,7 @@ function MessengerApp() {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('pagehide', handlePageHide);
     };
-  }, [currentUser?.pin, currentUser?.uid, isDemoMode]);
+  }, [currentUser?.pin, currentUser?.uid]);
 
   // Request browser Notification permission right after login
   useEffect(() => {
@@ -331,7 +309,7 @@ function MessengerApp() {
     void requestNotificationPermission();
   }, [currentUser?.uid]);
 
-  // Real-time chat threads listener (Demo LocalStorage or Firestore) + Incoming Message Notifications
+  // Real-time chat threads listener + Incoming Message Notifications
   useEffect(() => {
     if (!authReady || !currentUser?.uid) return;
 
@@ -388,18 +366,6 @@ function MessengerApp() {
       }
     };
 
-    if (isDemoMode) {
-      const loadDemoChats = () => {
-        const list = getDemoChats();
-        setChats(list);
-        processIncomingNotifications(list);
-        const latestUser = getDemoUser();
-        if (latestUser) setCurrentUser(latestUser);
-      };
-      loadDemoChats();
-      return subscribeDemoChanges(loadDemoChats);
-    }
-
     if (!isFirebaseConfigured) return;
 
     const path = 'chats';
@@ -425,33 +391,14 @@ function MessengerApp() {
     );
 
     return unsubscribe;
-  }, [authReady, currentUser?.uid, handleOpenChat, isDemoMode]);
+  }, [authReady, currentUser?.uid, handleOpenChat]);
 
   const activeChat = useMemo(
     () => chats.find((c) => c.id === activeChatId) || null,
     [chats, activeChatId]
   );
 
-  const handleEnterDemoMode = () => {
-    const demoUser = enterDemoMode();
-    setIsDemoMode(true);
-    setCurrentUser(demoUser);
-    const demoChats = getDemoChats();
-    setChats(demoChats);
-    commitNavState(BASE_HISTORY_STATE, true);
-    setAuthReady(true);
-  };
-
   const handleLogout = async () => {
-    if (isDemoMode) {
-      exitDemoMode();
-      setIsDemoMode(false);
-      setCurrentUser(null);
-      setChats([]);
-      commitNavState(BASE_HISTORY_STATE, true);
-      return;
-    }
-
     if (currentUser) {
       await updatePresence(currentUser.uid, currentUser.pin, false);
     }
@@ -479,14 +426,13 @@ function MessengerApp() {
         onPendingDisplayName={(name) => {
           pendingDisplayNameRef.current = name;
         }}
-        onEnterDemoMode={handleEnterDemoMode}
       />
     );
   }
 
   return (
-    <div className="h-screen w-screen overflow-hidden bg-[#EAE6DF] md:p-3 lg:p-4 flex items-center justify-center">
-      <main className="w-full h-full max-w-[1440px] bg-white md:rounded-2xl md:shadow-xl md:border md:border-black/5 overflow-hidden flex">
+    <div className="fixed inset-x-0 top-[var(--ssm-vv-top,0px)] h-[var(--ssm-vv-height,100dvh)] w-full overflow-hidden bg-[#EAE6DF] md:p-3 lg:p-4 flex items-center justify-center">
+      <main className="w-full h-full max-w-[1440px] bg-white md:rounded-2xl md:shadow-xl md:border md:border-black/5 overflow-hidden flex min-h-0">
         {/* Left Sidebar (Hidden on < 768px when a chat is active) */}
         <div
           className={`${
@@ -511,7 +457,6 @@ function MessengerApp() {
           } flex-1 min-w-0 h-full`}
         >
           <ChatWindow
-            isDemoMode={isDemoMode}
             currentUser={currentUser}
             activeChat={activeChat}
             lightboxImage={lightboxImage}
@@ -526,7 +471,6 @@ function MessengerApp() {
 
       <ProfileDrawer
         isOpen={isProfileOpen}
-        isDemoMode={isDemoMode}
         user={currentUser}
         onClose={handleCloseProfile}
         onProfileUpdated={(updated) =>
@@ -536,7 +480,6 @@ function MessengerApp() {
 
       <AddContactModal
         isOpen={isAddContactOpen}
-        isDemoMode={isDemoMode}
         currentUser={currentUser}
         onClose={handleCloseAddContact}
         onChatStarted={handleChatStartedFromModal}

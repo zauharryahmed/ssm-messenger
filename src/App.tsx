@@ -672,6 +672,39 @@ function MessengerApp() {
     }
 
     void syncDevicePushToken();
+
+    // Retry every 3 seconds for up to 15 seconds until bridge is detected
+    let attempts = 0;
+    const maxAttempts = 5;
+    let timer: number | null = null;
+
+    const runBridgeSetup = () => {
+      attempts++;
+      try {
+        const w = window as any;
+        w.WebToApk?.setPushUser?.(currentUser.uid);
+        w.WebToApk?.setPushTag?.('user_id', currentUser.uid);
+        w.AppMint?.setPushUser?.(currentUser.uid);
+        w.AppMint?.setPushTag?.('user_id', currentUser.uid);
+        w.OneSignal?.login?.(currentUser.uid);
+        w.OneSignal?.User?.addAlias?.('external_id', currentUser.uid);
+        w.OneSignal?.User?.addTag?.('user_id', currentUser.uid);
+      } catch {
+        // Ignore bridge errors
+      }
+
+      if (attempts < maxAttempts) {
+        timer = window.setTimeout(runBridgeSetup, 3000);
+      }
+    };
+
+    runBridgeSetup();
+
+    return () => {
+      if (timer !== null) {
+        window.clearTimeout(timer);
+      }
+    };
   }, [currentUser?.uid, syncDevicePushToken]);
 
   // Real-time chat threads listener + Incoming Message Notifications (ignoring blocked users)

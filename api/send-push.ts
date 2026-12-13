@@ -85,7 +85,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       priority: 10,
     };
 
-    const oneSignalRes = await fetch('https://api.onesignal.com/notifications', {
+    let oneSignalRes = await fetch('https://api.onesignal.com/notifications', {
       method: 'POST',
       headers: {
         Authorization: `Key ${oneSignalRestApiKey}`,
@@ -94,21 +94,70 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       body: JSON.stringify(oneSignalPayload),
     });
 
-    const responseBody = await oneSignalRes.text().catch(() => '');
-    console.log('[send-push] OneSignal Response:', {
+    let responseBody = await oneSignalRes.text().catch(() => '');
+    console.log('[send-push] OneSignal Response (Primary):', {
       status: oneSignalRes.status,
       body: responseBody,
     });
 
-    if (!oneSignalRes.ok) {
-      throw new Error(`OneSignal API error ${oneSignalRes.status}: ${responseBody}`);
-    }
-
-    let parsedJson: unknown = {};
+    let parsedJson: any = {};
     try {
       parsedJson = JSON.parse(responseBody);
     } catch {
       // Ignore parse error
+    }
+
+    const hasErrors = Boolean(parsedJson?.errors);
+    const recipientsCount =
+      typeof parsedJson?.recipients === 'number'
+        ? parsedJson.recipients
+        : parsedJson?.id
+        ? 1
+        : 0;
+
+    if (!oneSignalRes.ok || hasErrors || recipientsCount === 0) {
+      console.log('[send-push] Primary request returned 0 recipients or errors. Trying fallback with tag filters...');
+      const fallbackPayload = {
+        app_id: oneSignalAppId,
+        target_channel: 'push',
+        filters: [
+          { field: 'tag', key: 'user_id', relation: '=', value: recipientUid },
+        ],
+        headings: {
+          en: senderName,
+        },
+        contents: {
+          en: messageText,
+        },
+        android_sound: 'default',
+        priority: 10,
+      };
+
+      const fallbackRes = await fetch('https://api.onesignal.com/notifications', {
+        method: 'POST',
+        headers: {
+          Authorization: `Key ${oneSignalRestApiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(fallbackPayload),
+      });
+
+      const fallbackBody = await fallbackRes.text().catch(() => '');
+      console.log('[send-push] OneSignal Response (Fallback Tag Filter):', {
+        status: fallbackRes.status,
+        body: fallbackBody,
+      });
+
+      if (!fallbackRes.ok) {
+        throw new Error(`OneSignal fallback API error ${fallbackRes.status}: ${fallbackBody}`);
+      }
+
+      try {
+        parsedJson = JSON.parse(fallbackBody);
+      } catch {
+        // Ignore parse error
+      }
+      oneSignalRes = fallbackRes;
     }
 
     res.status(200).json({ ok: true, recipientUid, response: parsedJson });

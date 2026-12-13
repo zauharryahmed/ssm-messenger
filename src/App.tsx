@@ -403,29 +403,83 @@ function MessengerApp() {
     return unsubscribe;
   }, [authReady, currentUser?.uid]);
 
-  // Live online/offline presence tracking
+  // Live online/offline presence tracking with 25s foreground heartbeat
   useEffect(() => {
     if (!isFirebaseConfigured) return;
     if (!currentUser?.uid || !currentUser?.pin) return;
 
-    const handleVisibilityChange = () => {
-      const user = currentUserRef.current;
-      if (!user) return;
-      void updatePresence(user.uid, user.pin, !document.hidden);
+    let heartbeatId: number | null = null;
+
+    const stopHeartbeat = () => {
+      if (heartbeatId !== null) {
+        window.clearInterval(heartbeatId);
+        heartbeatId = null;
+      }
     };
 
-    const handlePageHide = () => {
+    const startHeartbeat = () => {
+      stopHeartbeat();
+      heartbeatId = window.setInterval(() => {
+        const user = currentUserRef.current;
+        if (!user || document.visibilityState !== 'visible') return;
+        void updatePresence(user.uid, user.pin, true);
+      }, 25_000);
+    };
+
+    const markOnline = () => {
+      const user = currentUserRef.current;
+      if (!user) return;
+      void updatePresence(user.uid, user.pin, true);
+      startHeartbeat();
+    };
+
+    const markOffline = () => {
+      stopHeartbeat();
       const user = currentUserRef.current;
       if (!user) return;
       void updatePresence(user.uid, user.pin, false);
     };
 
+    // Initial check when app loads in foreground
+    if (document.visibilityState === 'visible') {
+      markOnline();
+    } else {
+      markOffline();
+    }
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        markOnline();
+      } else {
+        markOffline();
+      }
+    };
+
+    const handlePageHide = () => {
+      markOffline();
+    };
+
+    const handleWindowBlur = () => {
+      markOffline();
+    };
+
+    const handleWindowFocus = () => {
+      if (document.visibilityState === 'visible') {
+        markOnline();
+      }
+    };
+
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('pagehide', handlePageHide);
+    window.addEventListener('blur', handleWindowBlur);
+    window.addEventListener('focus', handleWindowFocus);
 
     return () => {
+      stopHeartbeat();
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('pagehide', handlePageHide);
+      window.removeEventListener('blur', handleWindowBlur);
+      window.removeEventListener('focus', handleWindowFocus);
     };
   }, [currentUser?.pin, currentUser?.uid]);
 
@@ -743,6 +797,14 @@ function MessengerApp() {
           <ChatWindow
             currentUser={currentUser}
             activeChat={activeChat}
+            isChatVisible={
+              Boolean(activeChat) &&
+              !isProfileOpen &&
+              !isAddContactOpen &&
+              !isStoryCreatorOpen &&
+              storyViewerGroupIndex === null &&
+              !lightboxImage
+            }
             lightboxImage={lightboxImage}
             onOpenLightbox={handleOpenLightbox}
             onCloseLightbox={handleCloseLightbox}

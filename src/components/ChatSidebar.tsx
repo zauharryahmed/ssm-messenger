@@ -1,7 +1,18 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { doc, onSnapshot } from 'firebase/firestore';
 import { LogOut, Plus, QrCode, Search, UserPlus, X } from 'lucide-react';
-import type { ChatThread, StoryGroup, UserProfile } from '../types/chat';
+import { db, isFirebaseConfigured } from '../firebase.js';
+import type {
+  ChatThread,
+  PinDirectoryEntry,
+  StoryGroup,
+  UserProfile,
+} from '../types/chat';
 import { useTranslation } from '../i18n/LanguageContext';
+import {
+  formatContactPresence,
+  isContactEffectivelyOnline,
+} from '../utils/presenceUtils';
 import { Avatar } from './Avatar';
 import { SsmLogo } from './SsmLogo';
 
@@ -73,11 +84,58 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
 }) => {
   const { t, language } = useTranslation();
   const [searchQuery, setSearchQuery] = useState('');
+  const [presenceByPin, setPresenceByPin] = useState<Record<string, PinDirectoryEntry>>({});
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const locale = language === 'id' ? 'id-ID' : 'en-US';
   const blockedSet = useMemo(
     () => new Set(currentUser.blockedUsers || []),
     [currentUser.blockedUsers]
   );
+
+  // Tick local clock every 5s so stale >45s contacts automatically flip from Online to Last seen
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 5_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  // Subscribe to contact presence in pinDirectory/{pin}
+  const contactPinsKey = useMemo(() => {
+    const pins = new Set<string>();
+    chats.forEach((chat) => {
+      const otherUid = chat.participants.find((uid) => uid !== currentUser.uid) || '';
+      const pin = chat.participantDetails?.[otherUid]?.pin;
+      if (pin) pins.add(pin);
+    });
+    return Array.from(pins).sort().join(',');
+  }, [chats, currentUser.uid]);
+
+  useEffect(() => {
+    if (!isFirebaseConfigured || !contactPinsKey) {
+      setPresenceByPin({});
+      return;
+    }
+
+    const pins = contactPinsKey.split(',').filter(Boolean);
+    const unsubscribes = pins.map((pin) =>
+      onSnapshot(
+        doc(db, 'pinDirectory', pin),
+        (snap) => {
+          if (!snap.exists()) return;
+          const entry = snap.data() as PinDirectoryEntry;
+          setPresenceByPin((prev) => ({ ...prev, [pin]: entry }));
+        },
+        () => {
+          // Ignore transient permission/offline read errors on individual presence docs
+        }
+      )
+    );
+
+    return () => {
+      unsubscribes.forEach((unsub) => unsub());
+    };
+  }, [contactPinsKey]);
 
   const filteredChats = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -116,7 +174,14 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
               color={currentUser.avatarColor}
               photoURL={currentUser.photoURL}
               size="md"
-              isOnline={true}
+              isOnline={
+                isContactEffectivelyOnline(
+                  currentUser.isOnline,
+                  currentUser.lastSeen,
+                  nowMs
+                ) ||
+                (currentUser.isOnline && document.visibilityState === 'visible')
+              }
               showOnlineIndicator
             />
           </button>
@@ -281,13 +346,25 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
             const isBlocked = blockedSet.has(otherUid);
             const unread = isBlocked ? 0 : chat.unreadCount?.[currentUser.uid] ?? 0;
             const isActive = chat.id === activeChatId;
+            const contactPresence = other.pin ? presenceByPin[other.pin] : undefined;
+            const contactIsOnline =
+              !isBlocked &&
+              isContactEffectivelyOnline(
+                contactPresence?.isOnline,
+                contactPresence?.lastSeen,
+                nowMs
+              );
+            const presenceLabel =
+              !isBlocked && contactPresence
+                ? formatContactPresence(contactPresence, t, locale, nowMs)
+                : null;
 
             return (
               <button
                 key={chat.id}
                 type="button"
                 onClick={() => onSelectChat(chat.id)}
-                className={`w-full px-3.5 py-3 flex items-center gap-3 text-left transition-colors cursor-pointer min-h-[68px] ${
+                className={`w-full px-3.5 py-3 flex items-center gap-3 text-left transition-colors cursor-pointer min-h-[72px] ${
                   isActive ? 'bg-[#F0F2F5]' : 'bg-white hover:bg-[#F7F9F8]'
                 }`}
               >
@@ -296,6 +373,8 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
                   color={other.avatarColor}
                   photoURL={other.photoURL}
                   size="md"
+                  isOnline={contactIsOnline}
+                  showOnlineIndicator={!isBlocked}
                 />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-baseline justify-between gap-2">
@@ -322,6 +401,17 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
                       </span>
                     )}
                   </div>
+                  {presenceLabel && (
+                    <p
+                      className={`text-[11px] truncate mt-0.5 ${
+                        contactIsOnline
+                          ? 'text-[#008069] font-medium'
+                          : 'text-[#667781]'
+                      }`}
+                    >
+                      {presenceLabel}
+                    </p>
+                  )}
                 </div>
               </button>
             );

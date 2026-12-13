@@ -32,12 +32,16 @@ import type {
 import {
   blockUser,
   deleteOwnMessage,
-  markChatAsRead,
+  markMessagesAsRead,
   sendChatMessage,
   unblockUser,
 } from '../services/ssmService';
 import { OperationType, handleFirestoreError } from '../utils/firestoreErrors';
 import { compressImageToBase64 } from '../utils/imageUtils';
+import {
+  formatContactPresence,
+  isContactEffectivelyOnline,
+} from '../utils/presenceUtils';
 import { useTranslation } from '../i18n/LanguageContext';
 import { Avatar } from './Avatar';
 import { MessageBubble } from './MessageBubble';
@@ -46,6 +50,7 @@ import { SsmLogo } from './SsmLogo';
 interface ChatWindowProps {
   currentUser: UserProfile;
   activeChat: ChatThread | null;
+  isChatVisible: boolean;
   lightboxImage: string | null;
   onOpenLightbox: (src: string) => void;
   onCloseLightbox: () => void;
@@ -58,6 +63,7 @@ interface ChatWindowProps {
 export const ChatWindow: React.FC<ChatWindowProps> = ({
   currentUser,
   activeChat,
+  isChatVisible,
   lightboxImage,
   onOpenLightbox,
   onCloseLightbox,
@@ -70,7 +76,9 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
   const locale = language === 'id' ? 'id-ID' : 'en-US';
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [loadedChatId, setLoadedChatId] = useState<string | null>(null);
   const [contactPresence, setContactPresence] = useState<PinDirectoryEntry | null>(null);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [textInput, setTextInput] = useState('');
   const [replyTo, setReplyTo] = useState<MessageReplyTo | null>(null);
   const [sending, setSending] = useState(false);
@@ -109,48 +117,30 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
     otherUid && (currentUser.blockedUsers || []).includes(otherUid)
   );
 
-  const formatLastSeen = (entry: PinDirectoryEntry | null): string => {
-    if (!entry) return t.connecting;
-    if (entry.isOnline) return t.online;
-    if (!entry.lastSeen) return t.offline;
-    try {
-      const date = entry.lastSeen.toDate();
-      const time = date.toLocaleTimeString(locale, {
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: false,
-      });
-      const now = new Date();
-      const isToday =
-        date.getDate() === now.getDate() &&
-        date.getMonth() === now.getMonth() &&
-        date.getFullYear() === now.getFullYear();
-
-      if (isToday) {
-        return t.lastSeenTodayAt.replace('{time}', time);
-      }
-      const dayStr = date.toLocaleDateString(locale, {
-        day: 'numeric',
-        month: 'short',
-      });
-      return t.lastSeenDateAt.replace('{date}', dayStr).replace('{time}', time);
-    } catch {
-      return t.offline;
-    }
-  };
+  // Tick local clock every 5s so stale >45s contacts automatically switch from Online to Last seen
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 5_000);
+    return () => window.clearInterval(id);
+  }, []);
 
   // Real-time messages listener
   useEffect(() => {
     if (!activeChat?.id) {
       setMessages([]);
+      setLoadedChatId(null);
       return;
     }
 
+    const currentChatId = activeChat.id;
+    setMessages([]);
+    setLoadedChatId(null);
     setReplyTo(null);
     setActionError(null);
     setHeaderMenuOpen(false);
 
-    const path = `chats/${activeChat.id}/messages`;
+    const path = `chats/${currentChatId}/messages`;
     const msgQuery = query(
       collection(db, path),
       orderBy('timestamp', 'asc'),
@@ -165,6 +155,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
           ...(d.data() as Omit<ChatMessage, 'id'>),
         }));
         setMessages(list);
+        setLoadedChatId(currentChatId);
       },
       (error) => {
         handleFirestoreError(error, OperationType.LIST, path);
@@ -289,20 +280,34 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages.length, activeChat?.id]);
 
-  // Automatically mark incoming sent messages as read when the chat is visible
+  // Mark incoming messages as read ONLY when this sender's chat is rendered, input is mounted & visible on screen, and document is visible
   useEffect(() => {
-    if (!activeChat?.id || isContactBlocked) return;
+    if (
+      !activeChat?.id ||
+      !otherUid ||
+      loadedChatId !== activeChat.id ||
+      isContactBlocked ||
+      !isChatVisible
+    ) {
+      return;
+    }
 
-    const flushReadReceipts = () => {
-      if (document.hidden) return;
+    const triggerMarkMessagesAsRead = () => {
+      if (document.visibilityState !== 'visible') return;
+      const inputEl = textInputRef.current;
+      if (!inputEl || !inputEl.isConnected || inputEl.offsetParent === null) {
+        return;
+      }
+
       const unreadIncoming = messages.filter(
-        (m) => m.senderId !== currentUser.uid && m.status === 'sent'
+        (m) => m.senderId === otherUid && m.status === 'sent'
       );
       const currentUnreadCount = activeChat.unreadCount?.[currentUser.uid] ?? 0;
 
       if (unreadIncoming.length > 0 || currentUnreadCount > 0) {
-        void markChatAsRead(
+        void markMessagesAsRead(
           activeChat.id,
+          otherUid,
           currentUser.uid,
           unreadIncoming,
           currentUnreadCount
@@ -310,12 +315,29 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
       }
     };
 
-    flushReadReceipts();
-    document.addEventListener('visibilitychange', flushReadReceipts);
-    return () => {
-      document.removeEventListener('visibilitychange', flushReadReceipts);
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        triggerMarkMessagesAsRead();
+      }
     };
-  }, [activeChat?.id, activeChat?.unreadCount, currentUser.uid, isContactBlocked, messages]);
+
+    triggerMarkMessagesAsRead();
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('focus', handleVisibilityChange);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('focus', handleVisibilityChange);
+    };
+  }, [
+    activeChat?.id,
+    activeChat?.unreadCount,
+    currentUser.uid,
+    isChatVisible,
+    isContactBlocked,
+    loadedChatId,
+    messages,
+    otherUid,
+  ]);
 
   if (!activeChat) {
     return (
@@ -603,7 +625,14 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
             color={displayContactColor}
             photoURL={displayContactPhoto}
             size="md"
-            isOnline={!isContactBlocked && Boolean(contactPresence?.isOnline)}
+            isOnline={
+              !isContactBlocked &&
+              isContactEffectivelyOnline(
+                contactPresence?.isOnline,
+                contactPresence?.lastSeen,
+                nowMs
+              )
+            }
             showOnlineIndicator
           />
 
@@ -616,8 +645,21 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
                 PIN: {displayContactPin}
               </span>
               <span aria-hidden="true">·</span>
-              <span className="truncate">
-                {isContactBlocked ? t.blockedBadge : formatLastSeen(contactPresence)}
+              <span
+                className={`truncate ${
+                  !isContactBlocked &&
+                  isContactEffectivelyOnline(
+                    contactPresence?.isOnline,
+                    contactPresence?.lastSeen,
+                    nowMs
+                  )
+                    ? 'text-[#008069] font-medium'
+                    : ''
+                }`}
+              >
+                {isContactBlocked
+                  ? t.blockedBadge
+                  : formatContactPresence(contactPresence, t, locale, nowMs)}
               </span>
             </div>
           </div>

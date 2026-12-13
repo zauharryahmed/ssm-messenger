@@ -543,19 +543,23 @@ export async function sendChatMessage(params: SendMessageParams): Promise<void> 
   }
 }
 
-export async function markChatAsRead(
+export async function markMessagesAsRead(
   chatId: string,
+  senderUid: string,
   currentUid: string,
   unreadMessages: ChatMessage[],
   currentUnreadCount: number
 ): Promise<void> {
-  if (unreadMessages.length === 0 && currentUnreadCount === 0) return;
+  const targetMessages = unreadMessages.filter(
+    (msg) => msg.senderId === senderUid && msg.status === 'sent'
+  );
+  if (targetMessages.length === 0 && currentUnreadCount === 0) return;
 
   const batch = writeBatch(db);
   let hasWrites = false;
 
   // Batch up to 400 updates safely per commit
-  unreadMessages.slice(0, 400).forEach((msg) => {
+  targetMessages.slice(0, 400).forEach((msg) => {
     const msgRef = doc(db, 'chats', chatId, 'messages', msg.id);
     batch.update(msgRef, { status: 'read' });
     hasWrites = true;

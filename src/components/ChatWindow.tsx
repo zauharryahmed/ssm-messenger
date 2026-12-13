@@ -105,6 +105,12 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const textInputRef = useRef<HTMLInputElement | null>(null);
   const focusTimerRef = useRef<number | null>(null);
+  const initialHeightRef = useRef<number>(
+    typeof window !== 'undefined'
+      ? window.visualViewport?.height || window.innerHeight
+      : 0
+  );
+  const isInputFocusedRef = useRef<boolean>(false);
 
   const otherUid =
     activeChat?.participants.find((uid) => uid !== currentUser.uid) || '';
@@ -181,13 +187,22 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
     messagesEndRef.current?.scrollIntoView({ behavior: 'auto' });
   };
 
+  // Capture initial viewport height on component mount (and refresh if viewport grows when unfocused)
+  useEffect(() => {
+    initialHeightRef.current = window.visualViewport?.height || window.innerHeight;
+  }, []);
+
   // Handle virtual keyboard resize/scroll in Android WebView via visualViewport
   useEffect(() => {
     const vv = window.visualViewport;
 
     const syncViewportMetrics = () => {
-      const heightPx = vv ? Math.round(vv.height) : window.innerHeight;
-      const topPx = vv ? Math.round(vv.offsetTop) : 0;
+      const heightPx = Math.round(vv ? vv.height : window.innerHeight);
+      const topPx = Math.round(vv ? vv.offsetTop : 0);
+
+      if (!isInputFocusedRef.current && heightPx > initialHeightRef.current) {
+        initialHeightRef.current = heightPx;
+      }
 
       document.documentElement.style.setProperty('--ssm-vv-height', `${heightPx}px`);
       document.documentElement.style.setProperty('--ssm-vv-top', `${topPx}px`);
@@ -200,8 +215,8 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
         }
       }
 
-      // If WebView actually shrank visualViewport.height, disable the 42vh fallback padding
-      if (vv && vv.height < window.innerHeight - 50) {
+      // If viewport already shrank > 120px vs initial height, disable fallback padding to prevent double space
+      if (initialHeightRef.current - heightPx > 120) {
         setNeedsKeyboardPadding(false);
       }
 
@@ -476,23 +491,28 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
 
   const handleInputFocus = () => {
     setIsInputFocused(true);
+    isInputFocusedRef.current = true;
     if (focusTimerRef.current !== null) {
       window.clearTimeout(focusTimerRef.current);
     }
 
     focusTimerRef.current = window.setTimeout(() => {
-      const vv = window.visualViewport;
+      if (!isInputFocusedRef.current) return;
+      const currentHeight = window.visualViewport?.height || window.innerHeight;
       const isMobileOrTouch = window.innerWidth < 768 || navigator.maxTouchPoints > 0;
-      const didNotShrink = !vv || vv.height >= window.innerHeight - 50;
+      const didShrinkSignificantly = initialHeightRef.current - currentHeight > 120;
 
-      if (isMobileOrTouch && didNotShrink) {
+      if (didShrinkSignificantly) {
+        setNeedsKeyboardPadding(false);
+      } else if (isMobileOrTouch) {
         setNeedsKeyboardPadding(true);
       }
       scrollToBottomInstant();
-    }, 300);
+    }, 350);
   };
 
   const handleInputBlur = () => {
+    isInputFocusedRef.current = false;
     if (focusTimerRef.current !== null) {
       window.clearTimeout(focusTimerRef.current);
       focusTimerRef.current = null;
@@ -505,7 +525,8 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
     <section
       ref={chatSectionRef}
       style={{
-        paddingBottom: isInputFocused && needsKeyboardPadding ? '42vh' : '0px',
+        paddingBottom:
+          isInputFocused && needsKeyboardPadding ? 'min(290px, 38vh)' : '0px',
       }}
       className="flex-1 flex flex-col h-full min-h-0 min-w-0 bg-[#EFEAE2]"
     >

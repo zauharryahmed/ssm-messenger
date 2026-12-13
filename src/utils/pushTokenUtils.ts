@@ -17,8 +17,10 @@ export interface NativePushBridge {
   setPushUser?: (uid: string) => unknown;
   setPushTag?: (tag: string) => unknown;
   getPushUser?: () => unknown;
+  getPushTags?: () => unknown;
   showNotification?: (title: string, body: string) => unknown;
   notify?: (title: string, body: string) => unknown;
+  scheduleNotification?: (id: number, title: string, body: string, delaySec: number) => unknown;
   vibrate?: (pattern: number | number[]) => unknown;
   getFcmToken?: () => string | Promise<string>;
   getPushToken?: () => string | Promise<string>;
@@ -124,26 +126,88 @@ export function registerAppMintNativeBridge(uid: string): boolean {
 }
 
 /**
- * Fires an instant native Android notification via window.WebToApk.showNotification / notify.
+ * Tries all possible official signature formats for window.WebToApk native notifications safely.
  */
-export function showAppMintNativeNotification(title: string, body: string): boolean {
-  if (typeof window === 'undefined' || !window.WebToApk) return false;
+export function triggerNativeNotification(title: string, body: string): { success: boolean; error?: string } {
+  if (typeof window === 'undefined' || !window.WebToApk) {
+    return { success: false, error: 'window.WebToApk bridge not found' };
+  }
   const bridge = window.WebToApk;
+  const notifId = Date.now() % 100_000;
+  let executed = false;
+  const errors: string[] = [];
 
   try {
     if (typeof bridge.showNotification === 'function') {
-      bridge.showNotification(title, body);
-      return true;
+      try {
+        (bridge.showNotification as unknown as (id: number, t: string, b: string) => void)(
+          notifId,
+          title,
+          body
+        );
+        executed = true;
+      } catch (e1) {
+        errors.push(String(e1));
+        try {
+          (
+            bridge.showNotification as unknown as (arg: Record<string, unknown>) => void
+          )({ id: notifId, title, body, text: body });
+          executed = true;
+        } catch (e2) {
+          errors.push(String(e2));
+        }
+      }
     }
-    if (typeof bridge.notify === 'function') {
-      bridge.notify(title, body);
-      return true;
-    }
-  } catch {
-    // Ignore native notification errors
+  } catch (e) {
+    errors.push(String(e));
   }
 
-  return false;
+  try {
+    if (typeof bridge.notify === 'function') {
+      try {
+        bridge.notify(title, body);
+        executed = true;
+      } catch (e1) {
+        errors.push(String(e1));
+        try {
+          (bridge.notify as unknown as (arg: Record<string, unknown>) => void)({ title, body });
+          executed = true;
+        } catch (e2) {
+          errors.push(String(e2));
+        }
+      }
+    }
+  } catch (e) {
+    errors.push(String(e));
+  }
+
+  try {
+    if (typeof bridge.scheduleNotification === 'function') {
+      bridge.scheduleNotification(notifId, title, body, 1);
+      executed = true;
+    }
+  } catch (e) {
+    errors.push(String(e));
+  }
+
+  try {
+    bridge.vibrate?.(300);
+  } catch {
+    // Ignore vibrate error
+  }
+
+  if (executed) {
+    return { success: true };
+  }
+  return { success: false, error: errors.join('; ') || 'All native notification calls failed' };
+}
+
+/**
+ * Fires an instant native Android notification via window.WebToApk.showNotification / notify.
+ */
+export function showAppMintNativeNotification(title: string, body: string): boolean {
+  const res = triggerNativeNotification(title, body);
+  return res.success;
 }
 
 /**

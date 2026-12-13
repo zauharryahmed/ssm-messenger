@@ -31,6 +31,7 @@ import { compressAvatarToBase64 } from '../utils/imageUtils';
 import { useTranslation } from '../i18n/LanguageContext';
 import type { LanguagePreference } from '../i18n/translations';
 import type { PushNotificationStatus } from '../utils/pushTokenUtils';
+import { triggerNativeNotification } from '../utils/pushTokenUtils';
 import { Avatar } from './Avatar';
 
 interface ProfileDrawerProps {
@@ -68,6 +69,11 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
   const avatarFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [unblockingUid, setUnblockingUid] = useState<string | null>(null);
+
+  const [testNotifStatus, setTestNotifStatus] = useState<{
+    success: boolean;
+    message: string;
+  } | null>(null);
 
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [deletePassword, setDeletePassword] = useState('');
@@ -663,11 +669,21 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
                     <p className="font-mono text-[10px] text-[#111B21] bg-white border border-black/5 rounded-lg px-2 py-1 break-all">
                       {(() => {
                         try {
-                          const res = window.WebToApk?.getPushUser?.();
-                          if (res !== undefined) {
-                            return typeof res === 'string' ? res : JSON.stringify(res);
-                          }
-                          return 'undefined';
+                          const userObj = window.WebToApk?.getPushUser?.();
+                          const tagsObj = window.WebToApk?.getPushTags?.();
+                          const userStr =
+                            userObj !== undefined
+                              ? typeof userObj === 'string'
+                                ? userObj
+                                : JSON.stringify(userObj)
+                              : 'undefined';
+                          const tagsStr =
+                            tagsObj !== undefined
+                              ? typeof tagsObj === 'string'
+                                ? tagsObj
+                                : JSON.stringify(tagsObj)
+                              : 'undefined';
+                          return `user: ${userStr} | tags: ${tagsStr}`;
                         } catch (e) {
                           return String(e);
                         }
@@ -678,22 +694,35 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      try {
-                        window.WebToApk?.showNotification?.(
-                          'Tes SSM',
-                          'Notifikasi Native Berhasil!'
-                        );
-                        window.WebToApk?.notify?.('Tes SSM', 'Notifikasi Native Berhasil!');
-                        window.WebToApk?.vibrate?.(300);
-                      } catch (e) {
-                        console.warn('Test native notification failed:', e);
+                      const res = triggerNativeNotification('Tes SSM', 'Notifikasi Native Berhasil!');
+                      if (res.success) {
+                        setTestNotifStatus({
+                          success: true,
+                          message: 'Perintah dikirim ke WebToApk',
+                        });
+                      } else {
+                        setTestNotifStatus({
+                          success: false,
+                          message: `Gagal: ${res.error || 'Unknown error'}`,
+                        });
                       }
+                      window.setTimeout(() => setTestNotifStatus(null), 3500);
                     }}
                     className="mt-2 w-full py-2 px-3 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                   >
                     <Bell className="w-3.5 h-3.5" />
                     <span>{t.testNativeNotifBtn}</span>
                   </button>
+
+                  {testNotifStatus && (
+                    <p
+                      className={`text-[11px] font-medium text-center mt-1 ${
+                        testNotifStatus.success ? 'text-[#008069]' : 'text-red-600'
+                      }`}
+                    >
+                      {testNotifStatus.message}
+                    </p>
+                  )}
                 </div>
               );
             })()}

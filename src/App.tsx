@@ -19,6 +19,11 @@ import {
   subscribeDemoChanges,
 } from './services/demoService';
 import { OperationType, handleFirestoreError } from './utils/firestoreErrors';
+import {
+  playNotificationSound,
+  requestNotificationPermission,
+  showBrowserNotification,
+} from './utils/notificationUtils';
 import { AddContactModal } from './components/AddContactModal';
 import { AuthScreen } from './components/AuthScreen';
 import { ChatSidebar } from './components/ChatSidebar';
@@ -62,11 +67,20 @@ function MessengerApp() {
 
   const pendingDisplayNameRef = useRef<string | undefined>(undefined);
   const currentUserRef = useRef<UserProfile | null>(null);
+  const activeChatIdRef = useRef<string | null>(null);
   const navStateRef = useRef<SsmHistoryState>(BASE_HISTORY_STATE);
+  const chatsInitializedRef = useRef<boolean>(false);
+  const chatBaselineRef = useRef<Map<string, { unread: number; lastTs: number }>>(
+    new Map()
+  );
 
   useEffect(() => {
     currentUserRef.current = currentUser;
   }, [currentUser]);
+
+  useEffect(() => {
+    activeChatIdRef.current = activeChatId;
+  }, [activeChatId]);
 
   useEffect(() => {
     navStateRef.current = {
@@ -307,13 +321,78 @@ function MessengerApp() {
     };
   }, [currentUser?.pin, currentUser?.uid, isDemoMode]);
 
-  // Real-time chat threads listener (Demo LocalStorage or Firestore)
+  // Request browser Notification permission right after login
+  useEffect(() => {
+    if (!currentUser?.uid) {
+      chatsInitializedRef.current = false;
+      chatBaselineRef.current.clear();
+      return;
+    }
+    void requestNotificationPermission();
+  }, [currentUser?.uid]);
+
+  // Real-time chat threads listener (Demo LocalStorage or Firestore) + Incoming Message Notifications
   useEffect(() => {
     if (!authReady || !currentUser?.uid) return;
 
+    const uid = currentUser.uid;
+    chatsInitializedRef.current = false;
+    chatBaselineRef.current.clear();
+
+    const processIncomingNotifications = (list: ChatThread[]) => {
+      if (!chatsInitializedRef.current) {
+        const initialMap = new Map<string, { unread: number; lastTs: number }>();
+        list.forEach((chat) => {
+          initialMap.set(chat.id, {
+            unread: chat.unreadCount?.[uid] ?? 0,
+            lastTs: chat.lastMessageTimestamp?.toMillis?.() ?? 0,
+          });
+        });
+        chatBaselineRef.current = initialMap;
+        chatsInitializedRef.current = true;
+        return;
+      }
+
+      const nextMap = new Map<string, { unread: number; lastTs: number }>();
+      let shouldPlaySound = false;
+
+      list.forEach((chat) => {
+        const prev = chatBaselineRef.current.get(chat.id);
+        const currentUnread = chat.unreadCount?.[uid] ?? 0;
+        const currentTs = chat.lastMessageTimestamp?.toMillis?.() ?? 0;
+
+        nextMap.set(chat.id, { unread: currentUnread, lastTs: currentTs });
+
+        // Detect new incoming message from the other participant (never self-sent, never historical)
+        if (currentUnread > (prev?.unread ?? 0)) {
+          shouldPlaySound = true;
+
+          const isInactiveChat =
+            activeChatIdRef.current !== chat.id || document.hidden;
+          if (isInactiveChat) {
+            const otherUid = chat.participants.find((p) => p !== uid) || '';
+            const senderName =
+              chat.participantDetails?.[otherUid]?.displayName || 'Pesan Baru';
+            const messageBody = chat.lastMessage || 'Mengirim pesan baru';
+            showBrowserNotification(senderName, messageBody, () => {
+              handleOpenChat(chat.id);
+            });
+          }
+        }
+      });
+
+      chatBaselineRef.current = nextMap;
+
+      if (shouldPlaySound) {
+        playNotificationSound();
+      }
+    };
+
     if (isDemoMode) {
       const loadDemoChats = () => {
-        setChats(getDemoChats());
+        const list = getDemoChats();
+        setChats(list);
+        processIncomingNotifications(list);
         const latestUser = getDemoUser();
         if (latestUser) setCurrentUser(latestUser);
       };
@@ -326,7 +405,7 @@ function MessengerApp() {
     const path = 'chats';
     const chatsQuery = query(
       collection(db, path),
-      where('participants', 'array-contains', currentUser.uid),
+      where('participants', 'array-contains', uid),
       limit(50)
     );
 
@@ -338,6 +417,7 @@ function MessengerApp() {
           ...(d.data() as Omit<ChatThread, 'id'>),
         }));
         setChats(list);
+        processIncomingNotifications(list);
       },
       (error) => {
         handleFirestoreError(error, OperationType.LIST, path);
@@ -345,7 +425,7 @@ function MessengerApp() {
     );
 
     return unsubscribe;
-  }, [authReady, currentUser?.uid, isDemoMode]);
+  }, [authReady, currentUser?.uid, handleOpenChat, isDemoMode]);
 
   const activeChat = useMemo(
     () => chats.find((c) => c.id === activeChatId) || null,

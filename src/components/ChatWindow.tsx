@@ -195,26 +195,36 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages.length, activeChat?.id]);
 
-  // Automatically mark incoming sent messages as read
+  // Automatically mark incoming sent messages as read when the chat is visible
   useEffect(() => {
     if (!activeChat?.id) return;
-    const unreadIncoming = messages.filter(
-      (m) => m.senderId !== currentUser.uid && m.status === 'sent'
-    );
-    const currentUnreadCount = activeChat.unreadCount?.[currentUser.uid] ?? 0;
 
-    if (unreadIncoming.length > 0 || currentUnreadCount > 0) {
-      if (isDemoMode) {
-        demoMarkChatAsRead(activeChat.id, currentUser.uid);
-      } else {
-        void markChatAsRead(
-          activeChat.id,
-          currentUser.uid,
-          unreadIncoming,
-          currentUnreadCount
-        );
+    const flushReadReceipts = () => {
+      if (document.hidden) return;
+      const unreadIncoming = messages.filter(
+        (m) => m.senderId !== currentUser.uid && m.status === 'sent'
+      );
+      const currentUnreadCount = activeChat.unreadCount?.[currentUser.uid] ?? 0;
+
+      if (unreadIncoming.length > 0 || currentUnreadCount > 0) {
+        if (isDemoMode) {
+          demoMarkChatAsRead(activeChat.id, currentUser.uid);
+        } else {
+          void markChatAsRead(
+            activeChat.id,
+            currentUser.uid,
+            unreadIncoming,
+            currentUnreadCount
+          );
+        }
       }
-    }
+    };
+
+    flushReadReceipts();
+    document.addEventListener('visibilitychange', flushReadReceipts);
+    return () => {
+      document.removeEventListener('visibilitychange', flushReadReceipts);
+    };
   }, [activeChat?.id, activeChat?.unreadCount, currentUser.uid, isDemoMode, messages]);
 
   if (!activeChat) {

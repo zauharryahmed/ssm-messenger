@@ -96,11 +96,15 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
   const [uploadingImage, setUploadingImage] = useState(false);
   const [sharingLocation, setSharingLocation] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [isInputFocused, setIsInputFocused] = useState(false);
+  const [needsKeyboardPadding, setNeedsKeyboardPadding] = useState(false);
 
+  const chatSectionRef = useRef<HTMLElement | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const messagesContainerRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const textInputRef = useRef<HTMLInputElement | null>(null);
+  const focusTimerRef = useRef<number | null>(null);
 
   const otherUid =
     activeChat?.participants.find((uid) => uid !== currentUser.uid) || '';
@@ -179,17 +183,28 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
 
   // Handle virtual keyboard resize/scroll in Android WebView via visualViewport
   useEffect(() => {
-    const root = document.documentElement;
     const vv = window.visualViewport;
 
     const syncViewportMetrics = () => {
-      if (vv) {
-        root.style.setProperty('--ssm-vv-height', `${Math.round(vv.height)}px`);
-        root.style.setProperty('--ssm-vv-top', `${Math.round(vv.offsetTop)}px`);
-      } else {
-        root.style.setProperty('--ssm-vv-height', `${window.innerHeight}px`);
-        root.style.setProperty('--ssm-vv-top', '0px');
+      const heightPx = vv ? Math.round(vv.height) : window.innerHeight;
+      const topPx = vv ? Math.round(vv.offsetTop) : 0;
+
+      document.documentElement.style.setProperty('--ssm-vv-height', `${heightPx}px`);
+      document.documentElement.style.setProperty('--ssm-vv-top', `${topPx}px`);
+
+      if (chatSectionRef.current) {
+        if (window.innerWidth < 768) {
+          chatSectionRef.current.style.height = `${heightPx}px`;
+        } else {
+          chatSectionRef.current.style.height = '100%';
+        }
       }
+
+      // If WebView actually shrank visualViewport.height, disable the 42vh fallback padding
+      if (vv && vv.height < window.innerHeight - 50) {
+        setNeedsKeyboardPadding(false);
+      }
+
       requestAnimationFrame(() => {
         scrollToBottomInstant();
       });
@@ -209,10 +224,21 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
         vv.removeEventListener('scroll', syncViewportMetrics);
       }
       window.removeEventListener('resize', syncViewportMetrics);
-      root.style.removeProperty('--ssm-vv-height');
-      root.style.removeProperty('--ssm-vv-top');
+      if (focusTimerRef.current !== null) {
+        window.clearTimeout(focusTimerRef.current);
+        focusTimerRef.current = null;
+      }
     };
   }, [activeChat?.id]);
+
+  // Re-scroll when stubborn keyboard fallback padding changes
+  useEffect(() => {
+    if (isInputFocused && needsKeyboardPadding) {
+      requestAnimationFrame(() => {
+        scrollToBottomInstant();
+      });
+    }
+  }, [isInputFocused, needsKeyboardPadding]);
 
   // Auto-scroll to bottom on new messages
   useEffect(() => {
@@ -448,8 +474,41 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
     }
   };
 
+  const handleInputFocus = () => {
+    setIsInputFocused(true);
+    if (focusTimerRef.current !== null) {
+      window.clearTimeout(focusTimerRef.current);
+    }
+
+    focusTimerRef.current = window.setTimeout(() => {
+      const vv = window.visualViewport;
+      const isMobileOrTouch = window.innerWidth < 768 || navigator.maxTouchPoints > 0;
+      const didNotShrink = !vv || vv.height >= window.innerHeight - 50;
+
+      if (isMobileOrTouch && didNotShrink) {
+        setNeedsKeyboardPadding(true);
+      }
+      scrollToBottomInstant();
+    }, 300);
+  };
+
+  const handleInputBlur = () => {
+    if (focusTimerRef.current !== null) {
+      window.clearTimeout(focusTimerRef.current);
+      focusTimerRef.current = null;
+    }
+    setIsInputFocused(false);
+    setNeedsKeyboardPadding(false);
+  };
+
   return (
-    <section className="flex-1 flex flex-col h-[var(--ssm-vv-height,100dvh)] md:h-full min-h-0 min-w-0 bg-[#EFEAE2]">
+    <section
+      ref={chatSectionRef}
+      style={{
+        paddingBottom: isInputFocused && needsKeyboardPadding ? '42vh' : '0px',
+      }}
+      className="flex-1 flex flex-col h-full min-h-0 min-w-0 bg-[#EFEAE2]"
+    >
       {/* Active Contact Header */}
       <header className="bg-[#F0F2F5] px-3 sm:px-4 py-2.5 border-b border-[#E2E6E9] flex items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -609,11 +668,8 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
           type="text"
           value={textInput}
           onChange={(e) => setTextInput(e.target.value)}
-          onFocus={() => {
-            window.setTimeout(() => {
-              scrollToBottomInstant();
-            }, 120);
-          }}
+          onFocus={handleInputFocus}
+          onBlur={handleInputBlur}
           placeholder="Ketik pesan..."
           maxLength={4000}
           className="flex-1 min-w-0 px-4 py-2.5 rounded-xl bg-white border border-black/5 text-sm text-[#111B21] placeholder:text-[#8696A0] focus:outline-none focus:ring-2 focus:ring-[#008069]/20 min-h-[44px]"

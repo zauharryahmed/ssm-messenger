@@ -53,6 +53,7 @@ function MessengerApp() {
   const pendingDisplayNameRef = useRef<string | undefined>(undefined);
   const currentUserRef = useRef<UserProfile | null>(null);
   const activeChatIdRef = useRef<string | null>(null);
+  const appShellRef = useRef<HTMLDivElement | null>(null);
   const navStateRef = useRef<SsmHistoryState>(BASE_HISTORY_STATE);
   const chatsInitializedRef = useRef<boolean>(false);
   const chatBaselineRef = useRef<Map<string, { unread: number; lastTs: number }>>(
@@ -406,6 +407,40 @@ function MessengerApp() {
     await signOut(auth);
   };
 
+  // Explicitly resize & position fixed main container on Android WebView visualViewport changes
+  useEffect(() => {
+    const syncAppViewport = () => {
+      const el = appShellRef.current;
+      const vv = window.visualViewport;
+      const heightPx = vv ? Math.round(vv.height) : window.innerHeight;
+      const topPx = vv ? Math.round(vv.offsetTop) : 0;
+
+      if (el) {
+        el.style.height = `${heightPx}px`;
+        el.style.top = `${topPx}px`;
+      }
+      document.documentElement.style.setProperty('--ssm-vv-height', `${heightPx}px`);
+      document.documentElement.style.setProperty('--ssm-vv-top', `${topPx}px`);
+    };
+
+    syncAppViewport();
+
+    const vv = window.visualViewport;
+    if (vv) {
+      vv.addEventListener('resize', syncAppViewport);
+      vv.addEventListener('scroll', syncAppViewport);
+    }
+    window.addEventListener('resize', syncAppViewport);
+
+    return () => {
+      if (vv) {
+        vv.removeEventListener('resize', syncAppViewport);
+        vv.removeEventListener('scroll', syncAppViewport);
+      }
+      window.removeEventListener('resize', syncAppViewport);
+    };
+  }, [authReady, profileLoading, currentUser?.uid]);
+
   if (!authReady || profileLoading) {
     return (
       <div className="min-h-screen bg-[#EAE6DF] flex flex-col items-center justify-center p-4">
@@ -431,7 +466,10 @@ function MessengerApp() {
   }
 
   return (
-    <div className="fixed inset-x-0 top-[var(--ssm-vv-top,0px)] h-[var(--ssm-vv-height,100dvh)] w-full overflow-hidden bg-[#EAE6DF] md:p-3 lg:p-4 flex items-center justify-center">
+    <div
+      ref={appShellRef}
+      className="fixed inset-0 w-full overflow-hidden bg-[#EAE6DF] md:p-3 lg:p-4 flex items-center justify-center"
+    >
       <main className="w-full h-full max-w-[1440px] bg-white md:rounded-2xl md:shadow-xl md:border md:border-black/5 overflow-hidden flex min-h-0">
         {/* Left Sidebar (Hidden on < 768px when a chat is active) */}
         <div

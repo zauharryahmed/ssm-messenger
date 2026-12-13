@@ -9,6 +9,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import type { ChatMessage } from '../types/chat';
+import { useTranslation } from '../i18n/LanguageContext';
 
 interface MessageBubbleProps {
   message: ChatMessage;
@@ -19,11 +20,11 @@ interface MessageBubbleProps {
   onImageClick: (imageSrc: string) => void;
 }
 
-function formatMessageTime(timestamp: ChatMessage['timestamp']): string {
+function formatMessageTime(timestamp: ChatMessage['timestamp'], locale: string): string {
   if (!timestamp) return '...';
   try {
     const date = timestamp.toDate();
-    return date.toLocaleTimeString('id-ID', {
+    return date.toLocaleTimeString(locale, {
       hour: '2-digit',
       minute: '2-digit',
       hour12: false,
@@ -41,7 +42,10 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
   onDelete,
   onImageClick,
 }) => {
+  const { t, language } = useTranslation();
   const [menuOpen, setMenuOpen] = useState(false);
+
+  const locale = language === 'id' ? 'id-ID' : 'en-US';
 
   const handleReplyClick = () => {
     setMenuOpen(false);
@@ -74,7 +78,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
             <button
               type="button"
               onClick={() => setMenuOpen((prev) => !prev)}
-              aria-label="Opsi pesan"
+              aria-label={t.msgOptionsAria}
               className={`w-7 h-7 rounded-full flex items-center justify-center shadow-xs cursor-pointer ${
                 isOwn
                   ? 'bg-[#D9FDD3]/95 hover:bg-[#c8f5c0] text-[#3B4A54]'
@@ -105,7 +109,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
                 className="w-full px-3.5 py-2 text-left text-sm text-[#111B21] hover:bg-[#F0F2F5] flex items-center gap-2.5 cursor-pointer min-h-[40px]"
               >
                 <Reply className="w-4 h-4 text-[#008069]" />
-                <span>Balas</span>
+                <span>{t.reply}</span>
               </button>
               {isOwn && (
                 <button
@@ -114,7 +118,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
                   className="w-full px-3.5 py-2 text-left text-sm text-red-600 hover:bg-red-50 flex items-center gap-2.5 cursor-pointer min-h-[40px]"
                 >
                   <Trash2 className="w-4 h-4" />
-                  <span>Hapus</span>
+                  <span>{t.delete}</span>
                 </button>
               )}
             </div>
@@ -135,9 +139,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
 
         {/* Message Body */}
         {message.isDeleted ? (
-          <p className="text-sm italic text-[#667781] pr-2">
-            🚫 Pesan ini telah dihapus
-          </p>
+          <p className="text-sm italic text-[#667781] pr-2">{t.msgDeletedText}</p>
         ) : (
           <div className="space-y-1.5">
             {message.type === 'image' && message.imageData && (
@@ -145,11 +147,11 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
                 type="button"
                 onClick={() => onImageClick(message.imageData!)}
                 className="block rounded-xl overflow-hidden bg-black/5 focus:outline-none focus:ring-2 focus:ring-[#008069] cursor-pointer"
-                aria-label={`Lihat foto dari ${senderName}`}
+                aria-label={`${t.msgPhotoAlt} - ${senderName}`}
               >
                 <img
                   src={message.imageData}
-                  alt="Lampiran foto"
+                  alt={t.msgPhotoAlt}
                   referrerPolicy="no-referrer"
                   className="max-h-72 w-full object-cover rounded-xl"
                 />
@@ -164,7 +166,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
                   </div>
                   <div className="min-w-0">
                     <p className="text-sm font-semibold text-[#111B21]">
-                      Lokasi Dibagikan
+                      {t.msgSharedLocation}
                     </p>
                     <p className="font-mono-pin text-[11px] text-[#54656F] mt-0.5">
                       {message.location.lat.toFixed(5)}, {message.location.lng.toFixed(5)}
@@ -177,7 +179,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
                   rel="noopener noreferrer"
                   className="w-full py-2 px-3 rounded-lg bg-[#008069] hover:bg-[#006B57] text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors min-h-[38px]"
                 >
-                  <span>Buka di Google Maps</span>
+                  <span>{t.msgOpenMaps}</span>
                   <ExternalLink className="w-3.5 h-3.5" />
                 </a>
               </div>
@@ -194,13 +196,13 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
         {/* Timestamp & Read Receipt */}
         <div className="mt-1 flex items-center justify-end gap-1 select-none">
           <span className="font-mono-pin text-[10.5px] text-[#667781] leading-none">
-            {formatMessageTime(message.timestamp)}
+            {formatMessageTime(message.timestamp, locale)}
           </span>
           {isOwn && !message.isDeleted && (
             <span
               className="inline-flex items-center"
-              aria-label={message.status === 'read' ? 'Dibaca' : 'Terkirim'}
-              title={message.status === 'read' ? 'Dibaca' : 'Terkirim'}
+              aria-label={message.status === 'read' ? t.msgReadStatus : t.msgSentStatus}
+              title={message.status === 'read' ? t.msgReadStatus : t.msgSentStatus}
             >
               {message.status === 'read' ? (
                 <CheckCheck className="w-3.5 h-3.5 text-[#53BDEB]" />

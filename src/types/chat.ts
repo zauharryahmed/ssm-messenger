@@ -7,6 +7,8 @@ export interface UserProfile {
   displayName: string;
   avatarColor: string;
   about: string;
+  photoURL?: string | null;
+  blockedUsers?: string[];
   isOnline: boolean;
   lastSeen: Timestamp | null;
 }
@@ -17,6 +19,7 @@ export interface PinDirectoryEntry {
   displayName: string;
   avatarColor: string;
   about: string;
+  photoURL?: string | null;
   isOnline: boolean;
   lastSeen: Timestamp | null;
 }
@@ -26,6 +29,7 @@ export interface ChatParticipantDetail {
   pin: string;
   avatarColor: string;
   about: string;
+  photoURL?: string | null;
 }
 
 export interface ChatThread {
@@ -62,4 +66,24 @@ export interface ChatMessage {
   isDeleted: boolean;
   timestamp: Timestamp | null;
   status: MessageStatus;
+}
+
+export interface TextStory {
+  id: string;
+  uid: string;
+  displayName: string;
+  photoURL?: string | null;
+  avatarColor?: string;
+  text: string;
+  bgColor: string;
+  createdAt: Timestamp | null;
+  expiresAt: Timestamp;
+}
+
+export interface StoryGroup {
+  uid: string;
+  displayName: string;
+  photoURL?: string | null;
+  avatarColor?: string;
+  stories: TextStory[];
 }

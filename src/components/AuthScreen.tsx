@@ -17,6 +17,7 @@ import {
   User,
 } from 'lucide-react';
 import { auth, isFirebaseConfigured } from '../firebase.js';
+import { useTranslation } from '../i18n/LanguageContext';
 import { SsmLogo } from './SsmLogo';
 
 interface AuthScreenProps {
@@ -28,6 +29,7 @@ type AuthTab = 'login' | 'register';
 export const AuthScreen: React.FC<AuthScreenProps> = ({
   onPendingDisplayName,
 }) => {
+  const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState<AuthTab>('login');
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
@@ -40,21 +42,21 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     const code = (err as { code?: string })?.code || '';
     switch (code) {
       case 'auth/operation-not-allowed':
-        return 'Metode masuk Email/Kata Sandi belum diaktifkan di Firebase Console (Authentication -> Sign-in method).';
+        return t.authErrOperationNotAllowed;
       case 'auth/email-already-in-use':
-        return 'Email ini sudah terdaftar. Silakan masuk menggunakan tab Masuk.';
+        return t.authErrEmailInUse;
       case 'auth/invalid-email':
-        return 'Format alamat email tidak valid.';
+        return t.authErrInvalidEmail;
       case 'auth/weak-password':
-        return 'Kata sandi minimal harus 6 karakter.';
+        return t.authErrWeakPassword;
       case 'auth/user-not-found':
       case 'auth/wrong-password':
       case 'auth/invalid-credential':
-        return 'Email atau kata sandi tidak sesuai. Periksa kembali data Anda.';
+        return t.authErrInvalidCredential;
       case 'auth/too-many-requests':
-        return 'Terlalu banyak percobaan masuk. Tunggu beberapa saat sebelum mencoba lagi.';
+        return t.authErrTooManyRequests;
       default:
-        return err instanceof Error ? err.message : 'Terjadi kesalahan saat autentikasi.';
+        return err instanceof Error ? err.message : t.authErrGeneric;
     }
   };
 
@@ -63,26 +65,24 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     setErrorMsg(null);
 
     if (!isFirebaseConfigured) {
-      setErrorMsg(
-        'Konfigurasi Firebase masih menggunakan placeholder di src/firebase.js. Lengkapi kredensial proyek Firebase Anda terlebih dahulu.'
-      );
+      setErrorMsg(t.authErrPlaceholderConfig);
       return;
     }
 
     const cleanEmail = email.trim();
     if (!cleanEmail) {
-      setErrorMsg('Masukkan alamat email Anda.');
+      setErrorMsg(t.authErrEmailRequired);
       return;
     }
     if (password.length < 6) {
-      setErrorMsg('Kata sandi minimal 6 karakter.');
+      setErrorMsg(t.authErrPasswordMin);
       return;
     }
 
     if (activeTab === 'register') {
       const cleanName = displayName.trim();
       if (!cleanName) {
-        setErrorMsg('Nama tampilan wajib diisi.');
+        setErrorMsg(t.authErrDisplayNameRequired);
         return;
       }
       onPendingDisplayName(cleanName);
@@ -115,19 +115,14 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             <div className="flex items-start gap-3">
               <AlertCircle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
               <div className="text-sm leading-relaxed">
-                <p className="font-semibold">Panduan Konfigurasi Firebase (src/firebase.js)</p>
+                <p className="font-semibold">{t.authFirebaseBannerTitle}</p>
                 <p className="mt-1 text-amber-900">
-                  Konfigurasi Firebase saat ini masih berupa placeholder manual. Buka berkas{' '}
+                  {t.authFirebaseBannerBodyPrefix}{' '}
                   <code className="font-mono-pin bg-amber-100 px-1.5 py-0.5 rounded text-xs">
                     src/firebase.js
                   </code>{' '}
-                  lalu ganti <code className="font-mono-pin text-xs">apiKey</code>,{' '}
-                  <code className="font-mono-pin text-xs">authDomain</code>,{' '}
-                  <code className="font-mono-pin text-xs">projectId</code>,{' '}
-                  <code className="font-mono-pin text-xs">storageBucket</code>,{' '}
-                  <code className="font-mono-pin text-xs">messagingSenderId</code>, dan{' '}
-                  <code className="font-mono-pin text-xs">appId</code> dengan proyek Firebase Anda, lalu aktifkan{' '}
-                  <strong>Authentication (Email/Password)</strong> dan <strong>Firestore Database</strong>.
+                  {t.authFirebaseBannerBodyMid}{' '}
+                  <strong>{t.authFirebaseBannerBodySuffix}</strong>
                 </p>
               </div>
             </div>
@@ -143,19 +138,19 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 <SsmLogo size={48} className="shrink-0 shadow-xs rounded-[14px]" />
                 <div>
                   <h1 className="font-display text-xl font-bold text-[#111B21] tracking-tight">
-                    SSM
+                    {t.appName}
                   </h1>
                   <p className="text-xs font-medium text-[#008069]">
-                    Sapa Sapa Messenger
+                    {t.appSubtitle}
                   </p>
                 </div>
               </div>
 
               <h2 className="mt-7 font-display text-2xl font-bold text-[#111B21] leading-snug text-balance">
-                Sapa Aman Pakai PIN &amp; QR
+                {t.appTagline}
               </h2>
               <p className="mt-3 text-sm text-[#54656F] leading-relaxed">
-                Hubungkan obrolan real-time tanpa membagikan nomor telepon pribadi. Setiap akun otomatis mendapatkan PIN 10 karakter unik dan kode QR pribadi.
+                {t.authHeroDesc}
               </p>
 
               <div className="mt-7 space-y-4">
@@ -164,9 +159,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                     <KeyRound className="w-4 h-4" />
                   </div>
                   <div>
-                    <p className="text-sm font-semibold text-[#111B21]">PIN 10 Karakter Unik</p>
+                    <p className="text-sm font-semibold text-[#111B21]">{t.authFeaturePinTitle}</p>
                     <p className="text-xs text-[#54656F] mt-0.5">
-                      Terbentuk otomatis dan dijamin bebas duplikasi untuk identifikasi cepat.
+                      {t.authFeaturePinDesc}
                     </p>
                   </div>
                 </div>
@@ -176,9 +171,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                     <QrCode className="w-4 h-4" />
                   </div>
                   <div>
-                    <p className="text-sm font-semibold text-[#111B21]">Pindai QR Instan</p>
+                    <p className="text-sm font-semibold text-[#111B21]">{t.authFeatureQrTitle}</p>
                     <p className="text-xs text-[#54656F] mt-0.5">
-                      Tambah kontak cukup dengan mengarahkan kamera ke kartu QR teman Anda.
+                      {t.authFeatureQrDesc}
                     </p>
                   </div>
                 </div>
@@ -188,9 +183,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                     <ShieldCheck className="w-4 h-4" />
                   </div>
                   <div>
-                    <p className="text-sm font-semibold text-[#111B21]">Privasi Email Terlindungi</p>
+                    <p className="text-sm font-semibold text-[#111B21]">{t.authFeaturePrivacyTitle}</p>
                     <p className="text-xs text-[#54656F] mt-0.5">
-                      Kontak lain hanya melihat nama tampilan, info status, dan PIN SSM Anda.
+                      {t.authFeaturePrivacyDesc}
                     </p>
                   </div>
                 </div>
@@ -200,7 +195,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             <div className="mt-8 pt-4 border-t border-[#E6ECE9] text-xs text-[#667781] flex items-center gap-2">
               <span>SSM Web</span>
               <span aria-hidden="true">·</span>
-              <span>PIN &amp; QR Messenger</span>
+              <span>{t.authFooterTag}</span>
             </div>
           </div>
 
@@ -210,7 +205,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             <div
               className="grid grid-cols-2 p-1 bg-[#F0F2F5] rounded-xl mb-6"
               role="tablist"
-              aria-label="Mode Autentikasi"
+              aria-label={t.authModeAria}
             >
               <button
                 type="button"
@@ -226,7 +221,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                     : 'text-[#54656F] hover:text-[#111B21]'
                 }`}
               >
-                Masuk (Login)
+                {t.authTabLogin}
               </button>
               <button
                 type="button"
@@ -242,7 +237,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                     : 'text-[#54656F] hover:text-[#111B21]'
                 }`}
               >
-                Daftar Akun Baru
+                {t.authTabRegister}
               </button>
             </div>
 
@@ -260,7 +255,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                     htmlFor="ssm-display-name"
                     className="block text-xs font-semibold text-[#3B4A54] mb-1.5"
                   >
-                    Nama Tampilan
+                    {t.authDisplayNameLabel}
                   </label>
                   <div className="relative">
                     <User className="w-4 h-4 text-[#667781] absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -269,7 +264,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                       type="text"
                       value={displayName}
                       onChange={(e) => setDisplayName(e.target.value)}
-                      placeholder="Contoh: Raka Pratama"
+                      placeholder={t.authDisplayNamePlaceholder}
                       maxLength={60}
                       required
                       className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-[#D1D7DB] bg-white text-sm text-[#111B21] placeholder:text-[#8696A0] focus:outline-none focus:border-[#008069] focus:ring-2 focus:ring-[#008069]/15 min-h-[44px]"
@@ -283,7 +278,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                   htmlFor="ssm-email"
                   className="block text-xs font-semibold text-[#3B4A54] mb-1.5"
                 >
-                  Email
+                  {t.authEmailLabel}
                 </label>
                 <div className="relative">
                   <Mail className="w-4 h-4 text-[#667781] absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -292,7 +287,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="nama@email.com"
+                    placeholder={t.authEmailPlaceholder}
                     autoComplete="email"
                     required
                     className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-[#D1D7DB] bg-white text-sm text-[#111B21] placeholder:text-[#8696A0] focus:outline-none focus:border-[#008069] focus:ring-2 focus:ring-[#008069]/15 min-h-[44px]"
@@ -305,9 +300,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                   htmlFor="ssm-password"
                   className="block text-xs font-semibold text-[#3B4A54] mb-1.5"
                 >
-                  Kata Sandi{' '}
+                  {t.authPasswordLabel}{' '}
                   {activeTab === 'register' && (
-                    <span className="text-[#667781] font-normal">(min. 6 karakter)</span>
+                    <span className="text-[#667781] font-normal">{t.authPasswordHint}</span>
                   )}
                 </label>
                 <div className="relative">
@@ -317,7 +312,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                     type={showPassword ? 'text' : 'password'}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Minimal 6 karakter"
+                    placeholder={t.authPasswordPlaceholder}
                     autoComplete={activeTab === 'register' ? 'new-password' : 'current-password'}
                     minLength={6}
                     required
@@ -326,7 +321,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowPassword((prev) => !prev)}
-                    aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Lihat kata sandi'}
+                    aria-label={showPassword ? t.authHidePassword : t.authShowPassword}
                     className="absolute right-1.5 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center text-[#667781] hover:text-[#111B21] rounded-lg cursor-pointer"
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -340,10 +335,10 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 className="w-full py-3 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] disabled:opacity-60 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer min-h-[46px]"
               >
                 {loading ? (
-                  <span>Memproses...</span>
+                  <span>{t.processing}</span>
                 ) : (
                   <>
-                    <span>{activeTab === 'login' ? 'Masuk ke SSM' : 'Daftar & Buat PIN Unik'}</span>
+                    <span>{activeTab === 'login' ? t.authSubmitLogin : t.authSubmitRegister}</span>
                     <ArrowRight className="w-4 h-4" />
                   </>
                 )}

@@ -10,11 +10,14 @@ import {
 import {
   AlertCircle,
   ArrowLeft,
+  Ban,
   Image as ImageIcon,
   Loader2,
   MapPin,
+  MoreVertical,
   QrCode,
   Send,
+  ShieldOff,
   UserPlus,
   X,
 } from 'lucide-react';
@@ -27,12 +30,15 @@ import type {
   UserProfile,
 } from '../types/chat';
 import {
+  blockUser,
   deleteOwnMessage,
   markChatAsRead,
   sendChatMessage,
+  unblockUser,
 } from '../services/ssmService';
 import { OperationType, handleFirestoreError } from '../utils/firestoreErrors';
 import { compressImageToBase64 } from '../utils/imageUtils';
+import { useTranslation } from '../i18n/LanguageContext';
 import { Avatar } from './Avatar';
 import { MessageBubble } from './MessageBubble';
 import { SsmLogo } from './SsmLogo';
@@ -46,36 +52,7 @@ interface ChatWindowProps {
   onBackMobile: () => void;
   onOpenAddContact: () => void;
   onOpenProfile: () => void;
-}
-
-function formatLastSeen(entry: PinDirectoryEntry | null): string {
-  if (!entry) return 'Menghubungkan...';
-  if (entry.isOnline) return 'Online';
-  if (!entry.lastSeen) return 'Offline';
-  try {
-    const date = entry.lastSeen.toDate();
-    const time = date.toLocaleTimeString('id-ID', {
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-    });
-    const now = new Date();
-    const isToday =
-      date.getDate() === now.getDate() &&
-      date.getMonth() === now.getMonth() &&
-      date.getFullYear() === now.getFullYear();
-
-    if (isToday) {
-      return `Terakhir dilihat hari ini pukul ${time}`;
-    }
-    const dayStr = date.toLocaleDateString('id-ID', {
-      day: 'numeric',
-      month: 'short',
-    });
-    return `Terakhir dilihat ${dayStr}, ${time}`;
-  } catch {
-    return 'Offline';
-  }
+  onProfileUpdated: (updated: Partial<UserProfile>) => void;
 }
 
 export const ChatWindow: React.FC<ChatWindowProps> = ({
@@ -87,7 +64,11 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
   onBackMobile,
   onOpenAddContact,
   onOpenProfile,
+  onProfileUpdated,
 }) => {
+  const { t, language } = useTranslation();
+  const locale = language === 'id' ? 'id-ID' : 'en-US';
+
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [contactPresence, setContactPresence] = useState<PinDirectoryEntry | null>(null);
   const [textInput, setTextInput] = useState('');
@@ -98,6 +79,8 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
   const [actionError, setActionError] = useState<string | null>(null);
   const [isInputFocused, setIsInputFocused] = useState(false);
   const [needsKeyboardPadding, setNeedsKeyboardPadding] = useState(false);
+  const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
+  const [togglingBlock, setTogglingBlock] = useState(false);
 
   const chatSectionRef = useRef<HTMLElement | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
@@ -119,6 +102,41 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
     pin: '',
     avatarColor: '#008069',
     about: '',
+    photoURL: null,
+  };
+
+  const isContactBlocked = Boolean(
+    otherUid && (currentUser.blockedUsers || []).includes(otherUid)
+  );
+
+  const formatLastSeen = (entry: PinDirectoryEntry | null): string => {
+    if (!entry) return t.connecting;
+    if (entry.isOnline) return t.online;
+    if (!entry.lastSeen) return t.offline;
+    try {
+      const date = entry.lastSeen.toDate();
+      const time = date.toLocaleTimeString(locale, {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      });
+      const now = new Date();
+      const isToday =
+        date.getDate() === now.getDate() &&
+        date.getMonth() === now.getMonth() &&
+        date.getFullYear() === now.getFullYear();
+
+      if (isToday) {
+        return t.lastSeenTodayAt.replace('{time}', time);
+      }
+      const dayStr = date.toLocaleDateString(locale, {
+        day: 'numeric',
+        month: 'short',
+      });
+      return t.lastSeenDateAt.replace('{date}', dayStr).replace('{time}', time);
+    } catch {
+      return t.offline;
+    }
   };
 
   // Real-time messages listener
@@ -130,6 +148,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
 
     setReplyTo(null);
     setActionError(null);
+    setHeaderMenuOpen(false);
 
     const path = `chats/${activeChat.id}/messages`;
     const msgQuery = query(
@@ -154,6 +173,16 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
 
     return unsubscribe;
   }, [activeChat?.id]);
+
+  // Clear reply/focus state if contact gets blocked
+  useEffect(() => {
+    if (isContactBlocked) {
+      setReplyTo(null);
+      setIsInputFocused(false);
+      setNeedsKeyboardPadding(false);
+      isInputFocusedRef.current = false;
+    }
+  }, [isContactBlocked]);
 
   // Real-time contact online presence listener via pinDirectory/{pin}
   useEffect(() => {
@@ -187,7 +216,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
     messagesEndRef.current?.scrollIntoView({ behavior: 'auto' });
   };
 
-  // Capture initial viewport height on component mount (and refresh if viewport grows when unfocused)
+  // Capture initial viewport height on component mount
   useEffect(() => {
     initialHeightRef.current = window.visualViewport?.height || window.innerHeight;
   }, []);
@@ -262,7 +291,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
 
   // Automatically mark incoming sent messages as read when the chat is visible
   useEffect(() => {
-    if (!activeChat?.id) return;
+    if (!activeChat?.id || isContactBlocked) return;
 
     const flushReadReceipts = () => {
       if (document.hidden) return;
@@ -286,7 +315,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
     return () => {
       document.removeEventListener('visibilitychange', flushReadReceipts);
     };
-  }, [activeChat?.id, activeChat?.unreadCount, currentUser.uid, messages]);
+  }, [activeChat?.id, activeChat?.unreadCount, currentUser.uid, isContactBlocked, messages]);
 
   if (!activeChat) {
     return (
@@ -297,18 +326,18 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
           </div>
           <div>
             <h2 className="font-display text-2xl font-bold text-[#111B21]">
-              SSM — Sapa Sapa Messenger
+              {t.welcomeTitle}
             </h2>
             <p className="text-sm font-medium text-[#008069] mt-1">
-              Sapa Aman Pakai PIN &amp; QR
+              {t.appTagline}
             </p>
             <p className="text-sm text-[#54656F] mt-3 leading-relaxed">
-              Pilih percakapan di sebelah kiri atau tambahkan teman baru menggunakan PIN 10 karakter dan pemindai kode QR.
+              {t.welcomeDesc}
             </p>
           </div>
 
           <div className="bg-white rounded-2xl border border-[#E6ECE9] p-4 shadow-2xs">
-            <p className="text-xs text-[#667781]">PIN SSM Anda</p>
+            <p className="text-xs text-[#667781]">{t.yourSsmPin}</p>
             <p className="font-mono-pin text-lg font-bold tracking-[0.16em] text-[#008069] mt-1">
               {currentUser.pin}
             </p>
@@ -321,7 +350,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
               className="px-4 py-2.5 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer min-h-[44px]"
             >
               <UserPlus className="w-4 h-4" />
-              <span>Tambah Kontak / Scan QR</span>
+              <span>{t.addContactOrScanQr}</span>
             </button>
             <button
               type="button"
@@ -329,7 +358,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
               className="px-4 py-2.5 rounded-xl border border-[#D1D7DB] bg-white hover:bg-[#F0F2F5] text-[#111B21] text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer min-h-[44px]"
             >
               <QrCode className="w-4 h-4 text-[#008069]" />
-              <span>PIN Saya</span>
+              <span>{t.myPinLabel}</span>
             </button>
           </div>
         </div>
@@ -341,16 +370,47 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
   const displayContactColor = contactPresence?.avatarColor || fallbackContact.avatarColor;
   const displayContactPin = contactPresence?.pin || fallbackContact.pin;
   const displayContactAbout = contactPresence?.about || fallbackContact.about;
+  const displayContactPhoto =
+    contactPresence?.photoURL ?? fallbackContact.photoURL ?? null;
 
   const recipientDetails = {
     displayName: displayContactName,
     pin: displayContactPin,
     avatarColor: displayContactColor,
     about: displayContactAbout,
+    photoURL: displayContactPhoto,
+  };
+
+  const handleToggleBlock = async () => {
+    if (!otherUid || togglingBlock) return;
+    setHeaderMenuOpen(false);
+    setTogglingBlock(true);
+    setActionError(null);
+    try {
+      const currentBlocked = currentUser.blockedUsers || [];
+      if (isContactBlocked) {
+        await unblockUser(currentUser.uid, otherUid);
+        onProfileUpdated({
+          blockedUsers: currentBlocked.filter((id) => id !== otherUid),
+        });
+      } else {
+        await blockUser(currentUser.uid, otherUid);
+        onProfileUpdated({
+          blockedUsers: currentBlocked.includes(otherUid)
+            ? currentBlocked
+            : [...currentBlocked, otherUid],
+        });
+      }
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : t.errBlockActionFailed);
+    } finally {
+      setTogglingBlock(false);
+    }
   };
 
   const handleSendText = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isContactBlocked) return;
     const trimmed = textInput.trim();
     if (!trimmed || sending) return;
 
@@ -371,7 +431,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
         replyTo: activeReply,
       });
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Gagal mengirim pesan.');
+      setActionError(err instanceof Error ? err.message : t.errSendFailed);
       setTextInput(trimmed);
       setReplyTo(activeReply);
     } finally {
@@ -383,7 +443,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
   const handleImageSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
-    if (!file) return;
+    if (!file || isContactBlocked) return;
 
     setActionError(null);
     setUploadingImage(true);
@@ -405,17 +465,16 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
         replyTo: activeReply,
       });
     } catch (err) {
-      setActionError(
-        err instanceof Error ? err.message : 'Gagal memproses atau mengirim foto.'
-      );
+      setActionError(err instanceof Error ? err.message : t.errPhotoFailed);
     } finally {
       setUploadingImage(false);
     }
   };
 
   const handleShareLocation = () => {
+    if (isContactBlocked) return;
     if (!navigator.geolocation) {
-      setActionError('Peramban Anda tidak mendukung fitur lokasi GPS.');
+      setActionError(t.errGeoUnsupported);
       return;
     }
 
@@ -433,7 +492,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
             recipientUid: otherUid,
             recipientDetails,
             type: 'location',
-            text: 'Lokasi terkini',
+            text: t.msgSharedLocation,
             location: {
               lat: position.coords.latitude,
               lng: position.coords.longitude,
@@ -441,9 +500,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
             replyTo: activeReply,
           });
         } catch (err) {
-          setActionError(
-            err instanceof Error ? err.message : 'Gagal membagikan lokasi.'
-          );
+          setActionError(err instanceof Error ? err.message : t.errShareLocationFailed);
         } finally {
           setSharingLocation(false);
         }
@@ -451,11 +508,9 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
       (geoError) => {
         setSharingLocation(false);
         if (geoError.code === geoError.PERMISSION_DENIED) {
-          setActionError(
-            'Izin lokasi ditolak. Aktifkan izin lokasi di peramban untuk menggunakan Bagikan Lokasi.'
-          );
+          setActionError(t.errLocationPermissionDenied);
         } else {
-          setActionError('Lokasi GPS tidak dapat dideteksi saat ini. Coba lagi nanti.');
+          setActionError(t.errLocationUnavailable);
         }
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
@@ -463,13 +518,14 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
   };
 
   const handleReply = (message: ChatMessage) => {
+    if (isContactBlocked) return;
     const senderName =
       message.senderId === currentUser.uid ? currentUser.displayName : displayContactName;
     let preview = message.text;
     if (message.type === 'image') {
       preview = message.text ? `📷 ${message.text}` : '📷 Foto';
     } else if (message.type === 'location') {
-      preview = '📍 Lokasi Dibagikan';
+      preview = `📍 ${t.msgSharedLocation}`;
     }
     setReplyTo({
       id: message.id,
@@ -485,7 +541,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
     try {
       await deleteOwnMessage(activeChat.id, message.id, isLast);
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Gagal menghapus pesan.');
+      setActionError(err instanceof Error ? err.message : t.errDeleteMessageFailed);
     }
   };
 
@@ -531,12 +587,12 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
       className="flex-1 flex flex-col h-full min-h-0 min-w-0 bg-[#EFEAE2]"
     >
       {/* Active Contact Header */}
-      <header className="bg-[#F0F2F5] px-3 sm:px-4 py-2.5 border-b border-[#E2E6E9] flex items-center justify-between gap-3 shrink-0">
+      <header className="bg-[#F0F2F5] px-3 sm:px-4 py-2.5 border-b border-[#E2E6E9] flex items-center justify-between gap-3 shrink-0 relative">
         <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
             onClick={onBackMobile}
-            aria-label="Kembali ke daftar obrolan"
+            aria-label={t.backToChats}
             className="md:hidden w-11 h-11 -ml-1.5 rounded-full flex items-center justify-center text-[#3B4A54] hover:bg-black/5 cursor-pointer shrink-0"
           >
             <ArrowLeft className="w-5 h-5" />
@@ -545,8 +601,9 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
           <Avatar
             name={displayContactName}
             color={displayContactColor}
+            photoURL={displayContactPhoto}
             size="md"
-            isOnline={Boolean(contactPresence?.isOnline)}
+            isOnline={!isContactBlocked && Boolean(contactPresence?.isOnline)}
             showOnlineIndicator
           />
 
@@ -559,9 +616,58 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
                 PIN: {displayContactPin}
               </span>
               <span aria-hidden="true">·</span>
-              <span className="truncate">{formatLastSeen(contactPresence)}</span>
+              <span className="truncate">
+                {isContactBlocked ? t.blockedBadge : formatLastSeen(contactPresence)}
+              </span>
             </div>
           </div>
+        </div>
+
+        {/* Top-right 3-dot Menu (Block / Unblock) */}
+        <div className="relative shrink-0">
+          <button
+            type="button"
+            onClick={() => setHeaderMenuOpen((prev) => !prev)}
+            aria-label={t.moreOptionsAria}
+            aria-expanded={headerMenuOpen}
+            className="w-11 h-11 rounded-full flex items-center justify-center text-[#54656F] hover:text-[#111B21] hover:bg-black/5 transition-colors cursor-pointer"
+          >
+            <MoreVertical className="w-5 h-5" />
+          </button>
+
+          {headerMenuOpen && (
+            <>
+              <div
+                className="fixed inset-0 z-20"
+                onClick={() => setHeaderMenuOpen(false)}
+                aria-hidden="true"
+              />
+              <div className="absolute right-0 top-12 z-30 min-w-[190px] bg-white rounded-xl shadow-lg border border-black/10 py-1">
+                <button
+                  type="button"
+                  onClick={handleToggleBlock}
+                  disabled={togglingBlock}
+                  className={`w-full px-4 py-2.5 text-left text-sm font-medium flex items-center gap-2.5 cursor-pointer min-h-[44px] ${
+                    isContactBlocked
+                      ? 'text-[#008069] hover:bg-[#F0F2F5]'
+                      : 'text-red-600 hover:bg-red-50'
+                  }`}
+                >
+                  {isContactBlocked ? (
+                    <>
+                      <ShieldOff className="w-4 h-4 shrink-0" />
+                      <span>{t.unblockUserBtn}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Ban className="w-4 h-4 shrink-0" />
+                      <span>{t.blockUserBtn}</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </>
+          )}
         </div>
       </header>
 
@@ -574,11 +680,9 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
           <div className="h-full flex items-center justify-center">
             <div className="bg-white/90 backdrop-blur-xs border border-black/5 rounded-2xl px-5 py-3.5 text-center max-w-xs shadow-2xs">
               <p className="text-xs font-semibold text-[#111B21]">
-                Obrolan terhubung melalui PIN SSM
+                {t.chatConnectedTitle}
               </p>
-              <p className="text-xs text-[#667781] mt-1">
-                Kirim pesan teks, foto terkompresi, atau bagikan lokasi terkini Anda.
-              </p>
+              <p className="text-xs text-[#667781] mt-1">{t.chatConnectedDesc}</p>
             </div>
           </div>
         ) : (
@@ -611,7 +715,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
           <button
             type="button"
             onClick={() => setActionError(null)}
-            aria-label="Tutup peringatan"
+            aria-label={t.closeAlert}
             className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-red-100 shrink-0 cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
@@ -620,19 +724,19 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
       )}
 
       {/* Reply Preview Bar */}
-      {replyTo && (
+      {replyTo && !isContactBlocked && (
         <div className="bg-[#F0F2F5] px-4 pt-2.5 pb-1 border-t border-[#E2E6E9]">
           <div className="bg-white rounded-xl border border-black/8 px-3.5 py-2 flex items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="text-xs font-semibold text-[#008069] truncate">
-                Membalas {replyTo.senderName}
+                {t.replyingTo.replace('{name}', replyTo.senderName)}
               </p>
               <p className="text-xs text-[#54656F] truncate mt-0.5">{replyTo.text}</p>
             </div>
             <button
               type="button"
               onClick={() => setReplyTo(null)}
-              aria-label="Batalkan balasan"
+              aria-label={t.cancelReply}
               className="w-8 h-8 rounded-full flex items-center justify-center text-[#667781] hover:text-[#111B21] hover:bg-[#F0F2F5] cursor-pointer shrink-0"
             >
               <X className="w-4 h-4" />
@@ -641,70 +745,88 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
         </div>
       )}
 
-      {/* Message Composer */}
-      <form
-        onSubmit={handleSendText}
-        className="bg-[#F0F2F5] px-2.5 sm:px-4 py-2.5 border-t border-[#E2E6E9] flex items-center gap-1.5 sm:gap-2 shrink-0"
-      >
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/*"
-          onChange={handleImageSelected}
-          className="hidden"
-        />
-
-        <button
-          type="button"
-          onClick={() => fileInputRef.current?.click()}
-          disabled={uploadingImage}
-          title="Kirim Foto"
-          aria-label="Kirim Foto"
-          className="w-11 h-11 rounded-full flex items-center justify-center text-[#54656F] hover:text-[#008069] hover:bg-black/5 disabled:opacity-50 transition-colors cursor-pointer shrink-0"
+      {/* Blocked Banner OR Message Composer */}
+      {isContactBlocked ? (
+        <div className="bg-[#F0F2F5] px-4 py-3 border-t border-[#E2E6E9] shrink-0">
+          <button
+            type="button"
+            onClick={handleToggleBlock}
+            disabled={togglingBlock}
+            className="w-full py-3 px-4 rounded-xl bg-white hover:bg-[#F8FAF9] border border-[#D1D7DB] text-xs sm:text-sm font-medium text-[#3B4A54] flex items-center justify-center gap-2 transition-colors cursor-pointer min-h-[46px]"
+          >
+            {togglingBlock ? (
+              <Loader2 className="w-4 h-4 animate-spin text-[#008069] shrink-0" />
+            ) : (
+              <Ban className="w-4 h-4 text-red-600 shrink-0" />
+            )}
+            <span>{t.blockedBannerText}</span>
+          </button>
+        </div>
+      ) : (
+        <form
+          onSubmit={handleSendText}
+          className="bg-[#F0F2F5] px-2.5 sm:px-4 py-2.5 border-t border-[#E2E6E9] flex items-center gap-1.5 sm:gap-2 shrink-0"
         >
-          {uploadingImage ? (
-            <Loader2 className="w-5 h-5 animate-spin text-[#008069]" />
-          ) : (
-            <ImageIcon className="w-5 h-5" />
-          )}
-        </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            onChange={handleImageSelected}
+            className="hidden"
+          />
 
-        <button
-          type="button"
-          onClick={handleShareLocation}
-          disabled={sharingLocation}
-          title="Bagikan Lokasi"
-          aria-label="Bagikan Lokasi"
-          className="w-11 h-11 rounded-full flex items-center justify-center text-[#54656F] hover:text-[#008069] hover:bg-black/5 disabled:opacity-50 transition-colors cursor-pointer shrink-0"
-        >
-          {sharingLocation ? (
-            <Loader2 className="w-5 h-5 animate-spin text-[#008069]" />
-          ) : (
-            <MapPin className="w-5 h-5" />
-          )}
-        </button>
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={uploadingImage}
+            title={t.sendPhotoTitle}
+            aria-label={t.sendPhotoTitle}
+            className="w-11 h-11 rounded-full flex items-center justify-center text-[#54656F] hover:text-[#008069] hover:bg-black/5 disabled:opacity-50 transition-colors cursor-pointer shrink-0"
+          >
+            {uploadingImage ? (
+              <Loader2 className="w-5 h-5 animate-spin text-[#008069]" />
+            ) : (
+              <ImageIcon className="w-5 h-5" />
+            )}
+          </button>
 
-        <input
-          ref={textInputRef}
-          type="text"
-          value={textInput}
-          onChange={(e) => setTextInput(e.target.value)}
-          onFocus={handleInputFocus}
-          onBlur={handleInputBlur}
-          placeholder="Ketik pesan..."
-          maxLength={4000}
-          className="flex-1 min-w-0 px-4 py-2.5 rounded-xl bg-white border border-black/5 text-sm text-[#111B21] placeholder:text-[#8696A0] focus:outline-none focus:ring-2 focus:ring-[#008069]/20 min-h-[44px]"
-        />
+          <button
+            type="button"
+            onClick={handleShareLocation}
+            disabled={sharingLocation}
+            title={t.shareLocationTitle}
+            aria-label={t.shareLocationTitle}
+            className="w-11 h-11 rounded-full flex items-center justify-center text-[#54656F] hover:text-[#008069] hover:bg-black/5 disabled:opacity-50 transition-colors cursor-pointer shrink-0"
+          >
+            {sharingLocation ? (
+              <Loader2 className="w-5 h-5 animate-spin text-[#008069]" />
+            ) : (
+              <MapPin className="w-5 h-5" />
+            )}
+          </button>
 
-        <button
-          type="submit"
-          disabled={!textInput.trim() || sending}
-          aria-label="Kirim pesan"
-          className="w-11 h-11 rounded-full bg-[#008069] hover:bg-[#006B57] disabled:bg-[#D1D7DB] text-white flex items-center justify-center transition-colors cursor-pointer disabled:cursor-not-allowed shrink-0"
-        >
-          <Send className="w-4 h-4" />
-        </button>
-      </form>
+          <input
+            ref={textInputRef}
+            type="text"
+            value={textInput}
+            onChange={(e) => setTextInput(e.target.value)}
+            onFocus={handleInputFocus}
+            onBlur={handleInputBlur}
+            placeholder={t.typeMessagePlaceholder}
+            maxLength={4000}
+            className="flex-1 min-w-0 px-4 py-2.5 rounded-xl bg-white border border-black/5 text-sm text-[#111B21] placeholder:text-[#8696A0] focus:outline-none focus:ring-2 focus:ring-[#008069]/20 min-h-[44px]"
+          />
+
+          <button
+            type="submit"
+            disabled={!textInput.trim() || sending}
+            aria-label={t.sendMessageAria}
+            className="w-11 h-11 rounded-full bg-[#008069] hover:bg-[#006B57] disabled:bg-[#D1D7DB] text-white flex items-center justify-center transition-colors cursor-pointer disabled:cursor-not-allowed shrink-0"
+          >
+            <Send className="w-4 h-4" />
+          </button>
+        </form>
+      )}
 
       {/* Lightbox Modal for Photos */}
       {lightboxImage && (
@@ -713,19 +835,19 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
           onClick={onCloseLightbox}
           role="dialog"
           aria-modal="true"
-          aria-label="Pratinjau foto"
+          aria-label={t.photoFullAlt}
         >
           <button
             type="button"
             onClick={onCloseLightbox}
-            aria-label="Tutup pratinjau foto"
+            aria-label={t.closePhotoPreview}
             className="absolute top-4 right-4 w-11 h-11 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer"
           >
             <X className="w-6 h-6" />
           </button>
           <img
             src={lightboxImage}
-            alt="Foto ukuran penuh"
+            alt={t.photoFullAlt}
             referrerPolicy="no-referrer"
             className="max-w-full max-h-[88vh] rounded-xl object-contain"
             onClick={(e) => e.stopPropagation()}

@@ -1,20 +1,28 @@
 import React, { useMemo, useState } from 'react';
-import { LogOut, QrCode, Search, UserPlus, X } from 'lucide-react';
-import type { ChatThread, UserProfile } from '../types/chat';
+import { LogOut, Plus, QrCode, Search, UserPlus, X } from 'lucide-react';
+import type { ChatThread, StoryGroup, UserProfile } from '../types/chat';
+import { useTranslation } from '../i18n/LanguageContext';
 import { Avatar } from './Avatar';
 import { SsmLogo } from './SsmLogo';
 
 interface ChatSidebarProps {
   currentUser: UserProfile;
   chats: ChatThread[];
+  storyGroups: StoryGroup[];
   activeChatId: string | null;
   onSelectChat: (chatId: string) => void;
   onOpenProfile: () => void;
   onOpenAddContact: () => void;
+  onOpenStoryCreator: () => void;
+  onOpenStoryViewer: (groupIndex: number) => void;
   onLogout: () => void;
 }
 
-function formatChatTime(timestamp: ChatThread['lastMessageTimestamp']): string {
+function formatChatTime(
+  timestamp: ChatThread['lastMessageTimestamp'],
+  locale: string,
+  yesterdayLabel: string
+): string {
   if (!timestamp) return '';
   try {
     const date = timestamp.toDate();
@@ -25,7 +33,7 @@ function formatChatTime(timestamp: ChatThread['lastMessageTimestamp']): string {
       date.getFullYear() === now.getFullYear();
 
     if (isToday) {
-      return date.toLocaleTimeString('id-ID', {
+      return date.toLocaleTimeString(locale, {
         hour: '2-digit',
         minute: '2-digit',
         hour12: false,
@@ -39,9 +47,9 @@ function formatChatTime(timestamp: ChatThread['lastMessageTimestamp']): string {
       date.getMonth() === yesterday.getMonth() &&
       date.getFullYear() === yesterday.getFullYear();
 
-    if (isYesterday) return 'Kemarin';
+    if (isYesterday) return yesterdayLabel;
 
-    return date.toLocaleDateString('id-ID', {
+    return date.toLocaleDateString(locale, {
       day: '2-digit',
       month: '2-digit',
       year: '2-digit',
@@ -54,13 +62,22 @@ function formatChatTime(timestamp: ChatThread['lastMessageTimestamp']): string {
 export const ChatSidebar: React.FC<ChatSidebarProps> = ({
   currentUser,
   chats,
+  storyGroups,
   activeChatId,
   onSelectChat,
   onOpenProfile,
   onOpenAddContact,
+  onOpenStoryCreator,
+  onOpenStoryViewer,
   onLogout,
 }) => {
+  const { t, language } = useTranslation();
   const [searchQuery, setSearchQuery] = useState('');
+  const locale = language === 'id' ? 'id-ID' : 'en-US';
+  const blockedSet = useMemo(
+    () => new Set(currentUser.blockedUsers || []),
+    [currentUser.blockedUsers]
+  );
 
   const filteredChats = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -90,13 +107,14 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
           <button
             type="button"
             onClick={onOpenProfile}
-            aria-label="Buka Profil Saya"
-            title="Profil Saya"
+            aria-label={t.openMyProfile}
+            title={t.openMyProfile}
             className="rounded-full focus:outline-none focus:ring-2 focus:ring-[#008069] cursor-pointer shrink-0"
           >
             <Avatar
               name={currentUser.displayName}
               color={currentUser.avatarColor}
+              photoURL={currentUser.photoURL}
               size="md"
               isOnline={true}
               showOnlineIndicator
@@ -106,7 +124,7 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
             <SsmLogo size={26} className="shrink-0 rounded-lg" />
             <div className="min-w-0">
               <p className="font-display text-sm font-bold text-[#111B21] leading-tight truncate">
-                SSM
+                {t.appName}
               </p>
               <p className="font-mono-pin text-[11px] text-[#008069] font-semibold leading-tight truncate">
                 {currentUser.pin}
@@ -119,8 +137,8 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
           <button
             type="button"
             onClick={onOpenProfile}
-            aria-label="PIN Saya & QR Code"
-            title="PIN Saya & QR Code"
+            aria-label={t.myPinAndQr}
+            title={t.myPinAndQr}
             className="w-10 h-10 rounded-full flex items-center justify-center text-[#54656F] hover:text-[#008069] hover:bg-black/5 transition-colors cursor-pointer"
           >
             <QrCode className="w-5 h-5" />
@@ -128,8 +146,8 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
           <button
             type="button"
             onClick={onOpenAddContact}
-            aria-label="Tambah Kontak / Scan QR"
-            title="Tambah Kontak / Scan QR"
+            aria-label={t.addContactOrScanQr}
+            title={t.addContactOrScanQr}
             className="w-10 h-10 rounded-full flex items-center justify-center text-[#54656F] hover:text-[#008069] hover:bg-black/5 transition-colors cursor-pointer"
           >
             <UserPlus className="w-5 h-5" />
@@ -137,8 +155,8 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
           <button
             type="button"
             onClick={onLogout}
-            aria-label="Keluar dari akun"
-            title="Keluar"
+            aria-label={t.logout}
+            title={t.logout}
             className="w-10 h-10 rounded-full flex items-center justify-center text-[#54656F] hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
           >
             <LogOut className="w-5 h-5" />
@@ -154,15 +172,15 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Cari obrolan atau PIN..."
-            aria-label="Cari obrolan atau PIN"
+            placeholder={t.searchChatsPlaceholder}
+            aria-label={t.searchChatsPlaceholder}
             className="w-full pl-10 pr-9 py-2 rounded-xl bg-[#F0F2F5] text-sm text-[#111B21] placeholder:text-[#667781] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#008069]/20 transition-all min-h-[40px]"
           />
           {searchQuery && (
             <button
               type="button"
               onClick={() => setSearchQuery('')}
-              aria-label="Bersihkan pencarian"
+              aria-label={t.clearSearch}
               className="absolute right-2 w-7 h-7 rounded-full flex items-center justify-center text-[#667781] hover:text-[#111B21] cursor-pointer"
             >
               <X className="w-4 h-4" />
@@ -176,8 +194,66 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
           className="w-full py-2 px-3 rounded-xl bg-[#008069]/10 hover:bg-[#008069]/15 text-[#008069] text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer min-h-[40px]"
         >
           <UserPlus className="w-4 h-4" />
-          <span>Tambah Kontak / Scan QR</span>
+          <span>{t.addContactOrScanQr}</span>
         </button>
+      </div>
+
+      {/* 24-Hour Text Stories Strip */}
+      <div
+        className="px-3 py-2.5 bg-white border-b border-[#F0F2F5] shrink-0"
+        aria-label={t.storiesTitle}
+      >
+        <div className="flex items-center gap-3 overflow-x-auto ssm-scroll pb-0.5">
+          {/* Add Story Circle */}
+          <button
+            type="button"
+            onClick={onOpenStoryCreator}
+            className="flex flex-col items-center gap-1 shrink-0 w-14 group cursor-pointer"
+            aria-label={t.addStoryLabel}
+            title={t.addStoryLabel}
+          >
+            <div className="relative p-0.5">
+              <Avatar
+                name={currentUser.displayName}
+                color={currentUser.avatarColor}
+                photoURL={currentUser.photoURL}
+                size="md"
+              />
+              <span className="absolute bottom-0 right-0 w-5 h-5 rounded-full bg-[#008069] group-hover:bg-[#006B57] text-white border-2 border-white flex items-center justify-center shadow-xs transition-colors">
+                <Plus className="w-3 h-3" />
+              </span>
+            </div>
+            <span className="text-[11px] font-medium text-[#3B4A54] truncate w-full text-center">
+              {t.addStoryLabel}
+            </span>
+          </button>
+
+          {/* Active Stories from Self & Non-blocked Contacts */}
+          {storyGroups.map((group, idx) => {
+            const isOwn = group.uid === currentUser.uid;
+            return (
+              <button
+                key={group.uid}
+                type="button"
+                onClick={() => onOpenStoryViewer(idx)}
+                className="flex flex-col items-center gap-1 shrink-0 w-14 group cursor-pointer"
+                aria-label={isOwn ? t.myStoryLabel : group.displayName}
+              >
+                <div className="p-0.5 rounded-full ring-2 ring-[#25D366] group-hover:ring-[#008069] transition-colors">
+                  <Avatar
+                    name={group.displayName}
+                    color={group.avatarColor}
+                    photoURL={group.photoURL}
+                    size="md"
+                  />
+                </div>
+                <span className="text-[11px] font-medium text-[#111B21] truncate w-full text-center">
+                  {isOwn ? t.myStoryLabel : group.displayName}
+                </span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* Real-time Chat List */}
@@ -185,12 +261,10 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
         {filteredChats.length === 0 ? (
           <div className="px-6 py-12 text-center">
             <p className="text-sm font-semibold text-[#111B21]">
-              {searchQuery ? 'Obrolan tidak ditemukan' : 'Belum ada percakapan'}
+              {searchQuery ? t.noChatsFound : t.noChatsYet}
             </p>
             <p className="text-xs text-[#667781] mt-1.5 leading-relaxed">
-              {searchQuery
-                ? 'Coba kata kunci nama atau PIN 10 karakter lain.'
-                : 'Tambahkan teman menggunakan PIN 10 karakter atau pindai QR Code mereka untuk mulai menyapa.'}
+              {searchQuery ? t.tryOtherKeyword : t.addFriendHint}
             </p>
           </div>
         ) : (
@@ -202,8 +276,10 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
               pin: '',
               avatarColor: '#008069',
               about: '',
+              photoURL: null,
             };
-            const unread = chat.unreadCount?.[currentUser.uid] ?? 0;
+            const isBlocked = blockedSet.has(otherUid);
+            const unread = isBlocked ? 0 : chat.unreadCount?.[currentUser.uid] ?? 0;
             const isActive = chat.id === activeChatId;
 
             return (
@@ -218,6 +294,7 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
                 <Avatar
                   name={other.displayName}
                   color={other.avatarColor}
+                  photoURL={other.photoURL}
                   size="md"
                 />
                 <div className="min-w-0 flex-1">
@@ -230,12 +307,14 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
                         unread > 0 ? 'text-[#008069] font-semibold' : 'text-[#667781]'
                       }`}
                     >
-                      {formatChatTime(chat.lastMessageTimestamp)}
+                      {formatChatTime(chat.lastMessageTimestamp, locale, t.yesterday)}
                     </span>
                   </div>
                   <div className="flex items-center justify-between gap-2 mt-0.5">
                     <p className="text-[13px] text-[#54656F] truncate">
-                      {chat.lastMessage || `PIN: ${other.pin}`}
+                      {isBlocked
+                        ? `${t.blockedBadge} · ${other.pin}`
+                        : chat.lastMessage || `PIN: ${other.pin}`}
                     </p>
                     {unread > 0 && (
                       <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-[#25D366] text-white font-mono-pin text-[11px] font-bold inline-flex items-center justify-center shrink-0">

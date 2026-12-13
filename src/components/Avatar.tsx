@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { getInitials } from '../utils/pinUtils';
 
 interface AvatarProps {
   name: string;
   color?: string;
+  photoURL?: string | null;
   size?: 'sm' | 'md' | 'lg' | 'xl';
   isOnline?: boolean;
   showOnlineIndicator?: boolean;
@@ -19,18 +20,37 @@ const SIZE_MAP = {
 export const Avatar: React.FC<AvatarProps> = ({
   name,
   color = '#008069',
+  photoURL = null,
   size = 'md',
   isOnline = false,
   showOnlineIndicator = false,
 }) => {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [photoURL]);
+
+  const showImage = Boolean(photoURL && !imgFailed);
+
   return (
     <div className="relative inline-flex shrink-0 select-none">
       <div
-        className={`${SIZE_MAP[size]} rounded-full flex items-center justify-center font-display font-semibold text-white tracking-tight shadow-xs`}
+        className={`${SIZE_MAP[size]} rounded-full flex items-center justify-center font-display font-semibold text-white tracking-tight shadow-xs overflow-hidden`}
         style={{ backgroundColor: color }}
         aria-hidden="true"
       >
-        {getInitials(name)}
+        {showImage ? (
+          <img
+            src={photoURL!}
+            alt={name}
+            referrerPolicy="no-referrer"
+            onError={() => setImgFailed(true)}
+            className="w-full h-full object-cover"
+          />
+        ) : (
+          getInitials(name)
+        )}
       </div>
       {showOnlineIndicator && isOnline && (
         <span

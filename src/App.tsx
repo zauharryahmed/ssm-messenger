@@ -1,14 +1,16 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import {
+  Timestamp,
   collection,
+  doc,
   limit,
   onSnapshot,
   query,
   where,
 } from 'firebase/firestore';
 import { auth, db, isFirebaseConfigured } from './firebase.js';
-import type { ChatThread, UserProfile } from './types/chat';
+import type { ChatThread, StoryGroup, TextStory, UserProfile } from './types/chat';
 import { ensureUserProfile, updatePresence } from './services/ssmService';
 import { OperationType, handleFirestoreError } from './utils/firestoreErrors';
 import {
@@ -16,6 +18,7 @@ import {
   requestNotificationPermission,
   showBrowserNotification,
 } from './utils/notificationUtils';
+import { LanguageProvider, useTranslation } from './i18n/LanguageContext';
 import { AddContactModal } from './components/AddContactModal';
 import { AuthScreen } from './components/AuthScreen';
 import { ChatSidebar } from './components/ChatSidebar';
@@ -23,6 +26,8 @@ import { ChatWindow } from './components/ChatWindow';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ProfileDrawer } from './components/ProfileDrawer';
 import { SsmLogo } from './components/SsmLogo';
+import { StoryCreatorModal } from './components/StoryCreatorModal';
+import { StoryViewerModal } from './components/StoryViewerModal';
 
 interface SsmHistoryState {
   ssmNav: true;
@@ -30,6 +35,8 @@ interface SsmHistoryState {
   isProfileOpen: boolean;
   isAddContactOpen: boolean;
   lightboxImage: string | null;
+  isStoryCreatorOpen: boolean;
+  storyViewerGroupIndex: number | null;
 }
 
 const BASE_HISTORY_STATE: SsmHistoryState = {
@@ -38,27 +45,38 @@ const BASE_HISTORY_STATE: SsmHistoryState = {
   isProfileOpen: false,
   isAddContactOpen: false,
   lightboxImage: null,
+  isStoryCreatorOpen: false,
+  storyViewerGroupIndex: null,
 };
 
 function MessengerApp() {
+  const { t } = useTranslation();
   const [authReady, setAuthReady] = useState<boolean>(() => !isFirebaseConfigured);
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   const [profileLoading, setProfileLoading] = useState(false);
   const [chats, setChats] = useState<ChatThread[]>([]);
+  const [stories, setStories] = useState<TextStory[]>([]);
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isAddContactOpen, setIsAddContactOpen] = useState(false);
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
+  const [isStoryCreatorOpen, setIsStoryCreatorOpen] = useState(false);
+  const [storyViewerGroupIndex, setStoryViewerGroupIndex] = useState<number | null>(null);
 
   const pendingDisplayNameRef = useRef<string | undefined>(undefined);
   const currentUserRef = useRef<UserProfile | null>(null);
   const activeChatIdRef = useRef<string | null>(null);
   const appShellRef = useRef<HTMLDivElement | null>(null);
+  const tRef = useRef(t);
   const navStateRef = useRef<SsmHistoryState>(BASE_HISTORY_STATE);
   const chatsInitializedRef = useRef<boolean>(false);
   const chatBaselineRef = useRef<Map<string, { unread: number; lastTs: number }>>(
     new Map()
   );
+
+  useEffect(() => {
+    tRef.current = t;
+  }, [t]);
 
   useEffect(() => {
     currentUserRef.current = currentUser;
@@ -75,22 +93,42 @@ function MessengerApp() {
       isProfileOpen,
       isAddContactOpen,
       lightboxImage,
+      isStoryCreatorOpen,
+      storyViewerGroupIndex,
     };
-  }, [activeChatId, isProfileOpen, isAddContactOpen, lightboxImage]);
+  }, [
+    activeChatId,
+    isAddContactOpen,
+    isProfileOpen,
+    isStoryCreatorOpen,
+    lightboxImage,
+    storyViewerGroupIndex,
+  ]);
 
-  const applyHistoryState = useCallback((state: Partial<SsmHistoryState> | null | undefined) => {
-    if (state && state.ssmNav) {
-      setActiveChatId(state.activeChatId ?? null);
-      setIsProfileOpen(Boolean(state.isProfileOpen));
-      setIsAddContactOpen(Boolean(state.isAddContactOpen));
-      setLightboxImage(state.lightboxImage ?? null);
-    } else {
-      setActiveChatId(null);
-      setIsProfileOpen(false);
-      setIsAddContactOpen(false);
-      setLightboxImage(null);
-    }
-  }, []);
+  const applyHistoryState = useCallback(
+    (state: Partial<SsmHistoryState> | null | undefined) => {
+      if (state && state.ssmNav) {
+        setActiveChatId(state.activeChatId ?? null);
+        setIsProfileOpen(Boolean(state.isProfileOpen));
+        setIsAddContactOpen(Boolean(state.isAddContactOpen));
+        setLightboxImage(state.lightboxImage ?? null);
+        setIsStoryCreatorOpen(Boolean(state.isStoryCreatorOpen));
+        setStoryViewerGroupIndex(
+          typeof state.storyViewerGroupIndex === 'number'
+            ? state.storyViewerGroupIndex
+            : null
+        );
+      } else {
+        setActiveChatId(null);
+        setIsProfileOpen(false);
+        setIsAddContactOpen(false);
+        setLightboxImage(null);
+        setIsStoryCreatorOpen(false);
+        setStoryViewerGroupIndex(null);
+      }
+    },
+    []
+  );
 
   const commitNavState = useCallback(
     (next: SsmHistoryState, replace = false) => {
@@ -130,7 +168,9 @@ function MessengerApp() {
         current.activeChatId === chatId &&
         !current.isProfileOpen &&
         !current.isAddContactOpen &&
-        !current.lightboxImage
+        !current.lightboxImage &&
+        !current.isStoryCreatorOpen &&
+        current.storyViewerGroupIndex === null
       ) {
         return;
       }
@@ -140,6 +180,8 @@ function MessengerApp() {
         isProfileOpen: false,
         isAddContactOpen: false,
         lightboxImage: null,
+        isStoryCreatorOpen: false,
+        storyViewerGroupIndex: null,
       });
     },
     [commitNavState]
@@ -156,6 +198,8 @@ function MessengerApp() {
           isProfileOpen: false,
           isAddContactOpen: false,
           lightboxImage: null,
+          isStoryCreatorOpen: false,
+          storyViewerGroupIndex: null,
         },
         shouldReplace
       );
@@ -172,6 +216,8 @@ function MessengerApp() {
       isProfileOpen: true,
       isAddContactOpen: false,
       lightboxImage: null,
+      isStoryCreatorOpen: false,
+      storyViewerGroupIndex: null,
     });
   }, [commitNavState]);
 
@@ -193,6 +239,8 @@ function MessengerApp() {
       isAddContactOpen: true,
       isProfileOpen: false,
       lightboxImage: null,
+      isStoryCreatorOpen: false,
+      storyViewerGroupIndex: null,
     });
   }, [commitNavState]);
 
@@ -227,6 +275,48 @@ function MessengerApp() {
     }
   }, []);
 
+  const handleOpenStoryCreator = useCallback(() => {
+    const current = navStateRef.current;
+    if (current.isStoryCreatorOpen) return;
+    commitNavState({
+      ...current,
+      ssmNav: true,
+      isStoryCreatorOpen: true,
+      storyViewerGroupIndex: null,
+    });
+  }, [commitNavState]);
+
+  const handleCloseStoryCreator = useCallback(() => {
+    const state = window.history.state as Partial<SsmHistoryState> | null;
+    if (state?.ssmNav && state.isStoryCreatorOpen) {
+      window.history.back();
+    } else {
+      setIsStoryCreatorOpen(false);
+    }
+  }, []);
+
+  const handleOpenStoryViewer = useCallback(
+    (groupIndex: number) => {
+      const current = navStateRef.current;
+      commitNavState({
+        ...current,
+        ssmNav: true,
+        storyViewerGroupIndex: groupIndex,
+        isStoryCreatorOpen: false,
+      });
+    },
+    [commitNavState]
+  );
+
+  const handleCloseStoryViewer = useCallback(() => {
+    const state = window.history.state as Partial<SsmHistoryState> | null;
+    if (state?.ssmNav && typeof state.storyViewerGroupIndex === 'number') {
+      window.history.back();
+    } else {
+      setStoryViewerGroupIndex(null);
+    }
+  }, []);
+
   const handleBackMobile = useCallback(() => {
     const state = window.history.state as Partial<SsmHistoryState> | null;
     if (state?.ssmNav && state.activeChatId) {
@@ -236,11 +326,25 @@ function MessengerApp() {
     }
   }, []);
 
+  const handleProfileUpdated = useCallback((updated: Partial<UserProfile>) => {
+    setCurrentUser((prev) => (prev ? { ...prev, ...updated } : prev));
+  }, []);
+
+  const handleAccountDeleted = useCallback(() => {
+    setCurrentUser(null);
+    setChats([]);
+    setStories([]);
+    chatsInitializedRef.current = false;
+    chatBaselineRef.current.clear();
+    commitNavState(BASE_HISTORY_STATE, true);
+  }, [commitNavState]);
+
   // Firebase Auth listener
   useEffect(() => {
     if (!isFirebaseConfigured) {
       setCurrentUser(null);
       setChats([]);
+      setStories([]);
       commitNavState(BASE_HISTORY_STATE, true);
       setAuthReady(true);
       setProfileLoading(false);
@@ -251,6 +355,7 @@ function MessengerApp() {
       if (!firebaseUser) {
         setCurrentUser(null);
         setChats([]);
+        setStories([]);
         commitNavState(BASE_HISTORY_STATE, true);
         setAuthReady(true);
         setProfileLoading(false);
@@ -273,6 +378,30 @@ function MessengerApp() {
 
     return unsubscribe;
   }, [commitNavState]);
+
+  // Live snapshot on users/{uid} so blockedUsers, photoURL, displayName stay in sync
+  useEffect(() => {
+    if (!isFirebaseConfigured || !authReady || !currentUser?.uid) return;
+    const uid = currentUser.uid;
+    const path = `users/${uid}`;
+    const unsubscribe = onSnapshot(
+      doc(db, 'users', uid),
+      (snap) => {
+        if (!snap.exists()) return;
+        const data = snap.data() as UserProfile;
+        setCurrentUser({
+          ...data,
+          photoURL: data.photoURL ?? null,
+          blockedUsers: Array.isArray(data.blockedUsers) ? data.blockedUsers : [],
+        });
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.GET, path);
+      }
+    );
+
+    return unsubscribe;
+  }, [authReady, currentUser?.uid]);
 
   // Live online/offline presence tracking
   useEffect(() => {
@@ -310,7 +439,7 @@ function MessengerApp() {
     void requestNotificationPermission();
   }, [currentUser?.uid]);
 
-  // Real-time chat threads listener + Incoming Message Notifications
+  // Real-time chat threads listener + Incoming Message Notifications (ignoring blocked users)
   useEffect(() => {
     if (!authReady || !currentUser?.uid) return;
 
@@ -319,6 +448,8 @@ function MessengerApp() {
     chatBaselineRef.current.clear();
 
     const processIncomingNotifications = (list: ChatThread[]) => {
+      const blockedSet = new Set(currentUserRef.current?.blockedUsers || []);
+
       if (!chatsInitializedRef.current) {
         const initialMap = new Map<string, { unread: number; lastTs: number }>();
         list.forEach((chat) => {
@@ -342,6 +473,11 @@ function MessengerApp() {
 
         nextMap.set(chat.id, { unread: currentUnread, lastTs: currentTs });
 
+        const otherUid = chat.participants.find((p) => p !== uid) || '';
+        if (blockedSet.has(otherUid)) {
+          return;
+        }
+
         // Detect new incoming message from the other participant (never self-sent, never historical)
         if (currentUnread > (prev?.unread ?? 0)) {
           shouldPlaySound = true;
@@ -349,10 +485,11 @@ function MessengerApp() {
           const isInactiveChat =
             activeChatIdRef.current !== chat.id || document.hidden;
           if (isInactiveChat) {
-            const otherUid = chat.participants.find((p) => p !== uid) || '';
             const senderName =
-              chat.participantDetails?.[otherUid]?.displayName || 'Pesan Baru';
-            const messageBody = chat.lastMessage || 'Mengirim pesan baru';
+              chat.participantDetails?.[otherUid]?.displayName ||
+              tRef.current.notifNewMessageTitle;
+            const messageBody =
+              chat.lastMessage || tRef.current.notifNewMessageBody;
             showBrowserNotification(senderName, messageBody, () => {
               handleOpenChat(chat.id);
             });
@@ -393,6 +530,114 @@ function MessengerApp() {
 
     return unsubscribe;
   }, [authReady, currentUser?.uid, handleOpenChat]);
+
+  // Real-time 24-hour Text Stories listener
+  useEffect(() => {
+    if (!isFirebaseConfigured || !authReady || !currentUser?.uid) {
+      setStories([]);
+      return;
+    }
+
+    const path = 'stories';
+    const storiesQuery = query(
+      collection(db, path),
+      where('expiresAt', '>', Timestamp.now()),
+      limit(100)
+    );
+
+    const unsubscribe = onSnapshot(
+      storiesQuery,
+      (snapshot) => {
+        const list: TextStory[] = snapshot.docs.map((d) => ({
+          id: d.id,
+          ...(d.data() as Omit<TextStory, 'id'>),
+        }));
+        setStories(list);
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, path);
+      }
+    );
+
+    return unsubscribe;
+  }, [authReady, currentUser?.uid]);
+
+  // Group active stories (expiresAt > now) for self & contacts, excluding blocked users
+  const storyGroups = useMemo<StoryGroup[]>(() => {
+    if (!currentUser) return [];
+    const nowMs = Date.now();
+    const blockedSet = new Set(currentUser.blockedUsers || []);
+    const contactSet = new Set<string>();
+    const contactMeta = new Map<
+      string,
+      { displayName: string; photoURL?: string | null; avatarColor?: string }
+    >();
+
+    chats.forEach((chat) => {
+      const otherUid = chat.participants.find((uid) => uid !== currentUser.uid);
+      if (!otherUid) return;
+      contactSet.add(otherUid);
+      const detail = chat.participantDetails?.[otherUid];
+      if (detail) {
+        contactMeta.set(otherUid, {
+          displayName: detail.displayName,
+          photoURL: detail.photoURL ?? null,
+          avatarColor: detail.avatarColor,
+        });
+      }
+    });
+
+    const grouped = new Map<string, StoryGroup>();
+
+    stories.forEach((story) => {
+      const expiresMs = story.expiresAt?.toMillis?.() ?? 0;
+      if (expiresMs <= nowMs) return;
+
+      const isSelf = story.uid === currentUser.uid;
+      if (!isSelf && (blockedSet.has(story.uid) || !contactSet.has(story.uid))) {
+        return;
+      }
+
+      const existing = grouped.get(story.uid);
+      if (existing) {
+        existing.stories.push(story);
+      } else {
+        const meta = contactMeta.get(story.uid);
+        grouped.set(story.uid, {
+          uid: story.uid,
+          displayName: isSelf
+            ? currentUser.displayName
+            : meta?.displayName || story.displayName,
+          photoURL: isSelf
+            ? currentUser.photoURL ?? null
+            : story.photoURL ?? meta?.photoURL ?? null,
+          avatarColor: isSelf
+            ? currentUser.avatarColor
+            : story.avatarColor || meta?.avatarColor || '#008069',
+          stories: [story],
+        });
+      }
+    });
+
+    const result = Array.from(grouped.values()).map((group) => ({
+      ...group,
+      stories: [...group.stories].sort(
+        (a, b) =>
+          (a.createdAt?.toMillis?.() ?? 0) - (b.createdAt?.toMillis?.() ?? 0)
+      ),
+    }));
+
+    // Put own story group first, then contacts sorted by most recent story
+    result.sort((a, b) => {
+      if (a.uid === currentUser.uid) return -1;
+      if (b.uid === currentUser.uid) return 1;
+      const latestA = a.stories[a.stories.length - 1]?.createdAt?.toMillis?.() ?? 0;
+      const latestB = b.stories[b.stories.length - 1]?.createdAt?.toMillis?.() ?? 0;
+      return latestB - latestA;
+    });
+
+    return result;
+  }, [chats, currentUser, stories]);
 
   const activeChat = useMemo(
     () => chats.find((c) => c.id === activeChatId) || null,
@@ -446,11 +691,9 @@ function MessengerApp() {
       <div className="min-h-screen bg-[#EAE6DF] flex flex-col items-center justify-center p-4">
         <SsmLogo size={56} className="rounded-2xl shadow-sm" />
         <p className="font-display text-base font-bold text-[#111B21] mt-4">
-          SSM — Sapa Sapa Messenger
+          {t.welcomeTitle}
         </p>
-        <p className="text-xs text-[#54656F] mt-1">
-          Menyiapkan koneksi aman dan PIN Anda...
-        </p>
+        <p className="text-xs text-[#54656F] mt-1">{t.loadingConnection}</p>
       </div>
     );
   }
@@ -480,10 +723,13 @@ function MessengerApp() {
           <ChatSidebar
             currentUser={currentUser}
             chats={chats}
+            storyGroups={storyGroups}
             activeChatId={activeChatId}
             onSelectChat={handleOpenChat}
             onOpenProfile={handleOpenProfile}
             onOpenAddContact={handleOpenAddContact}
+            onOpenStoryCreator={handleOpenStoryCreator}
+            onOpenStoryViewer={handleOpenStoryViewer}
             onLogout={handleLogout}
           />
         </div>
@@ -503,6 +749,7 @@ function MessengerApp() {
             onBackMobile={handleBackMobile}
             onOpenAddContact={handleOpenAddContact}
             onOpenProfile={handleOpenProfile}
+            onProfileUpdated={handleProfileUpdated}
           />
         </div>
       </main>
@@ -510,10 +757,10 @@ function MessengerApp() {
       <ProfileDrawer
         isOpen={isProfileOpen}
         user={currentUser}
+        chats={chats}
         onClose={handleCloseProfile}
-        onProfileUpdated={(updated) =>
-          setCurrentUser((prev) => (prev ? { ...prev, ...updated } : prev))
-        }
+        onProfileUpdated={handleProfileUpdated}
+        onAccountDeleted={handleAccountDeleted}
       />
 
       <AddContactModal
@@ -522,14 +769,29 @@ function MessengerApp() {
         onClose={handleCloseAddContact}
         onChatStarted={handleChatStartedFromModal}
       />
+
+      <StoryCreatorModal
+        isOpen={isStoryCreatorOpen}
+        currentUser={currentUser}
+        onClose={handleCloseStoryCreator}
+      />
+
+      <StoryViewerModal
+        groups={storyGroups}
+        initialGroupIndex={storyViewerGroupIndex}
+        currentUserId={currentUser.uid}
+        onClose={handleCloseStoryViewer}
+      />
     </div>
   );
 }
 
 export default function App() {
   return (
-    <ErrorBoundary>
-      <MessengerApp />
-    </ErrorBoundary>
+    <LanguageProvider>
+      <ErrorBoundary>
+        <MessengerApp />
+      </ErrorBoundary>
+    </LanguageProvider>
   );
 }

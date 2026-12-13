@@ -13,6 +13,7 @@ import {
 import type { PinDirectoryEntry, UserProfile } from '../types/chat';
 import { createOrOpenChat, searchUserByPin } from '../services/ssmService';
 import { isValidPinFormat, normalizePinInput } from '../utils/pinUtils';
+import { useTranslation } from '../i18n/LanguageContext';
 import { Avatar } from './Avatar';
 
 interface AddContactModalProps {
@@ -30,6 +31,7 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({
   onClose,
   onChatStarted,
 }) => {
+  const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState<ModalTab>('pin');
   const [pinInput, setPinInput] = useState('');
   const [searching, setSearching] = useState(false);
@@ -81,12 +83,12 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({
       setFoundContact(null);
 
       if (!isValidPinFormat(normalized)) {
-        setErrorMsg('Masukkan 10 karakter PIN SSM yang valid (huruf kapital A-Z & angka 2-9, tanpa O, 0, I, 1).');
+        setErrorMsg(t.errInvalidPinFormat);
         return;
       }
 
       if (normalized === currentUser.pin) {
-        setErrorMsg('Ini adalah PIN milik Anda sendiri. Masukkan PIN teman untuk memulai obrolan.');
+        setErrorMsg(t.errOwnPin);
         return;
       }
 
@@ -94,19 +96,19 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({
       try {
         const result = await searchUserByPin(normalized);
         if (!result) {
-          setErrorMsg(`Pengguna dengan PIN ${normalized} tidak ditemukan.`);
+          setErrorMsg(t.errPinNotFound.replace('{pin}', normalized));
         } else if (result.uid === currentUser.uid) {
-          setErrorMsg('Anda tidak dapat menambahkan diri sendiri sebagai kontak.');
+          setErrorMsg(t.errAddSelf);
         } else {
           setFoundContact(result);
         }
       } catch (err) {
-        setErrorMsg(err instanceof Error ? err.message : 'Gagal mencari pengguna.');
+        setErrorMsg(err instanceof Error ? err.message : t.errSearchUserFailed);
       } finally {
         setSearching(false);
       }
     },
-    [currentUser.pin, currentUser.uid]
+    [currentUser.pin, currentUser.uid, t]
   );
 
   // Start / stop rear camera when switching to Scan QR tab
@@ -120,7 +122,6 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({
     setCameraError(null);
 
     const startScanner = async () => {
-      // Wait briefly for the DOM container to mount
       await new Promise((r) => window.setTimeout(r, 120));
       if (cancelled) return;
 
@@ -141,10 +142,9 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({
           async (decodedText) => {
             const cleaned = normalizePinInput(decodedText);
             if (!isValidPinFormat(cleaned)) {
-              setCameraError(`QR terbaca ("${decodedText.slice(0, 20)}"), namun bukan PIN SSM 10 karakter yang valid.`);
+              setCameraError(t.errQrInvalidPin);
               return;
             }
-            // Valid 10-character PIN scanned: stop camera immediately, fill PIN, and search
             await stopCamera();
             setPinInput(cleaned);
             setActiveTab('pin');
@@ -164,17 +164,11 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({
         if (cancelled) return;
         const msg = err instanceof Error ? err.message : String(err);
         if (msg.toLowerCase().includes('permission') || msg.toLowerCase().includes('notallowed')) {
-          setCameraError(
-            'Izin kamera ditolak. Aktifkan akses kamera di pengaturan peramban Anda atau unggah gambar QR di bawah.'
-          );
+          setCameraError(t.errCameraPermission);
         } else if (msg.toLowerCase().includes('notfound') || msg.toLowerCase().includes('no camera')) {
-          setCameraError(
-            'Kamera belakang tidak ditemukan pada perangkat ini. Anda dapat mengunggah gambar kode QR atau memasukkan PIN secara manual.'
-          );
+          setCameraError(t.errCameraNotFound);
         } else {
-          setCameraError(
-            'Kamera tidak dapat dibuka pada lingkungan ini. Gunakan unggah gambar QR atau tab Input PIN.'
-          );
+          setCameraError(t.errCameraGeneric);
         }
         setCameraActive(false);
       }
@@ -186,7 +180,7 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({
       cancelled = true;
       void stopCamera();
     };
-  }, [activeTab, executePinSearch, isOpen, stopCamera]);
+  }, [activeTab, executePinSearch, isOpen, stopCamera, t]);
 
   if (!isOpen) return null;
 
@@ -208,14 +202,14 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({
       fileScanner.clear();
       const cleaned = normalizePinInput(decoded);
       if (!isValidPinFormat(cleaned)) {
-        setCameraError('Gambar QR tidak berisi PIN SSM 10 karakter yang valid.');
+        setCameraError(t.errQrInvalidPin);
         return;
       }
       setPinInput(cleaned);
       setActiveTab('pin');
       void executePinSearch(cleaned);
     } catch {
-      setCameraError('Kode QR tidak terbaca dari gambar tersebut. Pastikan gambar jelas dan tidak terpotong.');
+      setCameraError(t.errQrNotReadable);
     }
   };
 
@@ -227,7 +221,7 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({
       const chatId = await createOrOpenChat(currentUser, foundContact);
       onChatStarted(chatId);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Gagal memulai obrolan.');
+      setErrorMsg(err instanceof Error ? err.message : t.errStartChatFailed);
     } finally {
       setStartingChat(false);
     }
@@ -252,13 +246,13 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({
           <div className="flex items-center gap-2.5">
             <QrCode className="w-5 h-5" />
             <h2 id="tambah-kontak-title" className="font-display text-base font-semibold">
-              Tambah Kontak / Scan QR
+              {t.addContactOrScanQr}
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Tutup modal"
+            aria-label={t.closeModal}
             className="w-10 h-10 -mr-2 rounded-full flex items-center justify-center hover:bg-white/15 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -283,7 +277,7 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({
               }`}
             >
               <KeyRound className="w-4 h-4" />
-              <span>Input PIN</span>
+              <span>{t.tabInputPin}</span>
             </button>
             <button
               type="button"
@@ -300,7 +294,7 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({
               }`}
             >
               <Camera className="w-4 h-4" />
-              <span>Pindai QR</span>
+              <span>{t.tabScanQr}</span>
             </button>
           </div>
         </div>
@@ -313,7 +307,7 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({
                   htmlFor="ssm-search-pin"
                   className="block text-xs font-semibold text-[#3B4A54] mb-1.5"
                 >
-                  Masukkan 10 Karakter PIN Teman
+                  {t.enterFriendPinLabel}
                 </label>
                 <div className="flex gap-2">
                   <input
@@ -331,11 +325,14 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({
                     className="px-4 py-2.5 rounded-xl bg-[#008069] hover:bg-[#006B57] disabled:bg-[#D1D7DB] disabled:text-[#667781] text-white text-sm font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:cursor-not-allowed min-h-[46px] shrink-0"
                   >
                     <Search className="w-4 h-4" />
-                    <span>{searching ? 'Cari...' : 'Cari'}</span>
+                    <span>{searching ? t.searching : t.search}</span>
                   </button>
                 </div>
                 <p className="mt-1.5 text-xs text-[#667781]">
-                  PIN Anda: <span className="font-mono-pin font-semibold text-[#111B21]">{currentUser.pin}</span>
+                  {t.yourPinLabel}{' '}
+                  <span className="font-mono-pin font-semibold text-[#111B21]">
+                    {currentUser.pin}
+                  </span>
                 </p>
               </div>
             </form>
@@ -346,7 +343,7 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({
                 {!cameraActive && !cameraError && (
                   <div className="absolute inset-0 flex flex-col items-center justify-center text-white/80 text-xs gap-2 p-4 text-center">
                     <Camera className="w-7 h-7 text-[#25D366]" />
-                    <span>Membuka kamera belakang...</span>
+                    <span>{t.openCameraProgress}</span>
                   </div>
                 )}
               </div>
@@ -359,16 +356,14 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({
               )}
 
               <div className="flex items-center justify-between gap-2 pt-1">
-                <p className="text-xs text-[#667781]">
-                  Arahkan kamera ke Kartu QR SSM teman.
-                </p>
+                <p className="text-xs text-[#667781]">{t.pointCameraHint}</p>
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#D1D7DB] text-xs font-semibold text-[#111B21] hover:bg-[#F0F2F5] transition-colors cursor-pointer shrink-0 min-h-[40px]"
                 >
                   <ImageUp className="w-3.5 h-3.5 text-[#008069]" />
-                  <span>Pilih Gambar QR</span>
+                  <span>{t.chooseQrImage}</span>
                 </button>
                 <input
                   ref={fileInputRef}
@@ -395,6 +390,7 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({
                 <Avatar
                   name={foundContact.displayName}
                   color={foundContact.avatarColor}
+                  photoURL={foundContact.photoURL}
                   size="md"
                   isOnline={foundContact.isOnline}
                   showOnlineIndicator
@@ -404,7 +400,7 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({
                     {foundContact.displayName}
                   </h3>
                   <p className="text-xs text-[#54656F] truncate">
-                    {foundContact.about || 'Ada di SSM!'}
+                    {foundContact.about || t.defaultAbout}
                   </p>
                   <p className="font-mono-pin text-xs font-semibold text-[#008069] mt-0.5">
                     PIN: {foundContact.pin}
@@ -419,7 +415,7 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({
                 className="w-full py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] disabled:opacity-60 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer min-h-[44px]"
               >
                 <MessageSquarePlus className="w-4 h-4" />
-                <span>{startingChat ? 'Membuka Obrolan...' : 'Mulai Chat'}</span>
+                <span>{startingChat ? t.openingChatBtn : t.startChatBtn}</span>
               </button>
             </div>
           )}

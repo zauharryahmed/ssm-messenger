@@ -1,0 +1,678 @@
+export type AppLanguage = 'id' | 'en';
+export type LanguagePreference = 'auto' | 'id' | 'en';
+
+export interface Translations {
+  // Common / Brand
+  appName: string;
+  appSubtitle: string;
+  appTagline: string;
+  loadingConnection: string;
+  close: string;
+  cancel: string;
+  save: string;
+  saving: string;
+  delete: string;
+  reply: string;
+  search: string;
+  searching: string;
+  online: string;
+  offline: string;
+  connecting: string;
+  yesterday: string;
+  justNow: string;
+  minutesAgo: string;
+  hoursAgo: string;
+  processing: string;
+
+  // Error boundary
+  errConnectionTitle: string;
+  errFirestorePermission: string;
+  errGenericApp: string;
+  errReloadApp: string;
+
+  // AuthScreen
+  authFirebaseBannerTitle: string;
+  authFirebaseBannerBodyPrefix: string;
+  authFirebaseBannerBodyMid: string;
+  authFirebaseBannerBodySuffix: string;
+  authFeaturePinTitle: string;
+  authFeaturePinDesc: string;
+  authFeatureQrTitle: string;
+  authFeatureQrDesc: string;
+  authFeaturePrivacyTitle: string;
+  authFeaturePrivacyDesc: string;
+  authHeroDesc: string;
+  authFooterTag: string;
+  authModeAria: string;
+  authTabLogin: string;
+  authTabRegister: string;
+  authDisplayNameLabel: string;
+  authDisplayNamePlaceholder: string;
+  authEmailLabel: string;
+  authEmailPlaceholder: string;
+  authPasswordLabel: string;
+  authPasswordHint: string;
+  authPasswordPlaceholder: string;
+  authShowPassword: string;
+  authHidePassword: string;
+  authSubmitLogin: string;
+  authSubmitRegister: string;
+  authErrPlaceholderConfig: string;
+  authErrEmailRequired: string;
+  authErrPasswordMin: string;
+  authErrDisplayNameRequired: string;
+  authErrOperationNotAllowed: string;
+  authErrEmailInUse: string;
+  authErrInvalidEmail: string;
+  authErrWeakPassword: string;
+  authErrInvalidCredential: string;
+  authErrTooManyRequests: string;
+  authErrGeneric: string;
+
+  // Sidebar & Stories strip
+  openMyProfile: string;
+  myPinAndQr: string;
+  addContactOrScanQr: string;
+  logout: string;
+  searchChatsPlaceholder: string;
+  clearSearch: string;
+  noChatsFound: string;
+  noChatsYet: string;
+  tryOtherKeyword: string;
+  addFriendHint: string;
+  storiesTitle: string;
+  addStoryLabel: string;
+  myStoryLabel: string;
+  blockedBadge: string;
+
+  // Story Creator & Viewer
+  storyCreateTitle: string;
+  storyPlaceholder: string;
+  storyPickColor: string;
+  storyShareBtn: string;
+  storySharingBtn: string;
+  storyEmptyErr: string;
+  storyCreateErr: string;
+  storyDeleteConfirm: string;
+  storyDeleteLabel: string;
+  storyPrevLabel: string;
+  storyNextLabel: string;
+
+  // Profile Drawer & Settings
+  profileTitle: string;
+  closeProfile: string;
+  defaultAbout: string;
+  changeProfilePhoto: string;
+  photoUpdating: string;
+  photoUpdated: string;
+  photoUpdateErr: string;
+  pinQrCardTitle: string;
+  myPinLabel: string;
+  pin10CharLabel: string;
+  copyPin: string;
+  copiedPin: string;
+  displayNameLabel: string;
+  aboutLabel: string;
+  displayNameRequired: string;
+  profileSaved: string;
+  profileSaveErr: string;
+  saveChanges: string;
+  languageSectionTitle: string;
+  languageSectionDesc: string;
+  languageAutoOption: string;
+  languageIdOption: string;
+  languageEnOption: string;
+  blockedUsersTitle: string;
+  blockedUsersEmpty: string;
+  unblockBtn: string;
+  unblockingBtn: string;
+  privateEmailTitle: string;
+  privateEmailNote: string;
+  dangerZoneTitle: string;
+  deleteAccountBtn: string;
+  deleteAccountDesc: string;
+  deleteModalTitle: string;
+  deleteModalWarning: string;
+  deleteModalPasswordLabel: string;
+  deleteModalPasswordPlaceholder: string;
+  deleteModalConfirmBtn: string;
+  deleteModalDeleting: string;
+  deleteModalPasswordRequired: string;
+  deleteModalWrongPassword: string;
+  deleteModalFailed: string;
+
+  // Add Contact Modal
+  closeModal: string;
+  tabInputPin: string;
+  tabScanQr: string;
+  enterFriendPinLabel: string;
+  yourPinLabel: string;
+  openCameraProgress: string;
+  pointCameraHint: string;
+  chooseQrImage: string;
+  startChatBtn: string;
+  openingChatBtn: string;
+  errInvalidPinFormat: string;
+  errOwnPin: string;
+  errPinNotFound: string;
+  errAddSelf: string;
+  errSearchUserFailed: string;
+  errCameraPermission: string;
+  errCameraNotFound: string;
+  errCameraGeneric: string;
+  errQrInvalidPin: string;
+  errQrNotReadable: string;
+  errStartChatFailed: string;
+
+  // Chat Window & Message Bubble
+  welcomeTitle: string;
+  welcomeDesc: string;
+  yourSsmPin: string;
+  backToChats: string;
+  lastSeenTodayAt: string;
+  lastSeenDateAt: string;
+  chatConnectedTitle: string;
+  chatConnectedDesc: string;
+  closeAlert: string;
+  replyingTo: string;
+  cancelReply: string;
+  sendPhotoTitle: string;
+  shareLocationTitle: string;
+  typeMessagePlaceholder: string;
+  sendMessageAria: string;
+  closePhotoPreview: string;
+  photoFullAlt: string;
+  moreOptionsAria: string;
+  blockUserBtn: string;
+  unblockUserBtn: string;
+  blockedBannerText: string;
+  blockedNotifBlocked: string;
+  errSendFailed: string;
+  errPhotoFailed: string;
+  errGeoUnsupported: string;
+  errShareLocationFailed: string;
+  errLocationPermissionDenied: string;
+  errLocationUnavailable: string;
+  errDeleteMessageFailed: string;
+  errBlockActionFailed: string;
+  msgOptionsAria: string;
+  msgDeletedText: string;
+  msgSharedLocation: string;
+  msgOpenMaps: string;
+  msgPhotoAlt: string;
+  msgReadStatus: string;
+  msgSentStatus: string;
+  notifNewMessageTitle: string;
+  notifNewMessageBody: string;
+}
+
+const id: Translations = {
+  appName: 'SSM',
+  appSubtitle: 'Sapa Sapa Messenger',
+  appTagline: 'Sapa Aman Pakai PIN & QR',
+  loadingConnection: 'Menyiapkan koneksi aman dan PIN Anda...',
+  close: 'Tutup',
+  cancel: 'Batal',
+  save: 'Simpan',
+  saving: 'Menyimpan...',
+  delete: 'Hapus',
+  reply: 'Balas',
+  search: 'Cari',
+  searching: 'Cari...',
+  online: 'Online',
+  offline: 'Offline',
+  connecting: 'Menghubungkan...',
+  yesterday: 'Kemarin',
+  justNow: 'Baru saja',
+  minutesAgo: '{n}m lalu',
+  hoursAgo: '{n}j lalu',
+  processing: 'Memproses...',
+
+  errConnectionTitle: 'Koneksi SSM Terganggu',
+  errFirestorePermission:
+    'Akses ditolak oleh aturan keamanan Firestore. Pastikan akun Anda aktif dan memiliki izin.',
+  errGenericApp: 'Terjadi kesalahan pada aplikasi.',
+  errReloadApp: 'Muat Ulang Aplikasi',
+
+  authFirebaseBannerTitle: 'Panduan Konfigurasi Firebase (src/firebase.js)',
+  authFirebaseBannerBodyPrefix:
+    'Konfigurasi Firebase saat ini masih berupa placeholder manual. Buka berkas',
+  authFirebaseBannerBodyMid: 'lalu ganti kredensial proyek Firebase Anda dan aktifkan',
+  authFirebaseBannerBodySuffix: 'Authentication (Email/Password) dan Firestore Database.',
+  authFeaturePinTitle: 'PIN 10 Karakter Unik',
+  authFeaturePinDesc:
+    'Terbentuk otomatis dan dijamin bebas duplikasi untuk identifikasi cepat.',
+  authFeatureQrTitle: 'Pindai QR Instan',
+  authFeatureQrDesc:
+    'Tambah kontak cukup dengan mengarahkan kamera ke kartu QR teman Anda.',
+  authFeaturePrivacyTitle: 'Privasi Email Terlindungi',
+  authFeaturePrivacyDesc:
+    'Kontak lain hanya melihat nama tampilan, info status, dan PIN SSM Anda.',
+  authHeroDesc:
+    'Hubungkan obrolan real-time tanpa membagikan nomor telepon pribadi. Setiap akun otomatis mendapatkan PIN 10 karakter unik dan kode QR pribadi.',
+  authFooterTag: 'PIN & QR Messenger',
+  authModeAria: 'Mode Autentikasi',
+  authTabLogin: 'Masuk (Login)',
+  authTabRegister: 'Daftar Akun Baru',
+  authDisplayNameLabel: 'Nama Tampilan',
+  authDisplayNamePlaceholder: 'Contoh: Raka Pratama',
+  authEmailLabel: 'Email',
+  authEmailPlaceholder: 'nama@email.com',
+  authPasswordLabel: 'Kata Sandi',
+  authPasswordHint: '(min. 6 karakter)',
+  authPasswordPlaceholder: 'Minimal 6 karakter',
+  authShowPassword: 'Lihat kata sandi',
+  authHidePassword: 'Sembunyikan kata sandi',
+  authSubmitLogin: 'Masuk ke SSM',
+  authSubmitRegister: 'Daftar & Buat PIN Unik',
+  authErrPlaceholderConfig:
+    'Konfigurasi Firebase masih menggunakan placeholder di src/firebase.js. Lengkapi kredensial proyek Firebase Anda terlebih dahulu.',
+  authErrEmailRequired: 'Masukkan alamat email Anda.',
+  authErrPasswordMin: 'Kata sandi minimal 6 karakter.',
+  authErrDisplayNameRequired: 'Nama tampilan wajib diisi.',
+  authErrOperationNotAllowed:
+    'Metode masuk Email/Kata Sandi belum diaktifkan di Firebase Console (Authentication -> Sign-in method).',
+  authErrEmailInUse: 'Email ini sudah terdaftar. Silakan masuk menggunakan tab Masuk.',
+  authErrInvalidEmail: 'Format alamat email tidak valid.',
+  authErrWeakPassword: 'Kata sandi minimal harus 6 karakter.',
+  authErrInvalidCredential: 'Email atau kata sandi tidak sesuai. Periksa kembali data Anda.',
+  authErrTooManyRequests:
+    'Terlalu banyak percobaan masuk. Tunggu beberapa saat sebelum mencoba lagi.',
+  authErrGeneric: 'Terjadi kesalahan saat autentikasi.',
+
+  openMyProfile: 'Buka Profil Saya',
+  myPinAndQr: 'PIN Saya & QR Code',
+  addContactOrScanQr: 'Tambah Kontak / Scan QR',
+  logout: 'Keluar',
+  searchChatsPlaceholder: 'Cari obrolan atau PIN...',
+  clearSearch: 'Bersihkan pencarian',
+  noChatsFound: 'Obrolan tidak ditemukan',
+  noChatsYet: 'Belum ada percakapan',
+  tryOtherKeyword: 'Coba kata kunci nama atau PIN 10 karakter lain.',
+  addFriendHint:
+    'Tambahkan teman menggunakan PIN 10 karakter atau pindai QR Code mereka untuk mulai menyapa.',
+  storiesTitle: 'Status 24 Jam',
+  addStoryLabel: 'Buat Status',
+  myStoryLabel: 'Status Saya',
+  blockedBadge: 'Diblokir',
+
+  storyCreateTitle: 'Buat Status Teks',
+  storyPlaceholder: 'Tulis pembaruan singkat Anda...',
+  storyPickColor: 'Pilih warna latar',
+  storyShareBtn: 'Bagikan Status',
+  storySharingBtn: 'Membagikan...',
+  storyEmptyErr: 'Tulis teks status terlebih dahulu.',
+  storyCreateErr: 'Gagal membagikan status. Coba lagi.',
+  storyDeleteConfirm: 'Hapus status ini?',
+  storyDeleteLabel: 'Hapus status',
+  storyPrevLabel: 'Status sebelumnya',
+  storyNextLabel: 'Status berikutnya',
+
+  profileTitle: 'Profil & Pengaturan',
+  closeProfile: 'Tutup Profil Saya',
+  defaultAbout: 'Ada di SSM!',
+  changeProfilePhoto: 'Ubah foto profil',
+  photoUpdating: 'Mengompresi & menyimpan foto...',
+  photoUpdated: 'Foto profil diperbarui.',
+  photoUpdateErr: 'Gagal memperbarui foto profil.',
+  pinQrCardTitle: 'Kartu PIN & QR Code',
+  myPinLabel: 'PIN Saya',
+  pin10CharLabel: 'PIN SSM 10 Karakter',
+  copyPin: 'Salin PIN',
+  copiedPin: 'Tersalin!',
+  displayNameLabel: 'Nama Tampilan',
+  aboutLabel: 'Info / Status',
+  displayNameRequired: 'Nama tampilan tidak boleh kosong.',
+  profileSaved: 'Profil berhasil diperbarui.',
+  profileSaveErr: 'Gagal menyimpan profil.',
+  saveChanges: 'Simpan Perubahan',
+  languageSectionTitle: 'Bahasa Aplikasi',
+  languageSectionDesc: 'Pilih bahasa antarmuka atau ikuti pengaturan perangkat Anda.',
+  languageAutoOption: 'Ikuti Bahasa Perangkat (Otomatis)',
+  languageIdOption: 'Bahasa Indonesia',
+  languageEnOption: 'English',
+  blockedUsersTitle: 'Pengguna Diblokir',
+  blockedUsersEmpty: 'Belum ada pengguna yang diblokir.',
+  unblockBtn: 'Buka Blokir',
+  unblockingBtn: 'Membuka...',
+  privateEmailTitle: 'Email Terdaftar (Privat)',
+  privateEmailNote: 'Email Anda tidak pernah ditampilkan kepada pengguna lain.',
+  dangerZoneTitle: 'Zona Berbahaya',
+  deleteAccountBtn: 'Hapus Akun Permanen',
+  deleteAccountDesc:
+    'Menghapus akun akan menghapus profil dan akses masuk Anda secara permanen.',
+  deleteModalTitle: 'Hapus Akun Secara Permanen?',
+  deleteModalWarning:
+    'Tindakan ini tidak dapat dibatalkan. Profil, PIN SSM, dan status Anda akan dihapus permanen. Masukkan kata sandi Anda untuk mengonfirmasi.',
+  deleteModalPasswordLabel: 'Konfirmasi Kata Sandi',
+  deleteModalPasswordPlaceholder: 'Masukkan kata sandi akun Anda',
+  deleteModalConfirmBtn: 'Ya, Hapus Akun Saya',
+  deleteModalDeleting: 'Menghapus Akun...',
+  deleteModalPasswordRequired: 'Masukkan kata sandi Anda untuk konfirmasi.',
+  deleteModalWrongPassword: 'Kata sandi salah. Silakan periksa kembali.',
+  deleteModalFailed: 'Gagal menghapus akun. Silakan coba lagi.',
+
+  closeModal: 'Tutup modal',
+  tabInputPin: 'Input PIN',
+  tabScanQr: 'Pindai QR',
+  enterFriendPinLabel: 'Masukkan 10 Karakter PIN Teman',
+  yourPinLabel: 'PIN Anda:',
+  openCameraProgress: 'Membuka kamera belakang...',
+  pointCameraHint: 'Arahkan kamera ke Kartu QR SSM teman.',
+  chooseQrImage: 'Pilih Gambar QR',
+  startChatBtn: 'Mulai Chat',
+  openingChatBtn: 'Membuka Obrolan...',
+  errInvalidPinFormat:
+    'Masukkan 10 karakter PIN SSM yang valid (huruf kapital A-Z & angka 2-9, tanpa O, 0, I, 1).',
+  errOwnPin: 'Ini adalah PIN milik Anda sendiri. Masukkan PIN teman untuk memulai obrolan.',
+  errPinNotFound: 'Pengguna dengan PIN {pin} tidak ditemukan.',
+  errAddSelf: 'Anda tidak dapat menambahkan diri sendiri sebagai kontak.',
+  errSearchUserFailed: 'Gagal mencari pengguna.',
+  errCameraPermission:
+    'Izin kamera ditolak. Aktifkan akses kamera di pengaturan peramban Anda atau unggah gambar QR di bawah.',
+  errCameraNotFound:
+    'Kamera belakang tidak ditemukan pada perangkat ini. Anda dapat mengunggah gambar kode QR atau memasukkan PIN secara manual.',
+  errCameraGeneric:
+    'Kamera tidak dapat dibuka pada lingkungan ini. Gunakan unggah gambar QR atau tab Input PIN.',
+  errQrInvalidPin: 'Gambar QR tidak berisi PIN SSM 10 karakter yang valid.',
+  errQrNotReadable:
+    'Kode QR tidak terbaca dari gambar tersebut. Pastikan gambar jelas dan tidak terpotong.',
+  errStartChatFailed: 'Gagal memulai obrolan.',
+
+  welcomeTitle: 'SSM — Sapa Sapa Messenger',
+  welcomeDesc:
+    'Pilih percakapan di sebelah kiri atau tambahkan teman baru menggunakan PIN 10 karakter dan pemindai kode QR.',
+  yourSsmPin: 'PIN SSM Anda',
+  backToChats: 'Kembali ke daftar obrolan',
+  lastSeenTodayAt: 'Terakhir dilihat hari ini pukul {time}',
+  lastSeenDateAt: 'Terakhir dilihat {date}, {time}',
+  chatConnectedTitle: 'Obrolan terhubung melalui PIN SSM',
+  chatConnectedDesc:
+    'Kirim pesan teks, foto terkompresi, atau bagikan lokasi terkini Anda.',
+  closeAlert: 'Tutup peringatan',
+  replyingTo: 'Membalas {name}',
+  cancelReply: 'Batalkan balasan',
+  sendPhotoTitle: 'Kirim Foto',
+  shareLocationTitle: 'Bagikan Lokasi',
+  typeMessagePlaceholder: 'Ketik pesan...',
+  sendMessageAria: 'Kirim pesan',
+  closePhotoPreview: 'Tutup pratinjau foto',
+  photoFullAlt: 'Foto ukuran penuh',
+  moreOptionsAria: 'Opsi obrolan lainnya',
+  blockUserBtn: 'Blokir Pengguna',
+  unblockUserBtn: 'Buka Blokir',
+  blockedBannerText: 'Anda telah memblokir pengguna ini. Ketuk untuk membuka blokir',
+  blockedNotifBlocked: 'Pengguna berhasil diblokir.',
+  errSendFailed: 'Gagal mengirim pesan.',
+  errPhotoFailed: 'Gagal memproses atau mengirim foto.',
+  errGeoUnsupported: 'Peramban Anda tidak mendukung fitur lokasi GPS.',
+  errShareLocationFailed: 'Gagal membagikan lokasi.',
+  errLocationPermissionDenied:
+    'Izin lokasi ditolak. Aktifkan izin lokasi di peramban untuk menggunakan Bagikan Lokasi.',
+  errLocationUnavailable:
+    'Lokasi GPS tidak dapat dideteksi saat ini. Coba lagi nanti.',
+  errDeleteMessageFailed: 'Gagal menghapus pesan.',
+  errBlockActionFailed: 'Gagal memperbarui status blokir pengguna.',
+  msgOptionsAria: 'Opsi pesan',
+  msgDeletedText: '🚫 Pesan ini telah dihapus',
+  msgSharedLocation: 'Lokasi Dibagikan',
+  msgOpenMaps: 'Buka di Google Maps',
+  msgPhotoAlt: 'Lampiran foto',
+  msgReadStatus: 'Dibaca',
+  msgSentStatus: 'Terkirim',
+  notifNewMessageTitle: 'Pesan Baru',
+  notifNewMessageBody: 'Mengirim pesan baru',
+};
+
+const en: Translations = {
+  appName: 'SSM',
+  appSubtitle: 'Sapa Sapa Messenger',
+  appTagline: 'Safe Greetings with PIN & QR',
+  loadingConnection: 'Setting up secure connection and your PIN...',
+  close: 'Close',
+  cancel: 'Cancel',
+  save: 'Save',
+  saving: 'Saving...',
+  delete: 'Delete',
+  reply: 'Reply',
+  search: 'Search',
+  searching: 'Searching...',
+  online: 'Online',
+  offline: 'Offline',
+  connecting: 'Connecting...',
+  yesterday: 'Yesterday',
+  justNow: 'Just now',
+  minutesAgo: '{n}m ago',
+  hoursAgo: '{n}h ago',
+  processing: 'Processing...',
+
+  errConnectionTitle: 'SSM Connection Interrupted',
+  errFirestorePermission:
+    'Access denied by Firestore security rules. Please ensure your account is active and authorized.',
+  errGenericApp: 'An application error occurred.',
+  errReloadApp: 'Reload Application',
+
+  authFirebaseBannerTitle: 'Firebase Configuration Guide (src/firebase.js)',
+  authFirebaseBannerBodyPrefix:
+    'Firebase configuration is currently using manual placeholders. Open',
+  authFirebaseBannerBodyMid: 'and replace with your Firebase project credentials, then enable',
+  authFirebaseBannerBodySuffix: 'Authentication (Email/Password) and Firestore Database.',
+  authFeaturePinTitle: 'Unique 10-Character PIN',
+  authFeaturePinDesc:
+    'Automatically generated and collision-checked for quick, private identification.',
+  authFeatureQrTitle: 'Instant QR Scan',
+  authFeatureQrDesc:
+    'Add contacts simply by pointing your camera at a friend’s QR card.',
+  authFeaturePrivacyTitle: 'Email Privacy Protected',
+  authFeaturePrivacyDesc:
+    'Other contacts only see your display name, about status, and SSM PIN.',
+  authHeroDesc:
+    'Connect in real time without sharing your personal phone number. Every account gets a unique 10-character PIN and personal QR code.',
+  authFooterTag: 'PIN & QR Messenger',
+  authModeAria: 'Authentication Mode',
+  authTabLogin: 'Sign In',
+  authTabRegister: 'Create New Account',
+  authDisplayNameLabel: 'Display Name',
+  authDisplayNamePlaceholder: 'Example: Alex Mercer',
+  authEmailLabel: 'Email',
+  authEmailPlaceholder: 'name@email.com',
+  authPasswordLabel: 'Password',
+  authPasswordHint: '(min. 6 characters)',
+  authPasswordPlaceholder: 'Minimum 6 characters',
+  authShowPassword: 'Show password',
+  authHidePassword: 'Hide password',
+  authSubmitLogin: 'Sign In to SSM',
+  authSubmitRegister: 'Register & Generate Unique PIN',
+  authErrPlaceholderConfig:
+    'Firebase configuration in src/firebase.js still uses placeholders. Complete your Firebase project credentials first.',
+  authErrEmailRequired: 'Please enter your email address.',
+  authErrPasswordMin: 'Password must be at least 6 characters.',
+  authErrDisplayNameRequired: 'Display name is required.',
+  authErrOperationNotAllowed:
+    'Email/Password sign-in is not enabled in Firebase Console (Authentication -> Sign-in method).',
+  authErrEmailInUse: 'This email is already registered. Please sign in instead.',
+  authErrInvalidEmail: 'Invalid email address format.',
+  authErrWeakPassword: 'Password must be at least 6 characters.',
+  authErrInvalidCredential: 'Incorrect email or password. Please check your credentials.',
+  authErrTooManyRequests:
+    'Too many sign-in attempts. Please wait a moment before trying again.',
+  authErrGeneric: 'An error occurred during authentication.',
+
+  openMyProfile: 'Open My Profile',
+  myPinAndQr: 'My PIN & QR Code',
+  addContactOrScanQr: 'Add Contact / Scan QR',
+  logout: 'Sign Out',
+  searchChatsPlaceholder: 'Search chats or PIN...',
+  clearSearch: 'Clear search',
+  noChatsFound: 'No chats found',
+  noChatsYet: 'No conversations yet',
+  tryOtherKeyword: 'Try another display name or 10-character PIN.',
+  addFriendHint:
+    'Add a friend using their 10-character PIN or scan their QR Code to start chatting.',
+  storiesTitle: '24h Stories',
+  addStoryLabel: 'Add Story',
+  myStoryLabel: 'My Story',
+  blockedBadge: 'Blocked',
+
+  storyCreateTitle: 'Create Text Story',
+  storyPlaceholder: 'Write a quick status update...',
+  storyPickColor: 'Choose background color',
+  storyShareBtn: 'Share Story',
+  storySharingBtn: 'Sharing...',
+  storyEmptyErr: 'Please enter some text for your story.',
+  storyCreateErr: 'Failed to share story. Please try again.',
+  storyDeleteConfirm: 'Delete this story?',
+  storyDeleteLabel: 'Delete story',
+  storyPrevLabel: 'Previous story',
+  storyNextLabel: 'Next story',
+
+  profileTitle: 'Profile & Settings',
+  closeProfile: 'Close My Profile',
+  defaultAbout: 'Available on SSM!',
+  changeProfilePhoto: 'Change profile photo',
+  photoUpdating: 'Compressing & saving photo...',
+  photoUpdated: 'Profile photo updated.',
+  photoUpdateErr: 'Failed to update profile photo.',
+  pinQrCardTitle: 'PIN & QR Code Card',
+  myPinLabel: 'My PIN',
+  pin10CharLabel: '10-Character SSM PIN',
+  copyPin: 'Copy PIN',
+  copiedPin: 'Copied!',
+  displayNameLabel: 'Display Name',
+  aboutLabel: 'About / Status',
+  displayNameRequired: 'Display name cannot be empty.',
+  profileSaved: 'Profile updated successfully.',
+  profileSaveErr: 'Failed to save profile.',
+  saveChanges: 'Save Changes',
+  languageSectionTitle: 'App Language',
+  languageSectionDesc: 'Choose the interface language or follow your device settings.',
+  languageAutoOption: 'Follow Device Language (Auto)',
+  languageIdOption: 'Bahasa Indonesia',
+  languageEnOption: 'English',
+  blockedUsersTitle: 'Blocked Users',
+  blockedUsersEmpty: 'No blocked users yet.',
+  unblockBtn: 'Unblock',
+  unblockingBtn: 'Unblocking...',
+  privateEmailTitle: 'Registered Email (Private)',
+  privateEmailNote: 'Your email is never shared with other users.',
+  dangerZoneTitle: 'Danger Zone',
+  deleteAccountBtn: 'Delete Account Permanently',
+  deleteAccountDesc:
+    'Deleting your account permanently removes your profile and login access.',
+  deleteModalTitle: 'Delete Account Permanently?',
+  deleteModalWarning:
+    'This action cannot be undone. Your profile, SSM PIN, and active stories will be permanently removed. Enter your password to confirm.',
+  deleteModalPasswordLabel: 'Confirm Password',
+  deleteModalPasswordPlaceholder: 'Enter your account password',
+  deleteModalConfirmBtn: 'Yes, Delete My Account',
+  deleteModalDeleting: 'Deleting Account...',
+  deleteModalPasswordRequired: 'Please enter your password to confirm.',
+  deleteModalWrongPassword: 'Incorrect password. Please try again.',
+  deleteModalFailed: 'Failed to delete account. Please try again.',
+
+  closeModal: 'Close modal',
+  tabInputPin: 'Enter PIN',
+  tabScanQr: 'Scan QR',
+  enterFriendPinLabel: 'Enter Friend’s 10-Character PIN',
+  yourPinLabel: 'Your PIN:',
+  openCameraProgress: 'Opening rear camera...',
+  pointCameraHint: 'Point the camera at your friend’s SSM QR Card.',
+  chooseQrImage: 'Choose QR Image',
+  startChatBtn: 'Start Chat',
+  openingChatBtn: 'Opening Chat...',
+  errInvalidPinFormat:
+    'Enter a valid 10-character SSM PIN (uppercase A-Z & digits 2-9, excluding O, 0, I, 1).',
+  errOwnPin: 'This is your own PIN. Enter a friend’s PIN to start chatting.',
+  errPinNotFound: 'No user found with PIN {pin}.',
+  errAddSelf: 'You cannot add yourself as a contact.',
+  errSearchUserFailed: 'Failed to search user.',
+  errCameraPermission:
+    'Camera permission denied. Enable camera access in browser settings or upload a QR image below.',
+  errCameraNotFound:
+    'Rear camera not found on this device. You can upload a QR image or enter the PIN manually.',
+  errCameraGeneric:
+    'Camera could not be opened in this environment. Upload a QR image or use the Enter PIN tab.',
+  errQrInvalidPin: 'The QR image does not contain a valid 10-character SSM PIN.',
+  errQrNotReadable:
+    'Could not read a QR code from that image. Make sure it is clear and uncropped.',
+  errStartChatFailed: 'Failed to start chat.',
+
+  welcomeTitle: 'SSM — Sapa Sapa Messenger',
+  welcomeDesc:
+    'Select a conversation on the left or add a new friend using their 10-character PIN and QR scanner.',
+  yourSsmPin: 'Your SSM PIN',
+  backToChats: 'Back to chat list',
+  lastSeenTodayAt: 'Last seen today at {time}',
+  lastSeenDateAt: 'Last seen {date}, {time}',
+  chatConnectedTitle: 'Connected via SSM PIN',
+  chatConnectedDesc:
+    'Send text messages, compressed photos, or share your current location.',
+  closeAlert: 'Dismiss alert',
+  replyingTo: 'Replying to {name}',
+  cancelReply: 'Cancel reply',
+  sendPhotoTitle: 'Send Photo',
+  shareLocationTitle: 'Share Location',
+  typeMessagePlaceholder: 'Type a message...',
+  sendMessageAria: 'Send message',
+  closePhotoPreview: 'Close photo preview',
+  photoFullAlt: 'Full size photo',
+  moreOptionsAria: 'More chat options',
+  blockUserBtn: 'Block User',
+  unblockUserBtn: 'Unblock User',
+  blockedBannerText: 'You have blocked this user. Tap to unblock',
+  blockedNotifBlocked: 'User blocked.',
+  errSendFailed: 'Failed to send message.',
+  errPhotoFailed: 'Failed to process or send photo.',
+  errGeoUnsupported: 'Your browser does not support GPS location.',
+  errShareLocationFailed: 'Failed to share location.',
+  errLocationPermissionDenied:
+    'Location permission denied. Enable location access in your browser to share location.',
+  errLocationUnavailable: 'GPS location is unavailable right now. Please try again later.',
+  errDeleteMessageFailed: 'Failed to delete message.',
+  errBlockActionFailed: 'Failed to update block status.',
+  msgOptionsAria: 'Message options',
+  msgDeletedText: '🚫 This message was deleted',
+  msgSharedLocation: 'Shared Location',
+  msgOpenMaps: 'Open in Google Maps',
+  msgPhotoAlt: 'Photo attachment',
+  msgReadStatus: 'Read',
+  msgSentStatus: 'Sent',
+  notifNewMessageTitle: 'New Message',
+  notifNewMessageBody: 'Sent a new message',
+};
+
+export const TRANSLATIONS: Record<AppLanguage, Translations> = { id, en };
+
+const STORAGE_KEY = 'ssm_language_pref';
+
+export function detectDeviceLanguage(): AppLanguage {
+  if (typeof navigator === 'undefined') return 'id';
+  const lang = (navigator.language || '').toLowerCase();
+  return lang.startsWith('id') ? 'id' : 'en';
+}
+
+export function getSavedLanguagePreference(): LanguagePreference {
+  if (typeof window === 'undefined') return 'auto';
+  try {
+    const saved = window.localStorage.getItem(STORAGE_KEY);
+    if (saved === 'id' || saved === 'en' || saved === 'auto') {
+      return saved;
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+  return 'auto';
+}
+
+export function saveLanguagePreference(pref: LanguagePreference): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(STORAGE_KEY, pref);
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
+export function resolveEffectiveLanguage(pref: LanguagePreference): AppLanguage {
+  return pref === 'auto' ? detectDeviceLanguage() : pref;
+}

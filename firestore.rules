@@ -35,10 +35,14 @@ service cloud.firestore {
       return color is string && color.size() == 7 && color.matches('^#[0-9a-fA-F]{6}$');
     }
 
+    function isValidPhotoUrl(photo) {
+      return photo == null || (photo is string && photo.size() <= 50000);
+    }
+
     // Validation blueprint: UserProfile (private PII isolated to owner)
     function isValidUserProfile(data) {
       return data.keys().hasAll(['uid', 'email', 'pin', 'displayName', 'avatarColor', 'about', 'isOnline', 'lastSeen']) &&
-        data.keys().hasOnly(['uid', 'email', 'pin', 'displayName', 'avatarColor', 'about', 'isOnline', 'lastSeen']) &&
+        data.keys().hasOnly(['uid', 'email', 'pin', 'displayName', 'avatarColor', 'about', 'photoURL', 'blockedUsers', 'isOnline', 'lastSeen']) &&
         isValidId(data.uid) &&
         data.uid == request.auth.uid &&
         data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
@@ -46,6 +50,8 @@ service cloud.firestore {
         data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
         isValidHexColor(data.avatarColor) &&
         data.about is string && data.about.size() <= 160 &&
+        (!('photoURL' in data) || isValidPhotoUrl(data.photoURL)) &&
+        (!('blockedUsers' in data) || (data.blockedUsers is list && data.blockedUsers.size() <= 500)) &&
         data.isOnline is bool &&
         data.lastSeen is timestamp;
     }
@@ -53,14 +59,30 @@ service cloud.firestore {
     // Validation blueprint: PinDirectoryEntry (public lookup without PII)
     function isValidPinDirectoryEntry(data) {
       return data.keys().hasAll(['uid', 'pin', 'displayName', 'avatarColor', 'about', 'isOnline', 'lastSeen']) &&
-        data.keys().hasOnly(['uid', 'pin', 'displayName', 'avatarColor', 'about', 'isOnline', 'lastSeen']) &&
+        data.keys().hasOnly(['uid', 'pin', 'displayName', 'avatarColor', 'about', 'photoURL', 'isOnline', 'lastSeen']) &&
         isValidId(data.uid) &&
         isValidPin(data.pin) &&
         data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
         isValidHexColor(data.avatarColor) &&
         data.about is string && data.about.size() <= 160 &&
+        (!('photoURL' in data) || isValidPhotoUrl(data.photoURL)) &&
         data.isOnline is bool &&
         data.lastSeen is timestamp;
+    }
+
+    // Validation blueprint: TextStory
+    function isValidStory(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'text', 'bgColor', 'createdAt', 'expiresAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'photoURL', 'avatarColor', 'text', 'bgColor', 'createdAt', 'expiresAt']) &&
+        isValidId(data.uid) &&
+        data.uid == request.auth.uid &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+        (!('photoURL' in data) || isValidPhotoUrl(data.photoURL)) &&
+        (!('avatarColor' in data) || isValidHexColor(data.avatarColor)) &&
+        data.text is string && data.text.size() >= 1 && data.text.size() <= 280 &&
+        data.bgColor is string && data.bgColor.size() >= 3 && data.bgColor.size() <= 200 &&
+        data.createdAt is timestamp &&
+        data.expiresAt is timestamp;
     }
 
     // Validation blueprint: ChatThread
@@ -141,8 +163,8 @@ service cloud.firestore {
         incoming().email == existing().email &&
         incoming().pin == existing().pin &&
         incoming().lastSeen == request.time &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'about', 'avatarColor', 'isOnline', 'lastSeen']);
-      allow delete: if false;
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'about', 'avatarColor', 'photoURL', 'blockedUsers', 'isOnline', 'lastSeen']);
+      allow delete: if isValidId(userId) && isOwner(userId);
     }
 
     // 2. Public PIN Directory (10-char PIN lookup & live status without email PII)
@@ -160,11 +182,23 @@ service cloud.firestore {
         incoming().uid == existing().uid &&
         incoming().pin == existing().pin &&
         incoming().lastSeen == request.time &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'about', 'avatarColor', 'isOnline', 'lastSeen']);
-      allow delete: if false;
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'about', 'avatarColor', 'photoURL', 'isOnline', 'lastSeen']);
+      allow delete: if isSignedIn() && isValidPin(pin) && existing().uid == request.auth.uid;
     }
 
-    // 3. Chat Threads
+    // 3. 24-hour Text Stories
+    match /stories/{storyId} {
+      allow read: if isSignedIn();
+      allow create: if isValidId(storyId) && isSignedIn() &&
+        isValidStory(incoming()) &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(storyId) && isSignedIn() &&
+        existing().uid == request.auth.uid &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['photoURL']);
+      allow delete: if isValidId(storyId) && isSignedIn() && existing().uid == request.auth.uid;
+    }
+
+    // 4. Chat Threads
     match /chats/{chatId} {
       allow get: if isValidId(chatId) && isSignedIn() && request.auth.uid in existing().participants;
       allow list: if isSignedIn() && request.auth.uid in existing().participants;
@@ -190,7 +224,7 @@ service cloud.firestore {
         );
       allow delete: if false;
 
-      // 4. Messages Subcollection (Master Gate checks parent chat participants)
+      // 5. Messages Subcollection (Master Gate checks parent chat participants)
       match /messages/{messageId} {
         allow get: if isValidId(chatId) && isValidId(messageId) && isSignedIn() && isChatParticipant(chatId);
         allow list: if isValidId(chatId) && isSignedIn() && isChatParticipant(chatId);

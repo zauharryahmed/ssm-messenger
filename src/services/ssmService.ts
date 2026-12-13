@@ -1,13 +1,26 @@
 import {
+  Timestamp,
+  arrayRemove,
+  arrayUnion,
   collection,
+  deleteDoc,
   doc,
   getDoc,
+  getDocs,
   increment,
+  query,
   serverTimestamp,
+  updateDoc,
+  where,
   writeBatch,
 } from 'firebase/firestore';
-import type { User } from 'firebase/auth';
-import { db } from '../firebase.js';
+import {
+  EmailAuthProvider,
+  deleteUser,
+  reauthenticateWithCredential,
+  type User,
+} from 'firebase/auth';
+import { auth, db } from '../firebase.js';
 import type {
   ChatMessage,
   MessageLocation,
@@ -30,7 +43,12 @@ export async function fetchUserProfile(uid: string): Promise<UserProfile | null>
   try {
     const snap = await getDoc(doc(db, 'users', uid));
     if (!snap.exists()) return null;
-    return snap.data() as UserProfile;
+    const data = snap.data() as UserProfile;
+    return {
+      ...data,
+      photoURL: data.photoURL ?? null,
+      blockedUsers: Array.isArray(data.blockedUsers) ? data.blockedUsers : [],
+    };
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, path);
   }
@@ -73,6 +91,7 @@ export async function ensureUserProfile(
           displayName: existingProfile.displayName,
           avatarColor: existingProfile.avatarColor,
           about: existingProfile.about,
+          photoURL: existingProfile.photoURL ?? null,
           isOnline: true,
           lastSeen: serverTimestamp(),
         });
@@ -84,6 +103,10 @@ export async function ensureUserProfile(
 
     return {
       ...existingProfile,
+      photoURL: existingProfile.photoURL ?? null,
+      blockedUsers: Array.isArray(existingProfile.blockedUsers)
+        ? existingProfile.blockedUsers
+        : [],
       isOnline: true,
     };
   }
@@ -108,6 +131,8 @@ export async function ensureUserProfile(
     displayName: safeName,
     avatarColor,
     about,
+    photoURL: null,
+    blockedUsers: [],
     isOnline: true,
     lastSeen: serverTimestamp(),
   };
@@ -118,6 +143,7 @@ export async function ensureUserProfile(
     displayName: safeName,
     avatarColor,
     about,
+    photoURL: null,
     isOnline: true,
     lastSeen: serverTimestamp(),
   };
@@ -139,6 +165,8 @@ export async function ensureUserProfile(
     displayName: safeName,
     avatarColor,
     about,
+    photoURL: null,
+    blockedUsers: [],
     isOnline: true,
     lastSeen: null,
   };
@@ -200,6 +228,148 @@ export async function updateProfileDetails(
   return { displayName: cleanName, about: cleanAbout };
 }
 
+export async function updateProfilePhoto(
+  uid: string,
+  pin: string,
+  photoURL: string
+): Promise<string> {
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'users', uid), {
+    photoURL,
+    lastSeen: serverTimestamp(),
+  });
+  batch.update(doc(db, 'pinDirectory', pin), {
+    photoURL,
+    lastSeen: serverTimestamp(),
+  });
+
+  // Also propagate updated photoURL to existing chat participantDetails & active stories
+  try {
+    const [chatsSnap, storiesSnap] = await Promise.all([
+      getDocs(query(collection(db, 'chats'), where('participants', 'array-contains', uid))),
+      getDocs(query(collection(db, 'stories'), where('uid', '==', uid))),
+    ]);
+
+    chatsSnap.docs.forEach((chatDoc) => {
+      batch.update(chatDoc.ref, {
+        [`participantDetails.${uid}.photoURL`]: photoURL,
+      });
+    });
+
+    storiesSnap.docs.forEach((storyDoc) => {
+      batch.update(storyDoc.ref, {
+        photoURL,
+      });
+    });
+
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `users/${uid}`);
+  }
+
+  return photoURL;
+}
+
+export async function blockUser(uid: string, targetUid: string): Promise<void> {
+  if (!uid || !targetUid || uid === targetUid) return;
+  try {
+    await updateDoc(doc(db, 'users', uid), {
+      blockedUsers: arrayUnion(targetUid),
+      lastSeen: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `users/${uid}`);
+  }
+}
+
+export async function unblockUser(uid: string, targetUid: string): Promise<void> {
+  if (!uid || !targetUid) return;
+  try {
+    await updateDoc(doc(db, 'users', uid), {
+      blockedUsers: arrayRemove(targetUid),
+      lastSeen: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `users/${uid}`);
+  }
+}
+
+export async function createTextStory(
+  user: UserProfile,
+  text: string,
+  bgColor: string
+): Promise<string> {
+  const trimmed = text.trim().slice(0, 280);
+  if (!trimmed) {
+    throw new Error('Tulis teks status terlebih dahulu.');
+  }
+
+  const storyRef = doc(collection(db, 'stories'));
+  const expiresAt = Timestamp.fromMillis(Date.now() + 24 * 60 * 60 * 1000);
+  const batch = writeBatch(db);
+  batch.set(storyRef, {
+    uid: user.uid,
+    displayName: user.displayName,
+    photoURL: user.photoURL ?? null,
+    avatarColor: user.avatarColor,
+    text: trimmed,
+    bgColor,
+    createdAt: serverTimestamp(),
+    expiresAt,
+  });
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `stories/${storyRef.id}`);
+  }
+
+  return storyRef.id;
+}
+
+export async function deleteOwnStory(storyId: string): Promise<void> {
+  if (!storyId) return;
+  try {
+    await deleteDoc(doc(db, 'stories', storyId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `stories/${storyId}`);
+  }
+}
+
+export async function permanentlyDeleteAccount(
+  user: UserProfile,
+  currentPassword: string
+): Promise<void> {
+  const firebaseUser = auth.currentUser;
+  if (!firebaseUser || !firebaseUser.email) {
+    throw new Error('Sesi autentikasi tidak ditemukan.');
+  }
+
+  // Re-authenticate first to prevent auth/requires-recent-login
+  const credential = EmailAuthProvider.credential(firebaseUser.email, currentPassword);
+  await reauthenticateWithCredential(firebaseUser, credential);
+
+  const batch = writeBatch(db);
+  batch.delete(doc(db, 'users', user.uid));
+  if (user.pin) {
+    batch.delete(doc(db, 'pinDirectory', user.pin));
+  }
+
+  try {
+    const ownStoriesSnap = await getDocs(
+      query(collection(db, 'stories'), where('uid', '==', user.uid))
+    );
+    ownStoriesSnap.docs.forEach((storyDoc) => {
+      batch.delete(storyDoc.ref);
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `users/${user.uid}`);
+  }
+
+  await deleteUser(firebaseUser);
+}
+
 export async function searchUserByPin(rawPin: string): Promise<PinDirectoryEntry | null> {
   const normalized = normalizePinInput(rawPin);
   if (!isValidPinFormat(normalized)) {
@@ -210,7 +380,11 @@ export async function searchUserByPin(rawPin: string): Promise<PinDirectoryEntry
   try {
     const snap = await getDoc(doc(db, 'pinDirectory', normalized));
     if (!snap.exists()) return null;
-    return snap.data() as PinDirectoryEntry;
+    const data = snap.data() as PinDirectoryEntry;
+    return {
+      ...data,
+      photoURL: data.photoURL ?? null,
+    };
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, path);
   }
@@ -236,12 +410,14 @@ export async function createOrOpenChat(
         pin: currentUser.pin,
         avatarColor: currentUser.avatarColor,
         about: currentUser.about,
+        photoURL: currentUser.photoURL ?? null,
       },
       [contact.uid]: {
         displayName: contact.displayName,
         pin: contact.pin,
         avatarColor: contact.avatarColor,
         about: contact.about,
+        photoURL: contact.photoURL ?? null,
       },
     };
 
@@ -281,6 +457,7 @@ export interface SendMessageParams {
     pin: string;
     avatarColor: string;
     about: string;
+    photoURL?: string | null;
   };
   type: MessageType;
   text: string;
@@ -350,8 +527,12 @@ export async function sendChatMessage(params: SendMessageParams): Promise<void> 
         pin: sender.pin,
         avatarColor: sender.avatarColor,
         about: sender.about,
+        photoURL: sender.photoURL ?? null,
       },
-      [recipientUid]: recipientDetails,
+      [recipientUid]: {
+        ...recipientDetails,
+        photoURL: recipientDetails.photoURL ?? null,
+      },
     },
   });
 

@@ -1,5 +1,10 @@
 import React from 'react';
 import { AlertTriangle, RotateCcw } from 'lucide-react';
+import {
+  TRANSLATIONS,
+  getSavedLanguagePreference,
+  resolveEffectiveLanguage,
+} from '../i18n/translations';
 import { SsmLogo } from './SsmLogo';
 
 interface ErrorBoundaryState {
@@ -17,12 +22,14 @@ export class ErrorBoundary extends React.Component<
   }
 
   static getDerivedStateFromError(error: Error): ErrorBoundaryState {
-    let readableMessage = error.message || 'Terjadi kesalahan pada aplikasi.';
+    const lang = resolveEffectiveLanguage(getSavedLanguagePreference());
+    const t = TRANSLATIONS[lang];
+    let readableMessage = error.message || t.errGenericApp;
     try {
       const parsed = JSON.parse(error.message);
       if (parsed && typeof parsed.error === 'string') {
         readableMessage = parsed.error.includes('Missing or insufficient permissions')
-          ? 'Akses ditolak oleh aturan keamanan Firestore. Pastikan akun Anda aktif dan memiliki izin.'
+          ? t.errFirestorePermission
           : parsed.error;
       }
     } catch {
@@ -42,6 +49,9 @@ export class ErrorBoundary extends React.Component<
 
   render() {
     if (this.state.hasError) {
+      const lang = resolveEffectiveLanguage(getSavedLanguagePreference());
+      const t = TRANSLATIONS[lang];
+
       return (
         <div className="min-h-screen bg-[#EAE6DF] flex items-center justify-center p-4">
           <div className="max-w-md w-full bg-white rounded-2xl shadow-sm border border-[#D9D5CE] p-6 text-center">
@@ -52,7 +62,7 @@ export class ErrorBoundary extends React.Component<
               <AlertTriangle className="w-5 h-5" />
             </div>
             <h1 className="font-display text-lg font-bold text-[#111B21] mb-2">
-              Koneksi SSM Terganggu
+              {t.errConnectionTitle}
             </h1>
             <p className="text-sm text-[#54656F] leading-relaxed mb-5">
               {this.state.message}
@@ -63,7 +73,7 @@ export class ErrorBoundary extends React.Component<
               className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-sm font-medium transition-colors cursor-pointer min-h-[44px]"
             >
               <RotateCcw className="w-4 h-4" />
-              Muat Ulang Aplikasi
+              {t.errReloadApp}
             </button>
           </div>
         </div>

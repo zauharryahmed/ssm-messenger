@@ -15,7 +15,7 @@ export interface NativePushBridge {
   requestIgnoreBatteryOptimizations?: () => unknown;
   startBackgroundService?: () => unknown;
   setPushUser?: (uid: string) => unknown;
-  setPushTag?: (tag: string) => unknown;
+  setPushTag?: (tag: string, value?: string) => unknown;
   getPushUser?: () => unknown;
   getPushTags?: () => unknown;
   showNotification?: (title: string, body: string) => unknown;
@@ -117,9 +117,13 @@ export function registerAppMintNativeBridge(uid: string): boolean {
     // Ignore bridge error
   }
   try {
-    bridge.setPushTag?.(`user_${uid}`);
+    bridge.setPushTag?.('user_id', uid);
   } catch {
-    // Ignore bridge error
+    try {
+      bridge.setPushTag?.(`user_${uid}`);
+    } catch {
+      // Ignore bridge error
+    }
   }
 
   return true;

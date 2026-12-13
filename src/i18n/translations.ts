@@ -142,10 +142,12 @@ export interface Translations {
   pushDebugRegisteredLabel: string;
   pushDebugTopicLabel: string;
   pushDebugFirestoreLabel: string;
+  pushDebugUserObject: string;
   pushDebugYes: string;
   pushDebugNo: string;
   pushDebugSaved: string;
   pushDebugEmpty: string;
+  testNativeNotifBtn: string;
   dangerZoneTitle: string;
   deleteAccountBtn: string;
   deleteAccountDesc: string;
@@ -369,10 +371,12 @@ const id: Translations = {
   pushDebugRegisteredLabel: 'Status pushRegistered:',
   pushDebugTopicLabel: 'Topic FCM Aktif:',
   pushDebugFirestoreLabel: 'Status fcmToken di Firestore:',
+  pushDebugUserObject: 'window.WebToApk.getPushUser():',
   pushDebugYes: 'Terdeteksi (WebToApk)',
   pushDebugNo: 'Tidak Ada',
   pushDebugSaved: 'Tersimpan',
   pushDebugEmpty: 'Kosong',
+  testNativeNotifBtn: 'Tes Notifikasi Native',
   dangerZoneTitle: 'Zona Berbahaya',
   deleteAccountBtn: 'Hapus Akun Permanen',
   deleteAccountDesc:
@@ -605,10 +609,12 @@ const en: Translations = {
   pushDebugRegisteredLabel: 'pushRegistered Status:',
   pushDebugTopicLabel: 'Active FCM Topic:',
   pushDebugFirestoreLabel: 'Firestore fcmToken Status:',
+  pushDebugUserObject: 'window.WebToApk.getPushUser():',
   pushDebugYes: 'Detected (WebToApk)',
   pushDebugNo: 'None',
   pushDebugSaved: 'Saved',
   pushDebugEmpty: 'Empty',
+  testNativeNotifBtn: 'Test Native Notification',
   dangerZoneTitle: 'Danger Zone',
   deleteAccountBtn: 'Delete Account Permanently',
   deleteAccountDesc:

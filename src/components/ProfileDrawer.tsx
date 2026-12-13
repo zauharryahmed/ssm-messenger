@@ -657,6 +657,43 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
                         : t.pushDebugEmpty}
                     </span>
                   </div>
+
+                  <div className="space-y-0.5 pt-1">
+                    <span className="text-[#54656F] block">{t.pushDebugUserObject}</span>
+                    <p className="font-mono text-[10px] text-[#111B21] bg-white border border-black/5 rounded-lg px-2 py-1 break-all">
+                      {(() => {
+                        try {
+                          const res = window.WebToApk?.getPushUser?.();
+                          if (res !== undefined) {
+                            return typeof res === 'string' ? res : JSON.stringify(res);
+                          }
+                          return 'undefined';
+                        } catch (e) {
+                          return String(e);
+                        }
+                      })()}
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      try {
+                        window.WebToApk?.showNotification?.(
+                          'Tes SSM',
+                          'Notifikasi Native Berhasil!'
+                        );
+                        window.WebToApk?.notify?.('Tes SSM', 'Notifikasi Native Berhasil!');
+                        window.WebToApk?.vibrate?.(300);
+                      } catch (e) {
+                        console.warn('Test native notification failed:', e);
+                      }
+                    }}
+                    className="mt-2 w-full py-2 px-3 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <Bell className="w-3.5 h-3.5" />
+                    <span>{t.testNativeNotifBtn}</span>
+                  </button>
                 </div>
               );
             })()}

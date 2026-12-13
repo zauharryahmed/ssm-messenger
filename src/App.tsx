@@ -772,6 +772,76 @@ function MessengerApp() {
     return unsubscribe;
   }, [authReady, currentUser?.uid, handleOpenChat]);
 
+  // Top-level global incoming message listener (active immediately when currentUser logs in, regardless of selectedContact or background state)
+  useEffect(() => {
+    if (!isFirebaseConfigured || !currentUser?.uid) return;
+    const uid = currentUser.uid;
+    let isInitialLoad = true;
+
+    const path = 'chats';
+    const chatsQuery = query(
+      collection(db, path),
+      where('participants', 'array-contains', uid),
+      limit(50)
+    );
+
+    const unsubscribe = onSnapshot(
+      chatsQuery,
+      (snapshot) => {
+        if (isInitialLoad) {
+          isInitialLoad = false;
+          return;
+        }
+
+        const blockedSet = new Set(currentUserRef.current?.blockedUsers || []);
+
+        snapshot.docChanges().forEach((change) => {
+          if (change.type === 'modified' || change.type === 'added') {
+            const chatData = change.doc.data() as Omit<ChatThread, 'id'>;
+            const chatId = change.doc.id;
+            const participants = Array.isArray(chatData.participants) ? chatData.participants : [];
+            const otherUid = participants.find((p) => p !== uid) || '';
+
+            if (!otherUid || blockedSet.has(otherUid)) return;
+
+            const unreadMap = chatData.unreadCount || {};
+            const myUnreadCount = unreadMap[uid] ?? 0;
+            const isChatOpen =
+              activeChatIdRef.current === chatId &&
+              document.visibilityState === 'visible' &&
+              !document.hidden;
+
+            // Trigger if unreadCount > 0 or chat is not currently open/visible
+            if (myUnreadCount > 0 || !isChatOpen) {
+              const detail = chatData.participantDetails?.[otherUid];
+              const senderName = detail?.displayName || tRef.current.notifNewMessageTitle;
+              const lastMessageText = chatData.lastMessage || tRef.current.notifNewMessageBody;
+
+              try {
+                if (typeof window !== 'undefined' && window.WebToApk) {
+                  window.WebToApk.showNotification?.(senderName, lastMessageText);
+                  window.WebToApk.notify?.(senderName, lastMessageText);
+                  window.WebToApk.vibrate?.(300);
+                }
+              } catch {
+                // Ignore native bridge errors
+              }
+
+              showBrowserNotification(senderName, lastMessageText, () => {
+                handleOpenChat(chatId);
+              });
+            }
+          }
+        });
+      },
+      (error) => {
+        console.warn('Global message listener error:', error);
+      }
+    );
+
+    return unsubscribe;
+  }, [currentUser?.uid, handleOpenChat]);
+
   // Real-time 24-hour Text Stories listener
   useEffect(() => {
     if (!isFirebaseConfigured || !authReady || !currentUser?.uid) {

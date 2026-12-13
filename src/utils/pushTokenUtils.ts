@@ -16,8 +16,10 @@ export interface NativePushBridge {
   startBackgroundService?: () => unknown;
   setPushUser?: (uid: string) => unknown;
   setPushTag?: (tag: string) => unknown;
+  getPushUser?: () => unknown;
   showNotification?: (title: string, body: string) => unknown;
   notify?: (title: string, body: string) => unknown;
+  vibrate?: (pattern: number | number[]) => unknown;
   getFcmToken?: () => string | Promise<string>;
   getPushToken?: () => string | Promise<string>;
   getDeviceToken?: () => string | Promise<string>;

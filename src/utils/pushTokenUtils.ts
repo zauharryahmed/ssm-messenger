@@ -1,5 +1,13 @@
-import { getApp, getApps } from 'firebase/app';
-import { getMessaging, getToken, isSupported } from 'firebase/messaging';
+export const DEFAULT_FIREBASE_VAPID_KEY =
+  'BEnkEVxyZBZGbLVpIbBqh0OM-5Dt4BhsyqXarygUxFgtBWBzXmwD_9FrIbxCkAjDQQqIQGmO8LXJoxb4YhwZMJA';
+
+export type PushStatusState = 'idle' | 'registering' | 'active' | 'error';
+
+export interface PushNotificationStatus {
+  state: PushStatusState;
+  source?: 'native' | 'web';
+  errorDetail?: string;
+}
 
 interface NativePushBridge {
   getFcmToken?: () => string | Promise<string>;
@@ -45,38 +53,16 @@ async function readBridgeToken(bridge: NativePushBridge | undefined): Promise<st
 }
 
 /**
- * Resolves the device FCM token either from the native Android WebView bridge
- * (window.AppMint / window.Android) or via Firebase Web Messaging getToken fallback.
+ * Checks native Android WebView bridges (window.AppMint / window.Android) for a push token.
  */
-export async function resolveDeviceFcmToken(): Promise<string | null> {
+export async function resolveNativeBridgeToken(): Promise<string | null> {
   if (typeof window === 'undefined') return null;
 
-  // 1. Check native WebView bridges first (AppMint / Android)
   const appMintToken = await readBridgeToken(window.AppMint);
   if (appMintToken) return appMintToken;
 
   const androidToken = await readBridgeToken(window.Android);
   if (androidToken) return androidToken;
 
-  // 2. Fallback to Firebase Web Messaging when supported and notification permission is granted
-  try {
-    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') {
-      return null;
-    }
-
-    const supported = await isSupported().catch(() => false);
-    if (!supported || getApps().length === 0) {
-      return null;
-    }
-
-    const messaging = getMessaging(getApp());
-    const vapidKey = import.meta.env.VITE_FIREBASE_VAPID_KEY?.trim();
-    const webToken = await getToken(messaging, vapidKey ? { vapidKey } : undefined);
-
-    return typeof webToken === 'string' && webToken.trim().length > 0
-      ? webToken.trim()
-      : null;
-  } catch {
-    return null;
-  }
+  return null;
 }

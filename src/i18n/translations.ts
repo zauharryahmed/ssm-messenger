@@ -128,6 +128,13 @@ export interface Translations {
   unblockingBtn: string;
   privateEmailTitle: string;
   privateEmailNote: string;
+  pushStatusTitle: string;
+  pushStatusActive: string;
+  pushStatusRegistering: string;
+  pushStatusError: string;
+  pushStatusIdle: string;
+  pushStatusRetryBtn: string;
+  pushStatusTokenLabel: string;
   dangerZoneTitle: string;
   deleteAccountBtn: string;
   deleteAccountDesc: string;
@@ -337,6 +344,13 @@ const id: Translations = {
   unblockingBtn: 'Membuka...',
   privateEmailTitle: 'Email Terdaftar (Privat)',
   privateEmailNote: 'Email Anda tidak pernah ditampilkan kepada pengguna lain.',
+  pushStatusTitle: 'Status Push Notification (FCM)',
+  pushStatusActive: 'Aktif — Perangkat siap menerima notifikasi latar belakang.',
+  pushStatusRegistering: 'Mendaftarkan Service Worker & mengambil token FCM...',
+  pushStatusError: 'Gagal mengaktifkan Push Notification:',
+  pushStatusIdle: 'Belum terdaftar di sesi ini.',
+  pushStatusRetryBtn: 'Coba Daftar Ulang Token',
+  pushStatusTokenLabel: 'Token Perangkat:',
   dangerZoneTitle: 'Zona Berbahaya',
   deleteAccountBtn: 'Hapus Akun Permanen',
   deleteAccountDesc:
@@ -555,6 +569,13 @@ const en: Translations = {
   unblockingBtn: 'Unblocking...',
   privateEmailTitle: 'Registered Email (Private)',
   privateEmailNote: 'Your email is never shared with other users.',
+  pushStatusTitle: 'Push Notification Status (FCM)',
+  pushStatusActive: 'Active — Device is ready for background notifications.',
+  pushStatusRegistering: 'Registering Service Worker & fetching FCM token...',
+  pushStatusError: 'Failed to enable Push Notification:',
+  pushStatusIdle: 'Not registered in this session yet.',
+  pushStatusRetryBtn: 'Retry Token Registration',
+  pushStatusTokenLabel: 'Device Token:',
   dangerZoneTitle: 'Danger Zone',
   deleteAccountBtn: 'Delete Account Permanently',
   deleteAccountDesc:

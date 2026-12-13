@@ -201,14 +201,10 @@ export async function saveUserFcmToken(uid: string, fcmToken: string): Promise<v
   const cleanToken = fcmToken.trim();
   if (!uid || !cleanToken) return;
 
-  try {
-    await updateDoc(doc(db, 'users', uid), {
-      fcmToken: cleanToken,
-      lastSeen: serverTimestamp(),
-    });
-  } catch (error) {
-    console.warn('Gagal menyimpan token notifikasi perangkat:', error);
-  }
+  await updateDoc(doc(db, 'users', uid), {
+    fcmToken: cleanToken,
+    lastSeen: serverTimestamp(),
+  });
 }
 
 async function dispatchPushNotification(params: {

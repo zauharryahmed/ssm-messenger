@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { getApp, getApps } from 'firebase/app';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import {
   Timestamp,
@@ -9,6 +10,7 @@ import {
   query,
   where,
 } from 'firebase/firestore';
+import { getMessaging, getToken, isSupported } from 'firebase/messaging';
 import { auth, db, isFirebaseConfigured } from './firebase.js';
 import type { ChatThread, StoryGroup, TextStory, UserProfile } from './types/chat';
 import { ensureUserProfile, saveUserFcmToken, updatePresence } from './services/ssmService';
@@ -18,7 +20,11 @@ import {
   requestNotificationPermission,
   showBrowserNotification,
 } from './utils/notificationUtils';
-import { resolveDeviceFcmToken } from './utils/pushTokenUtils';
+import {
+  DEFAULT_FIREBASE_VAPID_KEY,
+  resolveNativeBridgeToken,
+  type PushNotificationStatus,
+} from './utils/pushTokenUtils';
 import { LanguageProvider, useTranslation } from './i18n/LanguageContext';
 import { AddContactModal } from './components/AddContactModal';
 import { AuthScreen } from './components/AuthScreen';
@@ -63,6 +69,7 @@ function MessengerApp() {
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
   const [isStoryCreatorOpen, setIsStoryCreatorOpen] = useState(false);
   const [storyViewerGroupIndex, setStoryViewerGroupIndex] = useState<number | null>(null);
+  const [pushStatus, setPushStatus] = useState<PushNotificationStatus>({ state: 'idle' });
   const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth < 768 : false
   );
@@ -338,6 +345,7 @@ function MessengerApp() {
     setCurrentUser(null);
     setChats([]);
     setStories([]);
+    setPushStatus({ state: 'idle' });
     chatsInitializedRef.current = false;
     chatBaselineRef.current.clear();
     commitNavState(BASE_HISTORY_STATE, true);
@@ -488,32 +496,101 @@ function MessengerApp() {
     };
   }, [currentUser?.pin, currentUser?.uid]);
 
+  const syncDevicePushToken = useCallback(async () => {
+    const uid = currentUserRef.current?.uid;
+    if (!uid) return;
+
+    setPushStatus({ state: 'registering' });
+
+    try {
+      // 1. Check native Android WebView bridge first if available
+      const nativeToken = await resolveNativeBridgeToken();
+      if (nativeToken) {
+        if (currentUserRef.current?.fcmToken !== nativeToken) {
+          await saveUserFcmToken(uid, nativeToken);
+        }
+        setPushStatus({ state: 'active', source: 'native' });
+        return;
+      }
+
+      // 2. Request browser/WebView Notification permission
+      await requestNotificationPermission();
+      if (typeof Notification !== 'undefined' && Notification.permission === 'denied') {
+        setPushStatus({
+          state: 'error',
+          errorDetail: 'Izin notifikasi ditolak (Notification.permission === denied).',
+        });
+        return;
+      }
+
+      // 3. Verify Service Worker & Firebase Messaging support
+      if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
+        setPushStatus({
+          state: 'error',
+          errorDetail: 'navigator.serviceWorker tidak tersedia di WebView/browser ini.',
+        });
+        return;
+      }
+
+      const supported = await isSupported().catch(() => false);
+      if (!supported || getApps().length === 0) {
+        setPushStatus({
+          state: 'error',
+          errorDetail: 'Firebase Web Messaging (Push API) tidak didukung di WebView/browser ini.',
+        });
+        return;
+      }
+
+      // 4. Register firebase-messaging-sw.js & request FCM Web Push token with VAPID Key
+      const registration = await navigator.serviceWorker.register('/firebase-messaging-sw.js');
+      const serviceWorkerRegistration = registration.active
+        ? registration
+        : await navigator.serviceWorker.ready;
+
+      const messaging = getMessaging(getApp());
+      const vapidKey =
+        import.meta.env.VITE_FIREBASE_VAPID_KEY?.trim() || DEFAULT_FIREBASE_VAPID_KEY;
+
+      const token = await getToken(messaging, {
+        vapidKey,
+        serviceWorkerRegistration,
+      });
+
+      if (!token) {
+        setPushStatus({
+          state: 'error',
+          errorDetail: 'getToken() tidak mengembalikan token FCM (kosong).',
+        });
+        return;
+      }
+
+      if (currentUserRef.current?.fcmToken !== token) {
+        await saveUserFcmToken(uid, token);
+      }
+      setPushStatus({ state: 'active', source: 'web' });
+    } catch (err) {
+      const code = (err as { code?: string })?.code;
+      const message = err instanceof Error ? err.message : String(err);
+      const errorDetail = code ? `${code}: ${message}` : message;
+      console.warn('[FCM] Gagal mengambil/menyimpan token push:', errorDetail);
+      setPushStatus({
+        state: 'error',
+        errorDetail,
+      });
+    }
+  }, []);
+
   // Request browser Notification permission and register device FCM token right after login
   useEffect(() => {
     if (!currentUser?.uid) {
       chatsInitializedRef.current = false;
       chatBaselineRef.current.clear();
+      setPushStatus({ state: 'idle' });
       return;
     }
 
-    let cancelled = false;
-    const uid = currentUser.uid;
-
-    const syncDevicePushToken = async () => {
-      await requestNotificationPermission();
-      const token = await resolveDeviceFcmToken();
-      if (cancelled || !token) return;
-      if (currentUserRef.current?.fcmToken !== token) {
-        await saveUserFcmToken(uid, token);
-      }
-    };
-
     void syncDevicePushToken();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [currentUser?.uid]);
+  }, [currentUser?.uid, syncDevicePushToken]);
 
   // Real-time chat threads listener + Incoming Message Notifications (ignoring blocked users)
   useEffect(() => {
@@ -852,6 +929,8 @@ function MessengerApp() {
         isOpen={isProfileOpen}
         user={currentUser}
         chats={chats}
+        pushStatus={pushStatus}
+        onRetryPushSetup={() => void syncDevicePushToken()}
         onClose={handleCloseProfile}
         onProfileUpdated={handleProfileUpdated}
         onAccountDeleted={handleAccountDeleted}

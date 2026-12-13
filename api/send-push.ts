@@ -138,6 +138,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // Fetch recipient profile to check blockedUsers and fcmToken
     const recipientSnap = await db.collection('users').doc(recipientUid).get();
     if (!recipientSnap.exists) {
+      console.log('[send-push] Dokumen penerima tidak ditemukan:', {
+        recipientUid,
+        chatId,
+        senderUid,
+      });
       res.status(200).json({ ok: true, skipped: 'recipient-not-found' });
       return;
     }
@@ -158,6 +163,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const token =
       typeof recipientData.fcmToken === 'string' ? recipientData.fcmToken.trim() : '';
     if (!token) {
+      console.log('[send-push] fcmToken penerima tidak ditemukan:', {
+        recipientUid,
+        chatId,
+        senderUid,
+      });
       res.status(200).json({ ok: true, skipped: 'missing-fcm-token' });
       return;
     }
@@ -183,6 +193,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     res.status(200).json({ ok: true, messageId });
   } catch (err) {
     const code = (err as { code?: string })?.code || '';
+    const message = err instanceof Error ? err.message : String(err);
+    console.log('[send-push] Pengiriman FCM gagal:', { code, message });
+
     if (
       code === 'messaging/registration-token-not-registered' ||
       code === 'messaging/invalid-registration-token'
@@ -194,7 +207,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       res.status(401).json({ error: 'Invalid authentication token.' });
       return;
     }
-    console.error('send-push error:', err);
+    console.error('[send-push] Error detail:', err);
     res.status(500).json({ error: 'Failed to send push notification.' });
   }
 }

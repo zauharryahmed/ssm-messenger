@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   Ban,
+  Bell,
   Camera,
   Check,
   Copy,
@@ -13,6 +14,7 @@ import {
   Loader2,
   Mail,
   Pencil,
+  RefreshCw,
   Save,
   ShieldOff,
   Trash2,
@@ -28,12 +30,15 @@ import {
 import { compressAvatarToBase64 } from '../utils/imageUtils';
 import { useTranslation } from '../i18n/LanguageContext';
 import type { LanguagePreference } from '../i18n/translations';
+import type { PushNotificationStatus } from '../utils/pushTokenUtils';
 import { Avatar } from './Avatar';
 
 interface ProfileDrawerProps {
   isOpen: boolean;
   user: UserProfile;
   chats: ChatThread[];
+  pushStatus?: PushNotificationStatus;
+  onRetryPushSetup?: () => void;
   onClose: () => void;
   onProfileUpdated: (updated: Partial<UserProfile>) => void;
   onAccountDeleted: () => void;
@@ -43,6 +48,8 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
   isOpen,
   user,
   chats,
+  pushStatus,
+  onRetryPushSetup,
   onClose,
   onProfileUpdated,
   onAccountDeleted,
@@ -511,6 +518,56 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
                   </div>
                 ))}
               </div>
+            )}
+          </section>
+
+          {/* Push Notification (FCM) Status */}
+          <section className="bg-white rounded-2xl border border-black/5 p-4 shadow-xs space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-bold text-[#111B21]">
+                <Bell className="w-4 h-4 text-[#008069]" />
+                <span>{t.pushStatusTitle}</span>
+              </div>
+              {onRetryPushSetup && (
+                <button
+                  type="button"
+                  onClick={onRetryPushSetup}
+                  disabled={pushStatus?.state === 'registering'}
+                  className="px-2.5 py-1 rounded-lg border border-[#D1D7DB] hover:bg-[#F0F2F5] text-[11px] font-semibold text-[#111B21] flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                >
+                  <RefreshCw
+                    className={`w-3 h-3 ${
+                      pushStatus?.state === 'registering' ? 'animate-spin' : ''
+                    }`}
+                  />
+                  <span>{t.pushStatusRetryBtn}</span>
+                </button>
+              )}
+            </div>
+
+            {pushStatus?.state === 'registering' ? (
+              <p className="text-xs text-[#008069] font-medium flex items-center gap-1.5">
+                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                <span>{t.pushStatusRegistering}</span>
+              </p>
+            ) : pushStatus?.state === 'error' ? (
+              <div className="rounded-xl bg-red-50 border border-red-200 p-2.5 text-xs text-red-700 space-y-1">
+                <p className="font-semibold">{t.pushStatusError}</p>
+                <p className="font-mono break-all text-[11px]">
+                  {pushStatus.errorDetail || 'Unknown error'}
+                </p>
+              </div>
+            ) : pushStatus?.state === 'active' || user.fcmToken ? (
+              <div className="rounded-xl bg-[#D9FDD3]/60 border border-[#008069]/20 p-2.5 text-xs text-[#005C4B] space-y-1">
+                <p className="font-semibold">{t.pushStatusActive}</p>
+                {user.fcmToken && (
+                  <p className="text-[11px] text-[#3B4A54] font-mono break-all">
+                    {t.pushStatusTokenLabel} {user.fcmToken.slice(0, 22)}...
+                  </p>
+                )}
+              </div>
+            ) : (
+              <p className="text-xs text-[#667781]">{t.pushStatusIdle}</p>
             )}
           </section>
 

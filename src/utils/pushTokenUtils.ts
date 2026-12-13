@@ -15,6 +15,7 @@ export interface NativePushBridge {
   getPushToken?: () => string | Promise<string>;
   getDeviceToken?: () => string | Promise<string>;
   getToken?: () => string | Promise<string>;
+  registerPush?: () => string | Promise<string>;
   getFCMToken?: () => string | Promise<string>;
   fcmToken?: string;
   pushToken?: string;
@@ -34,6 +35,7 @@ const BRIDGE_METHOD_NAMES = [
   'getPushToken',
   'getDeviceToken',
   'getToken',
+  'registerPush',
   'getFCMToken',
 ] as const;
 

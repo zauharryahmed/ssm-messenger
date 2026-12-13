@@ -235,6 +235,15 @@ async function dispatchPushNotification(params: {
 }): Promise<void> {
   if (typeof window === 'undefined' || typeof fetch !== 'function') return;
 
+  const currentUid = auth.currentUser?.uid || '';
+  const recipientUid = params.recipientUid;
+
+  if (!recipientUid || recipientUid === currentUid) {
+    return;
+  }
+
+  console.log('Sending push to:', recipientUid, 'from:', currentUid);
+
   try {
     const idToken = await auth.currentUser?.getIdToken().catch(() => '');
     await fetch('/api/send-push', {
@@ -244,7 +253,7 @@ async function dispatchPushNotification(params: {
         ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
       },
       body: JSON.stringify({
-        recipientUid: params.recipientUid,
+        recipientUid,
         senderName: params.senderName,
         messageText: params.messageText,
         chatId: params.chatId,

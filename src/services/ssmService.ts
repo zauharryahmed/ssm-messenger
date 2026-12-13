@@ -48,6 +48,8 @@ export async function fetchUserProfile(uid: string): Promise<UserProfile | null>
       ...data,
       photoURL: data.photoURL ?? null,
       fcmToken: data.fcmToken ?? null,
+      pushRegistered: Boolean(data.pushRegistered),
+      pushTopic: data.pushTopic ?? null,
       blockedUsers: Array.isArray(data.blockedUsers) ? data.blockedUsers : [],
     };
   } catch (error) {
@@ -106,6 +108,8 @@ export async function ensureUserProfile(
       ...existingProfile,
       photoURL: existingProfile.photoURL ?? null,
       fcmToken: existingProfile.fcmToken ?? null,
+      pushRegistered: Boolean(existingProfile.pushRegistered),
+      pushTopic: existingProfile.pushTopic ?? null,
       blockedUsers: Array.isArray(existingProfile.blockedUsers)
         ? existingProfile.blockedUsers
         : [],
@@ -205,6 +209,22 @@ export async function saveUserFcmToken(uid: string, fcmToken: string): Promise<v
     fcmToken: cleanToken,
     lastSeen: serverTimestamp(),
   });
+}
+
+export async function saveAppMintPushRegistration(
+  uid: string,
+  fcmToken?: string | null
+): Promise<void> {
+  if (!uid) return;
+  const payload: Record<string, unknown> = {
+    pushRegistered: true,
+    pushTopic: `user_${uid}`,
+    lastSeen: serverTimestamp(),
+  };
+  if (fcmToken && fcmToken.trim().length > 0) {
+    payload.fcmToken = fcmToken.trim();
+  }
+  await updateDoc(doc(db, 'users', uid), payload);
 }
 
 async function dispatchPushNotification(params: {

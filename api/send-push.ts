@@ -135,45 +135,24 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return;
     }
 
-    // Fetch recipient profile to check blockedUsers and fcmToken
+    // Check recipient blockedUsers before sending push to recipient's FCM Topic
     const recipientSnap = await db.collection('users').doc(recipientUid).get();
-    if (!recipientSnap.exists) {
-      console.log('[send-push] Dokumen penerima tidak ditemukan:', {
-        recipientUid,
-        chatId,
-        senderUid,
-      });
-      res.status(200).json({ ok: true, skipped: 'recipient-not-found' });
-      return;
+    if (recipientSnap.exists) {
+      const recipientData = recipientSnap.data() as {
+        blockedUsers?: unknown;
+      };
+      const blockedUsers = Array.isArray(recipientData.blockedUsers)
+        ? (recipientData.blockedUsers as string[])
+        : [];
+      if (blockedUsers.includes(senderUid)) {
+        res.status(200).json({ ok: true, skipped: 'blocked-sender' });
+        return;
+      }
     }
 
-    const recipientData = recipientSnap.data() as {
-      blockedUsers?: unknown;
-      fcmToken?: unknown;
-    };
-
-    const blockedUsers = Array.isArray(recipientData.blockedUsers)
-      ? (recipientData.blockedUsers as string[])
-      : [];
-    if (blockedUsers.includes(senderUid)) {
-      res.status(200).json({ ok: true, skipped: 'blocked-sender' });
-      return;
-    }
-
-    const token =
-      typeof recipientData.fcmToken === 'string' ? recipientData.fcmToken.trim() : '';
-    if (!token) {
-      console.log('[send-push] fcmToken penerima tidak ditemukan:', {
-        recipientUid,
-        chatId,
-        senderUid,
-      });
-      res.status(200).json({ ok: true, skipped: 'missing-fcm-token' });
-      return;
-    }
-
+    const topic = `user_${recipientUid}`;
     const messageId = await getMessaging(app).send({
-      token,
+      topic,
       notification: {
         title: senderName,
         body: messageText,
@@ -190,7 +169,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       },
     });
 
-    res.status(200).json({ ok: true, messageId });
+    console.log('[send-push] Terkirim ke FCM Topic:', {
+      topic,
+      messageId,
+      recipientUid,
+      chatId,
+    });
+
+    res.status(200).json({ ok: true, topic, messageId });
   } catch (err) {
     const code = (err as { code?: string })?.code || '';
     const message = err instanceof Error ? err.message : String(err);

@@ -130,6 +130,7 @@ export interface Translations {
   privateEmailNote: string;
   pushStatusTitle: string;
   pushStatusActive: string;
+  pushStatusAppMintActive: string;
   pushStatusRegistering: string;
   pushStatusError: string;
   pushStatusIdle: string;
@@ -138,6 +139,8 @@ export interface Translations {
   pushDebugTitle: string;
   pushDebugBridgeLabel: string;
   pushDebugKeysLabel: string;
+  pushDebugRegisteredLabel: string;
+  pushDebugTopicLabel: string;
   pushDebugFirestoreLabel: string;
   pushDebugYes: string;
   pushDebugNo: string;
@@ -354,6 +357,7 @@ const id: Translations = {
   privateEmailNote: 'Email Anda tidak pernah ditampilkan kepada pengguna lain.',
   pushStatusTitle: 'Status Push Notification (FCM)',
   pushStatusActive: 'Aktif — Perangkat siap menerima notifikasi latar belakang.',
+  pushStatusAppMintActive: 'AppMint Push Active — Topik FCM terhubung.',
   pushStatusRegistering: 'Mendaftarkan Service Worker & mengambil token FCM...',
   pushStatusError: 'Gagal mengaktifkan Push Notification:',
   pushStatusIdle: 'Belum terdaftar di sesi ini.',
@@ -362,6 +366,8 @@ const id: Translations = {
   pushDebugTitle: 'Info Debug Push',
   pushDebugBridgeLabel: 'Status Bridge:',
   pushDebugKeysLabel: 'Daftar fungsi asli AppMint:',
+  pushDebugRegisteredLabel: 'Status pushRegistered:',
+  pushDebugTopicLabel: 'Topic FCM Aktif:',
   pushDebugFirestoreLabel: 'Status fcmToken di Firestore:',
   pushDebugYes: 'Terdeteksi (WebToApk)',
   pushDebugNo: 'Tidak Ada',
@@ -587,6 +593,7 @@ const en: Translations = {
   privateEmailNote: 'Your email is never shared with other users.',
   pushStatusTitle: 'Push Notification Status (FCM)',
   pushStatusActive: 'Active — Device is ready for background notifications.',
+  pushStatusAppMintActive: 'AppMint Push Active — Subscribed to FCM Topic.',
   pushStatusRegistering: 'Registering Service Worker & fetching FCM token...',
   pushStatusError: 'Failed to enable Push Notification:',
   pushStatusIdle: 'Not registered in this session yet.',
@@ -595,6 +602,8 @@ const en: Translations = {
   pushDebugTitle: 'Push Debug Info',
   pushDebugBridgeLabel: 'Bridge Status:',
   pushDebugKeysLabel: 'Native AppMint Functions:',
+  pushDebugRegisteredLabel: 'pushRegistered Status:',
+  pushDebugTopicLabel: 'Active FCM Topic:',
   pushDebugFirestoreLabel: 'Firestore fcmToken Status:',
   pushDebugYes: 'Detected (WebToApk)',
   pushDebugNo: 'None',

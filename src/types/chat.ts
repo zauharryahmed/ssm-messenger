@@ -10,6 +10,8 @@ export interface UserProfile {
   photoURL?: string | null;
   blockedUsers?: string[];
   fcmToken?: string | null;
+  pushRegistered?: boolean;
+  pushTopic?: string | null;
   isOnline: boolean;
   lastSeen: Timestamp | null;
 }

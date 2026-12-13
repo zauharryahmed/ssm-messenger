@@ -545,30 +545,61 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
               )}
             </div>
 
-            {pushStatus?.state === 'registering' ? (
-              <p className="text-xs text-[#008069] font-medium flex items-center gap-1.5">
-                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                <span>{t.pushStatusRegistering}</span>
-              </p>
-            ) : pushStatus?.state === 'error' ? (
-              <div className="rounded-xl bg-red-50 border border-red-200 p-2.5 text-xs text-red-700 space-y-1">
-                <p className="font-semibold">{t.pushStatusError}</p>
-                <p className="font-mono break-all text-[11px]">
-                  {pushStatus.errorDetail || 'Unknown error'}
-                </p>
-              </div>
-            ) : pushStatus?.state === 'active' || user.fcmToken ? (
-              <div className="rounded-xl bg-[#D9FDD3]/60 border border-[#008069]/20 p-2.5 text-xs text-[#005C4B] space-y-1">
-                <p className="font-semibold">{t.pushStatusActive}</p>
-                {user.fcmToken && (
-                  <p className="text-[11px] text-[#3B4A54] font-mono break-all">
-                    {t.pushStatusTokenLabel} {user.fcmToken.slice(0, 22)}...
+            {(() => {
+              const hasWebToApk = typeof window !== 'undefined' && Boolean(window.WebToApk);
+              const isAppMintConnected =
+                hasWebToApk ||
+                pushStatus?.source === 'appmint' ||
+                Boolean(user.pushRegistered) ||
+                Boolean(user.pushTopic);
+
+              if (pushStatus?.state === 'registering') {
+                return (
+                  <p className="text-xs text-[#008069] font-medium flex items-center gap-1.5">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                    <span>{t.pushStatusRegistering}</span>
                   </p>
-                )}
-              </div>
-            ) : (
-              <p className="text-xs text-[#667781]">{t.pushStatusIdle}</p>
-            )}
+                );
+              }
+
+              if (isAppMintConnected) {
+                const activeTopic = user.pushTopic || `user_${user.uid}`;
+                return (
+                  <div className="rounded-xl bg-[#D9FDD3]/70 border border-[#008069]/25 p-2.5 text-xs text-[#005C4B] space-y-1">
+                    <p className="font-semibold">{t.pushStatusAppMintActive}</p>
+                    <p className="text-[11px] text-[#3B4A54] font-mono break-all">
+                      {t.pushDebugTopicLabel} {activeTopic}
+                    </p>
+                  </div>
+                );
+              }
+
+              if (pushStatus?.state === 'error') {
+                return (
+                  <div className="rounded-xl bg-red-50 border border-red-200 p-2.5 text-xs text-red-700 space-y-1">
+                    <p className="font-semibold">{t.pushStatusError}</p>
+                    <p className="font-mono break-all text-[11px]">
+                      {pushStatus.errorDetail || 'Unknown error'}
+                    </p>
+                  </div>
+                );
+              }
+
+              if (pushStatus?.state === 'active' || user.fcmToken) {
+                return (
+                  <div className="rounded-xl bg-[#D9FDD3]/60 border border-[#008069]/20 p-2.5 text-xs text-[#005C4B] space-y-1">
+                    <p className="font-semibold">{t.pushStatusActive}</p>
+                    {user.fcmToken && (
+                      <p className="text-[11px] text-[#3B4A54] font-mono break-all">
+                        {t.pushStatusTokenLabel} {user.fcmToken.slice(0, 22)}...
+                      </p>
+                    )}
+                  </div>
+                );
+              }
+
+              return <p className="text-xs text-[#667781]">{t.pushStatusIdle}</p>;
+            })()}
 
             {/* Info Debug Push */}
             {(() => {
@@ -597,6 +628,22 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
                     <p className="font-mono text-[10.5px] text-[#111B21] bg-white border border-black/5 rounded-lg px-2 py-1 break-all">
                       {webToApkKeyList || '-'}
                     </p>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[#54656F]">{t.pushDebugTopicLabel}</span>
+                    <span className="font-semibold font-mono text-[10.5px] text-[#008069] truncate max-w-[190px]">
+                      {user.pushTopic || '-'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[#54656F]">{t.pushDebugRegisteredLabel}</span>
+                    <span
+                      className={`font-semibold font-mono text-[10.5px] ${
+                        user.pushRegistered ? 'text-[#008069]' : 'text-[#667781]'
+                      }`}
+                    >
+                      {user.pushRegistered ? 'true' : 'false'}
+                    </span>
                   </div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[#54656F]">{t.pushDebugFirestoreLabel}</span>

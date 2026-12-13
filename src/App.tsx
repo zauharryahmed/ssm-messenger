@@ -13,7 +13,12 @@ import {
 import { getMessaging, getToken, isSupported } from 'firebase/messaging';
 import { auth, db, isFirebaseConfigured } from './firebase.js';
 import type { ChatThread, StoryGroup, TextStory, UserProfile } from './types/chat';
-import { ensureUserProfile, saveUserFcmToken, updatePresence } from './services/ssmService';
+import {
+  ensureUserProfile,
+  saveAppMintPushRegistration,
+  saveUserFcmToken,
+  updatePresence,
+} from './services/ssmService';
 import { OperationType, handleFirestoreError } from './utils/firestoreErrors';
 import {
   playNotificationSound,
@@ -22,7 +27,9 @@ import {
 } from './utils/notificationUtils';
 import {
   DEFAULT_FIREBASE_VAPID_KEY,
+  registerAppMintNativeBridge,
   resolveNativeBridgeToken,
+  showAppMintNativeNotification,
   type PushNotificationStatus,
 } from './utils/pushTokenUtils';
 import { LanguageProvider, useTranslation } from './i18n/LanguageContext';
@@ -461,6 +468,8 @@ function MessengerApp() {
           ...data,
           photoURL: data.photoURL ?? null,
           fcmToken: data.fcmToken ?? null,
+          pushRegistered: Boolean(data.pushRegistered),
+          pushTopic: data.pushTopic ?? null,
           blockedUsers: Array.isArray(data.blockedUsers) ? data.blockedUsers : [],
         });
       },
@@ -559,15 +568,24 @@ function MessengerApp() {
     setPushStatus({ state: 'registering' });
 
     try {
-      // 1. Check native Android WebView bridges (window.WebToApk / window.Android / window.AppMint)
-      if (window.WebToApk) {
-        try {
-          window.WebToApk.startBackgroundService?.();
-        } catch {
-          // Ignore native service start errors
+      // 1. Official AppMint (window.WebToApk) native bridge registration
+      if (typeof window !== 'undefined' && window.WebToApk) {
+        registerAppMintNativeBridge(uid);
+        const nativeToken = await resolveNativeBridgeToken();
+        const expectedTopic = `user_${uid}`;
+        const needsUpdate =
+          !currentUserRef.current?.pushRegistered ||
+          currentUserRef.current?.pushTopic !== expectedTopic ||
+          (Boolean(nativeToken) && currentUserRef.current?.fcmToken !== nativeToken);
+
+        if (needsUpdate) {
+          await saveAppMintPushRegistration(uid, nativeToken);
         }
+        setPushStatus({ state: 'active', source: 'appmint' });
+        return;
       }
 
+      // 2. Other native Android WebView bridges (window.Android / window.AppMint)
       const nativeToken = await resolveNativeBridgeToken();
       if (nativeToken) {
         if (currentUserRef.current?.fcmToken !== nativeToken) {
@@ -700,13 +718,19 @@ function MessengerApp() {
           shouldPlaySound = true;
 
           const isInactiveChat =
-            activeChatIdRef.current !== chat.id || document.hidden;
+            activeChatIdRef.current !== chat.id ||
+            document.visibilityState !== 'visible' ||
+            document.hidden;
           if (isInactiveChat) {
             const senderName =
               chat.participantDetails?.[otherUid]?.displayName ||
               tRef.current.notifNewMessageTitle;
             const messageBody =
               chat.lastMessage || tRef.current.notifNewMessageBody;
+
+            // Fire instant native Android notification via AppMint background service if available
+            showAppMintNativeNotification(senderName, messageBody);
+
             showBrowserNotification(senderName, messageBody, () => {
               handleOpenChat(chat.id);
             });

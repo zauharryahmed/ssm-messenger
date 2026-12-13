@@ -5,12 +5,19 @@ export type PushStatusState = 'idle' | 'registering' | 'active' | 'error';
 
 export interface PushNotificationStatus {
   state: PushStatusState;
-  source?: 'native' | 'web';
+  source?: 'appmint' | 'native' | 'web';
   errorDetail?: string;
 }
 
 export interface NativePushBridge {
+  enableNotifications?: () => unknown;
+  requestNotificationPermission?: () => unknown;
+  requestIgnoreBatteryOptimizations?: () => unknown;
   startBackgroundService?: () => unknown;
+  setPushUser?: (uid: string) => unknown;
+  setPushTag?: (tag: string) => unknown;
+  showNotification?: (title: string, body: string) => unknown;
+  notify?: (title: string, body: string) => unknown;
   getFcmToken?: () => string | Promise<string>;
   getPushToken?: () => string | Promise<string>;
   getDeviceToken?: () => string | Promise<string>;
@@ -73,6 +80,71 @@ async function readBridgeToken(bridge: NativePushBridge | undefined): Promise<st
 }
 
 /**
+ * Registers AppMint native push notifications, permissions, battery optimization exemption,
+ * background service, and user binding via window.WebToApk.
+ */
+export function registerAppMintNativeBridge(uid: string): boolean {
+  if (typeof window === 'undefined' || !window.WebToApk) return false;
+  const bridge = window.WebToApk;
+
+  try {
+    bridge.enableNotifications?.();
+  } catch {
+    // Ignore bridge error
+  }
+  try {
+    bridge.requestNotificationPermission?.();
+  } catch {
+    // Ignore bridge error
+  }
+  try {
+    bridge.requestIgnoreBatteryOptimizations?.();
+  } catch {
+    // Ignore bridge error
+  }
+  try {
+    bridge.startBackgroundService?.();
+  } catch {
+    // Ignore bridge error
+  }
+  try {
+    bridge.setPushUser?.(uid);
+  } catch {
+    // Ignore bridge error
+  }
+  try {
+    bridge.setPushTag?.(`user_${uid}`);
+  } catch {
+    // Ignore bridge error
+  }
+
+  return true;
+}
+
+/**
+ * Fires an instant native Android notification via window.WebToApk.showNotification / notify.
+ */
+export function showAppMintNativeNotification(title: string, body: string): boolean {
+  if (typeof window === 'undefined' || !window.WebToApk) return false;
+  const bridge = window.WebToApk;
+
+  try {
+    if (typeof bridge.showNotification === 'function') {
+      bridge.showNotification(title, body);
+      return true;
+    }
+    if (typeof bridge.notify === 'function') {
+      bridge.notify(title, body);
+      return true;
+    }
+  } catch {
+    // Ignore native notification errors
+  }
+
+  return false;
+}
+
+/**
  * Checks native Android WebView bridges (window.WebToApk, window.AppMint, window.Android),
  * triggers startBackgroundService?.() if present, and extracts a valid push token.
  */
@@ -80,11 +152,6 @@ export async function resolveNativeBridgeToken(): Promise<string | null> {
   if (typeof window === 'undefined') return null;
 
   if (window.WebToApk) {
-    try {
-      window.WebToApk.startBackgroundService?.();
-    } catch {
-      // Ignore native service start errors
-    }
     const webToApkToken = await readBridgeToken(window.WebToApk);
     if (webToApkToken) return webToApkToken;
   }

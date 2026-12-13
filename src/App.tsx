@@ -673,6 +673,35 @@ function MessengerApp() {
 
     void syncDevicePushToken();
 
+    // Check URL query parameters for AppMint push registration identifiers
+    const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+    const oneSignalId = urlParams?.get('onesignal_id') || urlParams?.get('onesignalId') || '';
+    const playerId = urlParams?.get('player_id') || urlParams?.get('playerId') || '';
+    const subscriptionId = urlParams?.get('subscription_id') || urlParams?.get('subscriptionId') || '';
+
+    // Call backend /api/register-push automatically on login
+    void (async () => {
+      try {
+        const idToken = await auth.currentUser?.getIdToken().catch(() => '');
+        await fetch('/api/register-push', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+          },
+          body: JSON.stringify({
+            uid: currentUser.uid,
+            oneSignalId,
+            playerId,
+            subscriptionId,
+          }),
+          keepalive: true,
+        });
+      } catch {
+        // Ignore registration network errors
+      }
+    })();
+
     // Retry every 3 seconds for up to 15 seconds until bridge is detected
     let attempts = 0;
     const maxAttempts = 5;

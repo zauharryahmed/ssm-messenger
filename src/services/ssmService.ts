@@ -1,0 +1,426 @@
+import {
+  collection,
+  doc,
+  getDoc,
+  increment,
+  serverTimestamp,
+  writeBatch,
+} from 'firebase/firestore';
+import type { User } from 'firebase/auth';
+import { db } from '../firebase.js';
+import type {
+  ChatMessage,
+  MessageLocation,
+  MessageReplyTo,
+  MessageType,
+  PinDirectoryEntry,
+  UserProfile,
+} from '../types/chat';
+import { OperationType, handleFirestoreError } from '../utils/firestoreErrors';
+import {
+  generateUniquePin,
+  getSortedChatId,
+  isValidPinFormat,
+  normalizePinInput,
+  pickAvatarColor,
+} from '../utils/pinUtils';
+
+export async function fetchUserProfile(uid: string): Promise<UserProfile | null> {
+  const path = `users/${uid}`;
+  try {
+    const snap = await getDoc(doc(db, 'users', uid));
+    if (!snap.exists()) return null;
+    return snap.data() as UserProfile;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function ensureUserProfile(
+  firebaseUser: User,
+  preferredDisplayName?: string
+): Promise<UserProfile> {
+  const userRef = doc(db, 'users', firebaseUser.uid);
+  let existingProfile: UserProfile | null = null;
+
+  try {
+    const snap = await getDoc(userRef);
+    if (snap.exists()) {
+      existingProfile = snap.data() as UserProfile;
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, `users/${firebaseUser.uid}`);
+  }
+
+  if (existingProfile) {
+    const pinRef = doc(db, 'pinDirectory', existingProfile.pin);
+    const batch = writeBatch(db);
+    batch.update(userRef, {
+      isOnline: true,
+      lastSeen: serverTimestamp(),
+    });
+    try {
+      const pinSnap = await getDoc(pinRef);
+      if (pinSnap.exists()) {
+        batch.update(pinRef, {
+          isOnline: true,
+          lastSeen: serverTimestamp(),
+        });
+      } else {
+        batch.set(pinRef, {
+          uid: existingProfile.uid,
+          pin: existingProfile.pin,
+          displayName: existingProfile.displayName,
+          avatarColor: existingProfile.avatarColor,
+          about: existingProfile.about,
+          isOnline: true,
+          lastSeen: serverTimestamp(),
+        });
+      }
+      await batch.commit();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `users/${firebaseUser.uid}`);
+    }
+
+    return {
+      ...existingProfile,
+      isOnline: true,
+    };
+  }
+
+  const uniquePin = await generateUniquePin();
+  const safeName = (
+    preferredDisplayName ||
+    firebaseUser.displayName ||
+    firebaseUser.email?.split('@')[0] ||
+    'Pengguna SSM'
+  )
+    .trim()
+    .slice(0, 60) || 'Pengguna SSM';
+  const safeEmail = (firebaseUser.email || `${firebaseUser.uid}@ssm.local`).slice(0, 254);
+  const avatarColor = pickAvatarColor(firebaseUser.uid);
+  const about = 'Ada di SSM!';
+
+  const newProfileData = {
+    uid: firebaseUser.uid,
+    email: safeEmail,
+    pin: uniquePin,
+    displayName: safeName,
+    avatarColor,
+    about,
+    isOnline: true,
+    lastSeen: serverTimestamp(),
+  };
+
+  const newDirectoryData = {
+    uid: firebaseUser.uid,
+    pin: uniquePin,
+    displayName: safeName,
+    avatarColor,
+    about,
+    isOnline: true,
+    lastSeen: serverTimestamp(),
+  };
+
+  const batch = writeBatch(db);
+  batch.set(userRef, newProfileData);
+  batch.set(doc(db, 'pinDirectory', uniquePin), newDirectoryData);
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `users/${firebaseUser.uid}`);
+  }
+
+  return {
+    uid: firebaseUser.uid,
+    email: safeEmail,
+    pin: uniquePin,
+    displayName: safeName,
+    avatarColor,
+    about,
+    isOnline: true,
+    lastSeen: null,
+  };
+}
+
+export async function updatePresence(
+  uid: string,
+  pin: string,
+  isOnline: boolean
+): Promise<void> {
+  if (!uid || !pin) return;
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'users', uid), {
+    isOnline,
+    lastSeen: serverTimestamp(),
+  });
+  batch.update(doc(db, 'pinDirectory', pin), {
+    isOnline,
+    lastSeen: serverTimestamp(),
+  });
+  try {
+    await batch.commit();
+  } catch (error) {
+    // Ignore transient presence errors on signout/unload
+    console.warn('Pembaruan status kehadiran tertunda:', error);
+  }
+}
+
+export async function updateProfileDetails(
+  uid: string,
+  pin: string,
+  displayName: string,
+  about: string
+): Promise<{ displayName: string; about: string }> {
+  const cleanName = displayName.trim().slice(0, 60);
+  const cleanAbout = about.trim().slice(0, 160);
+  if (!cleanName) {
+    throw new Error('Nama tampilan tidak boleh kosong.');
+  }
+
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'users', uid), {
+    displayName: cleanName,
+    about: cleanAbout,
+    lastSeen: serverTimestamp(),
+  });
+  batch.update(doc(db, 'pinDirectory', pin), {
+    displayName: cleanName,
+    about: cleanAbout,
+    lastSeen: serverTimestamp(),
+  });
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `users/${uid}`);
+  }
+
+  return { displayName: cleanName, about: cleanAbout };
+}
+
+export async function searchUserByPin(rawPin: string): Promise<PinDirectoryEntry | null> {
+  const normalized = normalizePinInput(rawPin);
+  if (!isValidPinFormat(normalized)) {
+    throw new Error('PIN harus terdiri dari 10 karakter huruf kapital & angka (tanpa O, 0, I, 1).');
+  }
+
+  const path = `pinDirectory/${normalized}`;
+  try {
+    const snap = await getDoc(doc(db, 'pinDirectory', normalized));
+    if (!snap.exists()) return null;
+    return snap.data() as PinDirectoryEntry;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function createOrOpenChat(
+  currentUser: UserProfile,
+  contact: PinDirectoryEntry
+): Promise<string> {
+  if (contact.uid === currentUser.uid) {
+    throw new Error('Anda tidak dapat memulai obrolan dengan PIN Anda sendiri.');
+  }
+
+  const chatId = getSortedChatId(currentUser.uid, contact.uid);
+  const chatRef = doc(db, 'chats', chatId);
+  const sortedParticipants = [currentUser.uid, contact.uid].sort() as [string, string];
+
+  try {
+    const existing = await getDoc(chatRef);
+    const participantDetails = {
+      [currentUser.uid]: {
+        displayName: currentUser.displayName,
+        pin: currentUser.pin,
+        avatarColor: currentUser.avatarColor,
+        about: currentUser.about,
+      },
+      [contact.uid]: {
+        displayName: contact.displayName,
+        pin: contact.pin,
+        avatarColor: contact.avatarColor,
+        about: contact.about,
+      },
+    };
+
+    if (!existing.exists()) {
+      const batch = writeBatch(db);
+      batch.set(chatRef, {
+        participants: sortedParticipants,
+        participantDetails,
+        lastMessage: '',
+        lastMessageTimestamp: serverTimestamp(),
+        unreadCount: {
+          [currentUser.uid]: 0,
+          [contact.uid]: 0,
+        },
+      });
+      await batch.commit();
+    } else {
+      const batch = writeBatch(db);
+      batch.update(chatRef, {
+        participantDetails,
+      });
+      await batch.commit();
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `chats/${chatId}`);
+  }
+
+  return chatId;
+}
+
+export interface SendMessageParams {
+  chatId: string;
+  sender: UserProfile;
+  recipientUid: string;
+  recipientDetails: {
+    displayName: string;
+    pin: string;
+    avatarColor: string;
+    about: string;
+  };
+  type: MessageType;
+  text: string;
+  imageData?: string | null;
+  location?: MessageLocation | null;
+  replyTo?: MessageReplyTo | null;
+}
+
+export async function sendChatMessage(params: SendMessageParams): Promise<void> {
+  const {
+    chatId,
+    sender,
+    recipientUid,
+    recipientDetails,
+    type,
+    text,
+    imageData,
+    location,
+    replyTo,
+  } = params;
+
+  const trimmedText = text.trim().slice(0, 4000);
+  if (type === 'text' && !trimmedText) return;
+
+  const msgRef = doc(collection(db, 'chats', chatId, 'messages'));
+  const chatRef = doc(db, 'chats', chatId);
+
+  const payload: Record<string, unknown> = {
+    senderId: sender.uid,
+    type,
+    text: trimmedText,
+    isDeleted: false,
+    timestamp: serverTimestamp(),
+    status: 'sent',
+  };
+
+  if (imageData) {
+    payload.imageData = imageData;
+  }
+  if (location) {
+    payload.location = location;
+  }
+  if (replyTo) {
+    payload.replyTo = {
+      id: replyTo.id,
+      senderName: replyTo.senderName.slice(0, 60),
+      text: replyTo.text.slice(0, 500),
+    };
+  }
+
+  let previewText = trimmedText;
+  if (type === 'image') {
+    previewText = trimmedText ? `📷 ${trimmedText}` : '📷 Foto';
+  } else if (type === 'location') {
+    previewText = '📍 Lokasi terkini';
+  }
+
+  const batch = writeBatch(db);
+  batch.set(msgRef, payload);
+  batch.update(chatRef, {
+    lastMessage: previewText.slice(0, 500),
+    lastMessageTimestamp: serverTimestamp(),
+    [`unreadCount.${recipientUid}`]: increment(1),
+    participantDetails: {
+      [sender.uid]: {
+        displayName: sender.displayName,
+        pin: sender.pin,
+        avatarColor: sender.avatarColor,
+        about: sender.about,
+      },
+      [recipientUid]: recipientDetails,
+    },
+  });
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `chats/${chatId}/messages`);
+  }
+}
+
+export async function markChatAsRead(
+  chatId: string,
+  currentUid: string,
+  unreadMessages: ChatMessage[],
+  currentUnreadCount: number
+): Promise<void> {
+  if (unreadMessages.length === 0 && currentUnreadCount === 0) return;
+
+  const batch = writeBatch(db);
+  let hasWrites = false;
+
+  // Batch up to 400 updates safely per commit
+  unreadMessages.slice(0, 400).forEach((msg) => {
+    const msgRef = doc(db, 'chats', chatId, 'messages', msg.id);
+    batch.update(msgRef, { status: 'read' });
+    hasWrites = true;
+  });
+
+  if (currentUnreadCount > 0) {
+    batch.update(doc(db, 'chats', chatId), {
+      [`unreadCount.${currentUid}`]: 0,
+    });
+    hasWrites = true;
+  }
+
+  if (!hasWrites) return;
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `chats/${chatId}`);
+  }
+}
+
+export async function deleteOwnMessage(
+  chatId: string,
+  messageId: string,
+  isLastMessage: boolean
+): Promise<void> {
+  const deletedLabel = '🚫 Pesan ini telah dihapus';
+  const batch = writeBatch(db);
+
+  batch.update(doc(db, 'chats', chatId, 'messages', messageId), {
+    isDeleted: true,
+    text: deletedLabel,
+    imageData: null,
+    location: null,
+  });
+
+  if (isLastMessage) {
+    batch.update(doc(db, 'chats', chatId), {
+      lastMessage: deletedLabel,
+      lastMessageTimestamp: serverTimestamp(),
+    });
+  }
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `chats/${chatId}/messages/${messageId}`);
+  }
+}

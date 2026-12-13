@@ -1,0 +1,187 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile containing PII (email) and personal SSM metadata.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "pin": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[A-HJ-NP-Z2-9]{10}$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "avatarColor": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 20,
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "about": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 160
+        },
+        "isOnline": {
+          "type": "boolean"
+        },
+        "lastSeen": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "pin", "displayName", "avatarColor", "about", "isOnline", "lastSeen"]
+    },
+    "PinDirectoryEntry": {
+      "title": "PinDirectoryEntry",
+      "description": "Public PIN lookup entry without PII (no email), indexed by 10-character BBM-style PIN.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "pin": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[A-HJ-NP-Z2-9]{10}$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "avatarColor": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 20,
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "about": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 160
+        },
+        "isOnline": {
+          "type": "boolean"
+        },
+        "lastSeen": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "pin", "displayName", "avatarColor", "about", "isOnline", "lastSeen"]
+    },
+    "ChatThread": {
+      "title": "ChatThread",
+      "description": "One-to-one chat thread identified by sorted participant UIDs joined with underscore.",
+      "type": "object",
+      "properties": {
+        "participants": {
+          "type": "array",
+          "description": "Array of exactly 2 participant UIDs."
+        },
+        "participantDetails": {
+          "type": "object",
+          "description": "Map of uid to { displayName, pin, avatarColor, about }."
+        },
+        "lastMessage": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "lastMessageTimestamp": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "unreadCount": {
+          "type": "object",
+          "description": "Map of uid to unread message integer count."
+        }
+      },
+      "required": ["participants", "participantDetails", "lastMessage", "lastMessageTimestamp", "unreadCount"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Single message inside a chat thread supporting text, compressed Base64 images, GPS location, reply quotes, soft delete, and read receipts.",
+      "type": "object",
+      "properties": {
+        "senderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["text", "image", "location"]
+        },
+        "text": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 4000
+        },
+        "imageData": {
+          "type": "string",
+          "maxLength": 300000
+        },
+        "location": {
+          "type": "object"
+        },
+        "replyTo": {
+          "type": "object"
+        },
+        "isDeleted": {
+          "type": "boolean"
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["sent", "read"]
+        }
+      },
+      "required": ["senderId", "type", "text", "isDeleted", "timestamp", "status"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only private user profile document containing email and SSM identity."
+    },
+    "/pinDirectory/{pin}": {
+      "schema": { "$ref": "#/entities/PinDirectoryEntry" },
+      "description": "Public 10-character PIN lookup directory for contact discovery and live presence without exposing PII."
+    },
+    "/chats/{chatId}": {
+      "schema": { "$ref": "#/entities/ChatThread" },
+      "description": "Two-participant conversation metadata document."
+    },
+    "/chats/{chatId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Subcollection of real-time messages belonging to a chat thread."
+    }
+  }
+}

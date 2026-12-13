@@ -1,0 +1,6 @@
+{
+  "name": "SSM — Sapa Sapa Messenger",
+  "description": "Sapa Aman Pakai PIN & QR. Aplikasi pesan real-time dengan sistem PIN 10 karakter dan QR Code.",
+  "requestFramePermissions": ["camera", "geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

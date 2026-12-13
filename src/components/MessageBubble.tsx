@@ -1,0 +1,216 @@
+import React, { useState } from 'react';
+import {
+  Check,
+  CheckCheck,
+  ChevronDown,
+  ExternalLink,
+  MapPin,
+  Reply,
+  Trash2,
+} from 'lucide-react';
+import type { ChatMessage } from '../types/chat';
+
+interface MessageBubbleProps {
+  message: ChatMessage;
+  isOwn: boolean;
+  senderName: string;
+  onReply: (message: ChatMessage) => void;
+  onDelete: (message: ChatMessage) => void;
+  onImageClick: (imageSrc: string) => void;
+}
+
+function formatMessageTime(timestamp: ChatMessage['timestamp']): string {
+  if (!timestamp) return '...';
+  try {
+    const date = timestamp.toDate();
+    return date.toLocaleTimeString('id-ID', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
+  } catch {
+    return '';
+  }
+}
+
+export const MessageBubble: React.FC<MessageBubbleProps> = ({
+  message,
+  isOwn,
+  senderName,
+  onReply,
+  onDelete,
+  onImageClick,
+}) => {
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  const handleReplyClick = () => {
+    setMenuOpen(false);
+    onReply(message);
+  };
+
+  const handleDeleteClick = () => {
+    setMenuOpen(false);
+    onDelete(message);
+  };
+
+  return (
+    <div
+      className={`flex w-full ${isOwn ? 'justify-end' : 'justify-start'} group relative`}
+    >
+      <div
+        className={`relative max-w-[85%] sm:max-w-[70%] rounded-2xl px-3.5 py-2 shadow-2xs transition-colors ${
+          isOwn
+            ? 'bg-[#D9FDD3] text-[#111B21] rounded-tr-sm'
+            : 'bg-white text-[#111B21] rounded-tl-sm border border-black/5'
+        }`}
+      >
+        {/* Hover / Tap Action Trigger */}
+        {!message.isDeleted && (
+          <div
+            className={`absolute top-1.5 right-1.5 z-10 flex items-center gap-1 transition-opacity ${
+              menuOpen ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100'
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => setMenuOpen((prev) => !prev)}
+              aria-label="Opsi pesan"
+              className={`w-7 h-7 rounded-full flex items-center justify-center shadow-xs cursor-pointer ${
+                isOwn
+                  ? 'bg-[#D9FDD3]/95 hover:bg-[#c8f5c0] text-[#3B4A54]'
+                  : 'bg-white/95 hover:bg-[#F0F2F5] text-[#3B4A54]'
+              }`}
+            >
+              <ChevronDown className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
+        {/* Dropdown Action Menu */}
+        {menuOpen && !message.isDeleted && (
+          <>
+            <div
+              className="fixed inset-0 z-20"
+              onClick={() => setMenuOpen(false)}
+              aria-hidden="true"
+            />
+            <div
+              className={`absolute top-8 z-30 min-w-[140px] bg-white rounded-xl shadow-lg border border-black/10 py-1 ${
+                isOwn ? 'right-1' : 'left-1'
+              }`}
+            >
+              <button
+                type="button"
+                onClick={handleReplyClick}
+                className="w-full px-3.5 py-2 text-left text-sm text-[#111B21] hover:bg-[#F0F2F5] flex items-center gap-2.5 cursor-pointer min-h-[40px]"
+              >
+                <Reply className="w-4 h-4 text-[#008069]" />
+                <span>Balas</span>
+              </button>
+              {isOwn && (
+                <button
+                  type="button"
+                  onClick={handleDeleteClick}
+                  className="w-full px-3.5 py-2 text-left text-sm text-red-600 hover:bg-red-50 flex items-center gap-2.5 cursor-pointer min-h-[40px]"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  <span>Hapus</span>
+                </button>
+              )}
+            </div>
+          </>
+        )}
+
+        {/* Quoted Reply Preview */}
+        {!message.isDeleted && message.replyTo && (
+          <div className="mb-1.5 rounded-lg bg-black/[0.055] border border-black/[0.06] px-2.5 py-1.5 text-xs">
+            <p className="font-semibold text-[#008069] truncate">
+              {message.replyTo.senderName}
+            </p>
+            <p className="text-[#54656F] line-clamp-2 break-words">
+              {message.replyTo.text}
+            </p>
+          </div>
+        )}
+
+        {/* Message Body */}
+        {message.isDeleted ? (
+          <p className="text-sm italic text-[#667781] pr-2">
+            🚫 Pesan ini telah dihapus
+          </p>
+        ) : (
+          <div className="space-y-1.5">
+            {message.type === 'image' && message.imageData && (
+              <button
+                type="button"
+                onClick={() => onImageClick(message.imageData!)}
+                className="block rounded-xl overflow-hidden bg-black/5 focus:outline-none focus:ring-2 focus:ring-[#008069] cursor-pointer"
+                aria-label={`Lihat foto dari ${senderName}`}
+              >
+                <img
+                  src={message.imageData}
+                  alt="Lampiran foto"
+                  referrerPolicy="no-referrer"
+                  className="max-h-72 w-full object-cover rounded-xl"
+                />
+              </button>
+            )}
+
+            {message.type === 'location' && message.location && (
+              <div className="rounded-xl bg-black/[0.04] border border-black/[0.07] p-3 min-w-[220px] space-y-2.5">
+                <div className="flex items-start gap-2.5">
+                  <div className="w-9 h-9 rounded-full bg-[#008069] text-white flex items-center justify-center shrink-0">
+                    <MapPin className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-[#111B21]">
+                      Lokasi Dibagikan
+                    </p>
+                    <p className="font-mono-pin text-[11px] text-[#54656F] mt-0.5">
+                      {message.location.lat.toFixed(5)}, {message.location.lng.toFixed(5)}
+                    </p>
+                  </div>
+                </div>
+                <a
+                  href={`https://www.google.com/maps?q=${message.location.lat},${message.location.lng}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full py-2 px-3 rounded-lg bg-[#008069] hover:bg-[#006B57] text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors min-h-[38px]"
+                >
+                  <span>Buka di Google Maps</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              </div>
+            )}
+
+            {message.text && message.type !== 'location' && (
+              <p className="text-[14.5px] leading-relaxed whitespace-pre-wrap break-words pr-4">
+                {message.text}
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* Timestamp & Read Receipt */}
+        <div className="mt-1 flex items-center justify-end gap-1 select-none">
+          <span className="font-mono-pin text-[10.5px] text-[#667781] leading-none">
+            {formatMessageTime(message.timestamp)}
+          </span>
+          {isOwn && !message.isDeleted && (
+            <span
+              className="inline-flex items-center"
+              aria-label={message.status === 'read' ? 'Dibaca' : 'Terkirim'}
+              title={message.status === 'read' ? 'Dibaca' : 'Terkirim'}
+            >
+              {message.status === 'read' ? (
+                <CheckCheck className="w-3.5 h-3.5 text-[#53BDEB]" />
+              ) : (
+                <Check className="w-3.5 h-3.5 text-[#667781]" />
+              )}
+            </span>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

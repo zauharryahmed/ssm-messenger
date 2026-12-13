@@ -1,0 +1,229 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidPin(pin) {
+      return pin is string && pin.size() == 10 && pin.matches('^[A-HJ-NP-Z2-9]{10}$');
+    }
+
+    function isValidHexColor(color) {
+      return color is string && color.size() == 7 && color.matches('^#[0-9a-fA-F]{6}$');
+    }
+
+    // Validation blueprint: UserProfile (private PII isolated to owner)
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'pin', 'displayName', 'avatarColor', 'about', 'isOnline', 'lastSeen']) &&
+        data.keys().hasOnly(['uid', 'email', 'pin', 'displayName', 'avatarColor', 'about', 'isOnline', 'lastSeen']) &&
+        isValidId(data.uid) &&
+        data.uid == request.auth.uid &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+        isValidPin(data.pin) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+        isValidHexColor(data.avatarColor) &&
+        data.about is string && data.about.size() <= 160 &&
+        data.isOnline is bool &&
+        data.lastSeen is timestamp;
+    }
+
+    // Validation blueprint: PinDirectoryEntry (public lookup without PII)
+    function isValidPinDirectoryEntry(data) {
+      return data.keys().hasAll(['uid', 'pin', 'displayName', 'avatarColor', 'about', 'isOnline', 'lastSeen']) &&
+        data.keys().hasOnly(['uid', 'pin', 'displayName', 'avatarColor', 'about', 'isOnline', 'lastSeen']) &&
+        isValidId(data.uid) &&
+        isValidPin(data.pin) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+        isValidHexColor(data.avatarColor) &&
+        data.about is string && data.about.size() <= 160 &&
+        data.isOnline is bool &&
+        data.lastSeen is timestamp;
+    }
+
+    // Validation blueprint: ChatThread
+    function isValidParticipantList(participants) {
+      return participants is list &&
+        participants.size() == 2 &&
+        isValidId(participants[0]) &&
+        isValidId(participants[1]) &&
+        participants[0] != participants[1];
+    }
+
+    function isValidChatThread(data, chatId) {
+      return data.keys().hasAll(['participants', 'participantDetails', 'lastMessage', 'lastMessageTimestamp', 'unreadCount']) &&
+        data.keys().hasOnly(['participants', 'participantDetails', 'lastMessage', 'lastMessageTimestamp', 'unreadCount']) &&
+        isValidParticipantList(data.participants) &&
+        (chatId == data.participants[0] + '_' + data.participants[1] || chatId == data.participants[1] + '_' + data.participants[0]) &&
+        data.participantDetails is map &&
+        data.participantDetails.keys().hasAll([data.participants[0], data.participants[1]]) &&
+        data.participantDetails.keys().hasOnly([data.participants[0], data.participants[1]]) &&
+        data.lastMessage is string && data.lastMessage.size() <= 500 &&
+        data.lastMessageTimestamp is timestamp &&
+        data.unreadCount is map &&
+        data.unreadCount.keys().hasAll([data.participants[0], data.participants[1]]) &&
+        data.unreadCount.keys().hasOnly([data.participants[0], data.participants[1]]) &&
+        data.unreadCount[data.participants[0]] is int && data.unreadCount[data.participants[0]] >= 0 &&
+        data.unreadCount[data.participants[1]] is int && data.unreadCount[data.participants[1]] >= 0;
+    }
+
+    // Validation blueprint: ChatMessage
+    function isValidLocation(loc) {
+      return loc is map &&
+        loc.keys().hasAll(['lat', 'lng']) &&
+        loc.keys().hasOnly(['lat', 'lng']) &&
+        (loc.lat is float || loc.lat is int) && loc.lat >= -90 && loc.lat <= 90 &&
+        (loc.lng is float || loc.lng is int) && loc.lng >= -180 && loc.lng <= 180;
+    }
+
+    function isValidReplyTo(reply) {
+      return reply is map &&
+        reply.keys().hasAll(['id', 'senderName', 'text']) &&
+        reply.keys().hasOnly(['id', 'senderName', 'text']) &&
+        isValidId(reply.id) &&
+        reply.senderName is string && reply.senderName.size() >= 1 && reply.senderName.size() <= 60 &&
+        reply.text is string && reply.text.size() <= 500;
+    }
+
+    function isValidChatMessage(data) {
+      return data.keys().hasAll(['senderId', 'type', 'text', 'isDeleted', 'timestamp', 'status']) &&
+        data.keys().hasOnly(['senderId', 'type', 'text', 'imageData', 'location', 'replyTo', 'isDeleted', 'timestamp', 'status']) &&
+        isValidId(data.senderId) &&
+        data.type in ['text', 'image', 'location'] &&
+        data.text is string && data.text.size() <= 4000 &&
+        (!('imageData' in data) || data.imageData == null || (data.imageData is string && data.imageData.size() <= 300000)) &&
+        (!('location' in data) || data.location == null || isValidLocation(data.location)) &&
+        (!('replyTo' in data) || data.replyTo == null || isValidReplyTo(data.replyTo)) &&
+        data.isDeleted is bool &&
+        data.timestamp is timestamp &&
+        data.status in ['sent', 'read'];
+    }
+
+    function isChatParticipant(chatId) {
+      let chatDoc = get(/databases/$(database)/documents/chats/$(chatId));
+      return chatDoc.data != null && request.auth.uid in chatDoc.data.participants;
+    }
+
+    // 1. Private User Profiles (Owner-only PII protection + atomic PIN directory sync)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if isSignedIn() && existing().uid == request.auth.uid;
+      allow create: if isValidId(userId) && isOwner(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().lastSeen == request.time &&
+        !exists(/databases/$(database)/documents/pinDirectory/$(incoming().pin)) &&
+        getAfter(/databases/$(database)/documents/pinDirectory/$(incoming().pin)).data.uid == request.auth.uid;
+      allow update: if isValidId(userId) && isOwner(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().pin == existing().pin &&
+        incoming().lastSeen == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'about', 'avatarColor', 'isOnline', 'lastSeen']);
+      allow delete: if false;
+    }
+
+    // 2. Public PIN Directory (10-char PIN lookup & live status without email PII)
+    match /pinDirectory/{pin} {
+      allow get: if isSignedIn() && isValidPin(pin);
+      allow list: if false;
+      allow create: if isSignedIn() && isValidPin(pin) &&
+        isValidPinDirectoryEntry(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().pin == pin &&
+        incoming().lastSeen == request.time;
+      allow update: if isSignedIn() && isValidPin(pin) &&
+        isValidPinDirectoryEntry(incoming()) &&
+        existing().uid == request.auth.uid &&
+        incoming().uid == existing().uid &&
+        incoming().pin == existing().pin &&
+        incoming().lastSeen == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'about', 'avatarColor', 'isOnline', 'lastSeen']);
+      allow delete: if false;
+    }
+
+    // 3. Chat Threads
+    match /chats/{chatId} {
+      allow get: if isValidId(chatId) && isSignedIn() && request.auth.uid in existing().participants;
+      allow list: if isSignedIn() && request.auth.uid in existing().participants;
+      allow create: if isValidId(chatId) && isSignedIn() &&
+        isValidChatThread(incoming(), chatId) &&
+        request.auth.uid in incoming().participants &&
+        incoming().lastMessageTimestamp == request.time;
+      allow update: if isValidId(chatId) && isSignedIn() &&
+        isValidChatThread(incoming(), chatId) &&
+        request.auth.uid in existing().participants &&
+        incoming().participants == existing().participants &&
+        (
+          (
+            incoming().lastMessageTimestamp == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['lastMessage', 'lastMessageTimestamp', 'unreadCount', 'participantDetails'])
+          ) ||
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['unreadCount'])
+          ) ||
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['participantDetails'])
+          )
+        );
+      allow delete: if false;
+
+      // 4. Messages Subcollection (Master Gate checks parent chat participants)
+      match /messages/{messageId} {
+        allow get: if isValidId(chatId) && isValidId(messageId) && isSignedIn() && isChatParticipant(chatId);
+        allow list: if isValidId(chatId) && isSignedIn() && isChatParticipant(chatId);
+        allow create: if isValidId(chatId) && isValidId(messageId) && isSignedIn() &&
+          isValidChatMessage(incoming()) &&
+          incoming().senderId == request.auth.uid &&
+          incoming().isDeleted == false &&
+          incoming().status == 'sent' &&
+          incoming().timestamp == request.time &&
+          isChatParticipant(chatId);
+        allow update: if isValidId(chatId) && isValidId(messageId) && isSignedIn() &&
+          isValidChatMessage(incoming()) &&
+          incoming().senderId == existing().senderId &&
+          incoming().timestamp == existing().timestamp &&
+          incoming().type == existing().type &&
+          isChatParticipant(chatId) &&
+          (
+            (
+              existing().senderId != request.auth.uid &&
+              existing().status == 'sent' &&
+              incoming().status == 'read' &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status'])
+            ) ||
+            (
+              existing().senderId == request.auth.uid &&
+              existing().isDeleted == false &&
+              incoming().isDeleted == true &&
+              incoming().text == '🚫 Pesan ini telah dihapus' &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['isDeleted', 'text', 'imageData', 'location'])
+            )
+          );
+        allow delete: if false;
+      }
+    }
+  }
+}

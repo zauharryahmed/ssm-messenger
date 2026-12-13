@@ -205,9 +205,9 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
               title={message.status === 'read' ? t.msgReadStatus : t.msgSentStatus}
             >
               {message.status === 'read' ? (
-                <CheckCheck className="w-3.5 h-3.5 text-[#53BDEB]" />
+                <CheckCheck className="w-4 h-4 text-sky-500" />
               ) : (
-                <Check className="w-3.5 h-3.5 text-[#667781]" />
+                <Check className="w-4 h-4 text-gray-400" />
               )}
             </span>
           )}

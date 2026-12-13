@@ -62,6 +62,9 @@ function MessengerApp() {
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
   const [isStoryCreatorOpen, setIsStoryCreatorOpen] = useState(false);
   const [storyViewerGroupIndex, setStoryViewerGroupIndex] = useState<number | null>(null);
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false
+  );
 
   const pendingDisplayNameRef = useRef<string | undefined>(undefined);
   const currentUserRef = useRef<UserProfile | null>(null);
@@ -740,6 +743,18 @@ function MessengerApp() {
     };
   }, [authReady, profileLoading, currentUser?.uid]);
 
+  // Track mobile (<768px) vs desktop viewport so ChatWindow is completely unmounted on mobile chat list
+  useEffect(() => {
+    const updateViewportMode = () => {
+      setIsMobileViewport(window.innerWidth < 768);
+    };
+    updateViewportMode();
+    window.addEventListener('resize', updateViewportMode);
+    return () => {
+      window.removeEventListener('resize', updateViewportMode);
+    };
+  }, []);
+
   if (!authReady || profileLoading) {
     return (
       <div className="min-h-screen bg-[#EAE6DF] flex flex-col items-center justify-center p-4">
@@ -788,32 +803,30 @@ function MessengerApp() {
           />
         </div>
 
-        {/* Right Chat Window (Hidden on < 768px when no chat is selected) */}
-        <div
-          className={`${
-            activeChatId ? 'flex' : 'hidden md:flex'
-          } flex-1 min-w-0 h-full`}
-        >
-          <ChatWindow
-            currentUser={currentUser}
-            activeChat={activeChat}
-            isChatVisible={
-              Boolean(activeChat) &&
-              !isProfileOpen &&
-              !isAddContactOpen &&
-              !isStoryCreatorOpen &&
-              storyViewerGroupIndex === null &&
-              !lightboxImage
-            }
-            lightboxImage={lightboxImage}
-            onOpenLightbox={handleOpenLightbox}
-            onCloseLightbox={handleCloseLightbox}
-            onBackMobile={handleBackMobile}
-            onOpenAddContact={handleOpenAddContact}
-            onOpenProfile={handleOpenProfile}
-            onProfileUpdated={handleProfileUpdated}
-          />
-        </div>
+        {/* Right Chat Window (Completely unmounted on mobile < 768px when no chat is selected) */}
+        {(!isMobileViewport || Boolean(activeChat)) && (
+          <div className="flex flex-1 min-w-0 h-full">
+            <ChatWindow
+              currentUser={currentUser}
+              activeChat={activeChat}
+              isChatVisible={
+                Boolean(activeChat) &&
+                !isProfileOpen &&
+                !isAddContactOpen &&
+                !isStoryCreatorOpen &&
+                storyViewerGroupIndex === null &&
+                !lightboxImage
+              }
+              lightboxImage={lightboxImage}
+              onOpenLightbox={handleOpenLightbox}
+              onCloseLightbox={handleCloseLightbox}
+              onBackMobile={handleBackMobile}
+              onOpenAddContact={handleOpenAddContact}
+              onOpenProfile={handleOpenProfile}
+              onProfileUpdated={handleProfileUpdated}
+            />
+          </div>
+        )}
       </main>
 
       <ProfileDrawer

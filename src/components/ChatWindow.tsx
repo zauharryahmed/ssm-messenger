@@ -280,11 +280,13 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages.length, activeChat?.id]);
 
-  // Mark incoming messages as read ONLY when this sender's chat is rendered, input is mounted & visible on screen, and document is visible
+  // Mark incoming messages as read ONLY when this contact's chat is actively open on screen,
+  // input is mounted & visible, document.visibilityState === 'visible', and there are unread messages from the contact
   useEffect(() => {
     if (
       !activeChat?.id ||
       !otherUid ||
+      !activeChat.participants.includes(otherUid) ||
       loadedChatId !== activeChat.id ||
       isContactBlocked ||
       !isChatVisible
@@ -303,6 +305,16 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
         (m) => m.senderId === otherUid && m.status === 'sent'
       );
       const currentUnreadCount = activeChat.unreadCount?.[currentUser.uid] ?? 0;
+
+      // Never run when the latest change is only an outgoing message sent by oneself with 0 unread incoming messages
+      const latestMsg = messages[messages.length - 1];
+      if (
+        unreadIncoming.length === 0 &&
+        (!latestMsg || latestMsg.senderId === currentUser.uid) &&
+        currentUnreadCount === 0
+      ) {
+        return;
+      }
 
       if (unreadIncoming.length > 0 || currentUnreadCount > 0) {
         void markMessagesAsRead(
@@ -330,6 +342,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
     };
   }, [
     activeChat?.id,
+    activeChat?.participants,
     activeChat?.unreadCount,
     currentUser.uid,
     isChatVisible,

@@ -69,6 +69,11 @@ function MessengerApp() {
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
   const [isStoryCreatorOpen, setIsStoryCreatorOpen] = useState(false);
   const [storyViewerGroupIndex, setStoryViewerGroupIndex] = useState<number | null>(null);
+  const [chatSelectInteraction, setChatSelectInteraction] = useState<{
+    chatId: string;
+    seq: number;
+    timestamp: number;
+  } | null>(null);
   const [pushStatus, setPushStatus] = useState<PushNotificationStatus>({ state: 'idle' });
   const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth < 768 : false
@@ -80,6 +85,7 @@ function MessengerApp() {
   const appShellRef = useRef<HTMLDivElement | null>(null);
   const tRef = useRef(t);
   const navStateRef = useRef<SsmHistoryState>(BASE_HISTORY_STATE);
+  const selectSeqRef = useRef<number>(0);
   const chatsInitializedRef = useRef<boolean>(false);
   const chatBaselineRef = useRef<Map<string, { unread: number; lastTs: number }>>(
     new Map()
@@ -174,6 +180,13 @@ function MessengerApp() {
 
   const handleOpenChat = useCallback(
     (chatId: string) => {
+      selectSeqRef.current += 1;
+      setChatSelectInteraction({
+        chatId,
+        seq: selectSeqRef.current,
+        timestamp: Date.now(),
+      });
+
       const current = navStateRef.current;
       if (
         current.activeChatId === chatId &&
@@ -200,6 +213,13 @@ function MessengerApp() {
 
   const handleChatStartedFromModal = useCallback(
     (chatId: string) => {
+      selectSeqRef.current += 1;
+      setChatSelectInteraction({
+        chatId,
+        seq: selectSeqRef.current,
+        timestamp: Date.now(),
+      });
+
       const state = window.history.state as Partial<SsmHistoryState> | null;
       const shouldReplace = Boolean(state?.ssmNav && state?.isAddContactOpen);
       commitNavState(
@@ -329,6 +349,7 @@ function MessengerApp() {
   }, []);
 
   const handleBackMobile = useCallback(() => {
+    setChatSelectInteraction(null);
     const state = window.history.state as Partial<SsmHistoryState> | null;
     if (state?.ssmNav && state.activeChatId) {
       window.history.back();
@@ -336,6 +357,40 @@ function MessengerApp() {
       setActiveChatId(null);
     }
   }, []);
+
+  // Reset active chat back to ChatSidebar immediately when app goes hidden (prevents background blue-tick bugs on HyperOS 2 WebView)
+  useEffect(() => {
+    const resetActiveChatInBackground = () => {
+      setChatSelectInteraction(null);
+      if (activeChatIdRef.current !== null) {
+        const current = navStateRef.current;
+        commitNavState(
+          {
+            ...current,
+            ssmNav: true,
+            activeChatId: null,
+            lightboxImage: null,
+          },
+          true
+        );
+      } else {
+        setActiveChatId(null);
+      }
+    };
+
+    const handleVisibilityReset = () => {
+      if (document.visibilityState === 'hidden') {
+        resetActiveChatInBackground();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityReset);
+    window.addEventListener('pagehide', resetActiveChatInBackground);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityReset);
+      window.removeEventListener('pagehide', resetActiveChatInBackground);
+    };
+  }, [commitNavState]);
 
   const handleProfileUpdated = useCallback((updated: Partial<UserProfile>) => {
     setCurrentUser((prev) => (prev ? { ...prev, ...updated } : prev));
@@ -345,6 +400,7 @@ function MessengerApp() {
     setCurrentUser(null);
     setChats([]);
     setStories([]);
+    setChatSelectInteraction(null);
     setPushStatus({ state: 'idle' });
     chatsInitializedRef.current = false;
     chatBaselineRef.current.clear();
@@ -503,7 +559,15 @@ function MessengerApp() {
     setPushStatus({ state: 'registering' });
 
     try {
-      // 1. Check native Android WebView bridge first if available
+      // 1. Check native Android WebView bridges (window.WebToApk / window.Android / window.AppMint)
+      if (window.WebToApk) {
+        try {
+          window.WebToApk.startBackgroundService?.();
+        } catch {
+          // Ignore native service start errors
+        }
+      }
+
       const nativeToken = await resolveNativeBridgeToken();
       if (nativeToken) {
         if (currentUserRef.current?.fcmToken !== nativeToken) {
@@ -905,6 +969,7 @@ function MessengerApp() {
             <ChatWindow
               currentUser={currentUser}
               activeChat={activeChat}
+              selectInteraction={chatSelectInteraction}
               isChatVisible={
                 Boolean(activeChat) &&
                 !isProfileOpen &&

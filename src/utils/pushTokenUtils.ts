@@ -9,28 +9,35 @@ export interface PushNotificationStatus {
   errorDetail?: string;
 }
 
-interface NativePushBridge {
+export interface NativePushBridge {
+  startBackgroundService?: () => unknown;
   getFcmToken?: () => string | Promise<string>;
   getPushToken?: () => string | Promise<string>;
-  getFCMToken?: () => string | Promise<string>;
-  getToken?: () => string | Promise<string>;
   getDeviceToken?: () => string | Promise<string>;
+  getToken?: () => string | Promise<string>;
+  getFCMToken?: () => string | Promise<string>;
+  fcmToken?: string;
+  pushToken?: string;
+  token?: string;
 }
 
 declare global {
   interface Window {
+    WebToApk?: NativePushBridge;
     AppMint?: NativePushBridge;
     Android?: NativePushBridge;
   }
 }
 
-const BRIDGE_METHOD_NAMES: (keyof NativePushBridge)[] = [
+const BRIDGE_METHOD_NAMES = [
   'getFcmToken',
   'getPushToken',
-  'getFCMToken',
-  'getToken',
   'getDeviceToken',
-];
+  'getToken',
+  'getFCMToken',
+] as const;
+
+const BRIDGE_PROPERTY_NAMES = ['fcmToken', 'pushToken', 'token'] as const;
 
 async function readBridgeToken(bridge: NativePushBridge | undefined): Promise<string | null> {
   if (!bridge) return null;
@@ -45,7 +52,18 @@ async function readBridgeToken(bridge: NativePushBridge | undefined): Promise<st
         return result.trim();
       }
     } catch {
-      // Try next bridge getter if this method fails
+      // Try next bridge method if this method fails
+    }
+  }
+
+  for (const propName of BRIDGE_PROPERTY_NAMES) {
+    try {
+      const val = bridge[propName];
+      if (typeof val === 'string' && val.trim().length > 0) {
+        return val.trim();
+      }
+    } catch {
+      // Try next bridge property if read throws
     }
   }
 
@@ -53,16 +71,41 @@ async function readBridgeToken(bridge: NativePushBridge | undefined): Promise<st
 }
 
 /**
- * Checks native Android WebView bridges (window.AppMint / window.Android) for a push token.
+ * Checks native Android WebView bridges (window.WebToApk, window.AppMint, window.Android),
+ * triggers startBackgroundService?.() if present, and extracts a valid push token.
  */
 export async function resolveNativeBridgeToken(): Promise<string | null> {
   if (typeof window === 'undefined') return null;
 
-  const appMintToken = await readBridgeToken(window.AppMint);
-  if (appMintToken) return appMintToken;
+  if (window.WebToApk) {
+    try {
+      window.WebToApk.startBackgroundService?.();
+    } catch {
+      // Ignore native service start errors
+    }
+    const webToApkToken = await readBridgeToken(window.WebToApk);
+    if (webToApkToken) return webToApkToken;
+  }
 
-  const androidToken = await readBridgeToken(window.Android);
-  if (androidToken) return androidToken;
+  if (window.AppMint) {
+    try {
+      window.AppMint.startBackgroundService?.();
+    } catch {
+      // Ignore native service start errors
+    }
+    const appMintToken = await readBridgeToken(window.AppMint);
+    if (appMintToken) return appMintToken;
+  }
+
+  if (window.Android) {
+    try {
+      window.Android.startBackgroundService?.();
+    } catch {
+      // Ignore native service start errors
+    }
+    const androidToken = await readBridgeToken(window.Android);
+    if (androidToken) return androidToken;
+  }
 
   return null;
 }

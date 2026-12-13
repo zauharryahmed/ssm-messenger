@@ -569,6 +569,45 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
             ) : (
               <p className="text-xs text-[#667781]">{t.pushStatusIdle}</p>
             )}
+
+            {/* Info Debug Push */}
+            {(() => {
+              const hasWebToApk = typeof window !== 'undefined' && Boolean(window.WebToApk);
+              const webToApkKeys =
+                typeof window !== 'undefined' ? Object.keys(window.WebToApk || {}) : [];
+              const hasSavedToken = Boolean(user.fcmToken && user.fcmToken.trim().length > 0);
+              return (
+                <div className="rounded-xl bg-[#F8F9FA] border border-black/8 p-3 space-y-1.5 text-[11px]">
+                  <p className="font-bold text-[#111B21]">{t.pushDebugTitle}</p>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[#54656F]">{t.pushDebugBridgeLabel}</span>
+                    <span
+                      className={`font-semibold ${
+                        hasWebToApk ? 'text-[#008069]' : 'text-[#667781]'
+                      }`}
+                    >
+                      {hasWebToApk ? t.pushDebugYes : t.pushDebugNo}
+                    </span>
+                  </div>
+                  <div className="space-y-0.5">
+                    <span className="text-[#54656F] block">{t.pushDebugKeysLabel}</span>
+                    <p className="font-mono text-[10.5px] text-[#111B21] bg-white border border-black/5 rounded-lg px-2 py-1 break-all">
+                      {webToApkKeys.length > 0 ? webToApkKeys.join(', ') : '-'}
+                    </p>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[#54656F]">{t.pushDebugFirestoreLabel}</span>
+                    <span
+                      className={`font-semibold ${
+                        hasSavedToken ? 'text-[#008069]' : 'text-amber-700'
+                      }`}
+                    >
+                      {hasSavedToken ? t.pushDebugSaved : t.pushDebugEmpty}
+                    </span>
+                  </div>
+                </div>
+              );
+            })()}
           </section>
 
           {/* Read-only Registered Email */}

@@ -135,6 +135,14 @@ export interface Translations {
   pushStatusIdle: string;
   pushStatusRetryBtn: string;
   pushStatusTokenLabel: string;
+  pushDebugTitle: string;
+  pushDebugBridgeLabel: string;
+  pushDebugKeysLabel: string;
+  pushDebugFirestoreLabel: string;
+  pushDebugYes: string;
+  pushDebugNo: string;
+  pushDebugSaved: string;
+  pushDebugEmpty: string;
   dangerZoneTitle: string;
   deleteAccountBtn: string;
   deleteAccountDesc: string;
@@ -351,6 +359,14 @@ const id: Translations = {
   pushStatusIdle: 'Belum terdaftar di sesi ini.',
   pushStatusRetryBtn: 'Coba Daftar Ulang Token',
   pushStatusTokenLabel: 'Token Perangkat:',
+  pushDebugTitle: 'Info Debug Push',
+  pushDebugBridgeLabel: 'window.WebToApk terdeteksi:',
+  pushDebugKeysLabel: 'Fungsi / Key WebToApk:',
+  pushDebugFirestoreLabel: 'Status fcmToken Firestore:',
+  pushDebugYes: 'Ya',
+  pushDebugNo: 'Tidak',
+  pushDebugSaved: 'Tersimpan',
+  pushDebugEmpty: 'Kosong',
   dangerZoneTitle: 'Zona Berbahaya',
   deleteAccountBtn: 'Hapus Akun Permanen',
   deleteAccountDesc:
@@ -576,6 +592,14 @@ const en: Translations = {
   pushStatusIdle: 'Not registered in this session yet.',
   pushStatusRetryBtn: 'Retry Token Registration',
   pushStatusTokenLabel: 'Device Token:',
+  pushDebugTitle: 'Push Debug Info',
+  pushDebugBridgeLabel: 'window.WebToApk detected:',
+  pushDebugKeysLabel: 'WebToApk Keys / Methods:',
+  pushDebugFirestoreLabel: 'Firestore fcmToken Status:',
+  pushDebugYes: 'Yes',
+  pushDebugNo: 'No',
+  pushDebugSaved: 'Saved',
+  pushDebugEmpty: 'Empty',
   dangerZoneTitle: 'Danger Zone',
   deleteAccountBtn: 'Delete Account Permanently',
   deleteAccountDesc:

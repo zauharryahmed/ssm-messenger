@@ -47,9 +47,16 @@ import { Avatar } from './Avatar';
 import { MessageBubble } from './MessageBubble';
 import { SsmLogo } from './SsmLogo';
 
+export interface ChatSelectInteraction {
+  chatId: string;
+  seq: number;
+  timestamp: number;
+}
+
 interface ChatWindowProps {
   currentUser: UserProfile;
   activeChat: ChatThread | null;
+  selectInteraction: ChatSelectInteraction | null;
   isChatVisible: boolean;
   lightboxImage: string | null;
   onOpenLightbox: (src: string) => void;
@@ -63,6 +70,7 @@ interface ChatWindowProps {
 export const ChatWindow: React.FC<ChatWindowProps> = ({
   currentUser,
   activeChat,
+  selectInteraction,
   isChatVisible,
   lightboxImage,
   onOpenLightbox,
@@ -102,6 +110,8 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
       : 0
   );
   const isInputFocusedRef = useRef<boolean>(false);
+  const lastInputInteractionAtRef = useRef<number>(0);
+  const consumedSelectSeqRef = useRef<number | null>(null);
 
   const otherUid =
     activeChat?.participants.find((uid) => uid !== currentUser.uid) || '';
@@ -280,9 +290,14 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages.length, activeChat?.id]);
 
-  // Mark incoming messages as read ONLY when this contact's chat is actively open on screen,
-  // input is mounted & visible, document.visibilityState === 'visible', and there are unread messages from the contact
-  useEffect(() => {
+  // Strict read-receipt helper: only marks opponent's unread messages as read when:
+  // 1. document.visibilityState === 'visible' AND document.hasFocus() === true
+  // 2. ChatWindow and composer input are mounted and visible
+  // 3. Either user just tapped this contact (unconsumed selectInteraction within 5s)
+  //    OR the message composer input is actively receiving user focus / click / touchstart
+  const attemptMarkMessagesAsRead = (
+    reason: 'select_contact' | 'input_interaction' | 'active_input'
+  ) => {
     if (
       !activeChat?.id ||
       !otherUid ||
@@ -294,51 +309,88 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
       return;
     }
 
-    const triggerMarkMessagesAsRead = () => {
-      if (document.visibilityState !== 'visible') return;
-      const inputEl = textInputRef.current;
-      if (!inputEl || !inputEl.isConnected || inputEl.offsetParent === null) {
-        return;
-      }
+    if (document.visibilityState !== 'visible' || document.hasFocus() !== true) {
+      return;
+    }
 
-      const unreadIncoming = messages.filter(
-        (m) => m.senderId === otherUid && m.status === 'sent'
-      );
-      const currentUnreadCount = activeChat.unreadCount?.[currentUser.uid] ?? 0;
+    const inputEl = textInputRef.current;
+    if (!inputEl || !inputEl.isConnected || inputEl.offsetParent === null) {
+      return;
+    }
 
-      // Never run when the latest change is only an outgoing message sent by oneself with 0 unread incoming messages
-      const latestMsg = messages[messages.length - 1];
-      if (
-        unreadIncoming.length === 0 &&
-        (!latestMsg || latestMsg.senderId === currentUser.uid) &&
-        currentUnreadCount === 0
-      ) {
-        return;
-      }
+    const hasUnconsumedFreshSelect = Boolean(
+      selectInteraction &&
+        selectInteraction.chatId === activeChat.id &&
+        consumedSelectSeqRef.current !== selectInteraction.seq &&
+        Date.now() - selectInteraction.timestamp <= 5_000
+    );
 
-      if (unreadIncoming.length > 0 || currentUnreadCount > 0) {
-        void markMessagesAsRead(
-          activeChat.id,
-          otherUid,
-          currentUser.uid,
-          unreadIncoming,
-          currentUnreadCount
-        );
+    const hasActiveInputFocusOrTouch =
+      reason === 'input_interaction' ||
+      (isInputFocusedRef.current && document.activeElement === inputEl) ||
+      Date.now() - lastInputInteractionAtRef.current <= 3_000;
+
+    if (!hasUnconsumedFreshSelect && !hasActiveInputFocusOrTouch) {
+      return;
+    }
+
+    const unreadIncoming = messages.filter(
+      (m) =>
+        m.senderId === otherUid &&
+        (m.status === 'sent' || (m as unknown as { read?: boolean }).read === false)
+    );
+    const currentUnreadCount = activeChat.unreadCount?.[currentUser.uid] ?? 0;
+
+    if (unreadIncoming.length === 0 && currentUnreadCount === 0) {
+      return;
+    }
+
+    if (hasUnconsumedFreshSelect && selectInteraction) {
+      consumedSelectSeqRef.current = selectInteraction.seq;
+    }
+
+    void markMessagesAsRead(
+      activeChat.id,
+      otherUid,
+      currentUser.uid,
+      unreadIncoming,
+      currentUnreadCount
+    );
+  };
+
+  // Clear input focus/touch flags if window loses focus or goes hidden (prevents stale focus in HyperOS 2 WebView)
+  useEffect(() => {
+    const clearInteractionOnBlurOrHidden = () => {
+      if (document.visibilityState === 'hidden' || !document.hasFocus()) {
+        isInputFocusedRef.current = false;
+        lastInputInteractionAtRef.current = 0;
+        setIsInputFocused(false);
+        setNeedsKeyboardPadding(false);
+        textInputRef.current?.blur();
       }
     };
 
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
-        triggerMarkMessagesAsRead();
-      }
-    };
-
-    triggerMarkMessagesAsRead();
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-    window.addEventListener('focus', handleVisibilityChange);
+    document.addEventListener('visibilitychange', clearInteractionOnBlurOrHidden);
+    window.addEventListener('blur', clearInteractionOnBlurOrHidden);
     return () => {
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-      window.removeEventListener('focus', handleVisibilityChange);
+      document.removeEventListener('visibilitychange', clearInteractionOnBlurOrHidden);
+      window.removeEventListener('blur', clearInteractionOnBlurOrHidden);
+    };
+  }, []);
+
+  // Run markMessagesAsRead ONLY when triggered by a fresh onSelectContact tap or active input focus/touch
+  useEffect(() => {
+    attemptMarkMessagesAsRead('select_contact');
+
+    const handleWindowFocus = () => {
+      if (document.visibilityState === 'visible' && document.hasFocus()) {
+        attemptMarkMessagesAsRead('select_contact');
+      }
+    };
+
+    window.addEventListener('focus', handleWindowFocus);
+    return () => {
+      window.removeEventListener('focus', handleWindowFocus);
     };
   }, [
     activeChat?.id,
@@ -350,6 +402,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
     loadedChatId,
     messages,
     otherUid,
+    selectInteraction,
   ]);
 
   if (!activeChat) {
@@ -580,9 +633,20 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
     }
   };
 
+  const handleInputTouchOrClick = () => {
+    lastInputInteractionAtRef.current = Date.now();
+    attemptMarkMessagesAsRead('input_interaction');
+    requestAnimationFrame(() => {
+      attemptMarkMessagesAsRead('input_interaction');
+    });
+  };
+
   const handleInputFocus = () => {
     setIsInputFocused(true);
     isInputFocusedRef.current = true;
+    lastInputInteractionAtRef.current = Date.now();
+    attemptMarkMessagesAsRead('input_interaction');
+
     if (focusTimerRef.current !== null) {
       window.clearTimeout(focusTimerRef.current);
     }
@@ -604,6 +668,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
 
   const handleInputBlur = () => {
     isInputFocusedRef.current = false;
+    lastInputInteractionAtRef.current = 0;
     if (focusTimerRef.current !== null) {
       window.clearTimeout(focusTimerRef.current);
       focusTimerRef.current = null;
@@ -865,6 +930,8 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
             type="text"
             value={textInput}
             onChange={(e) => setTextInput(e.target.value)}
+            onTouchStart={handleInputTouchOrClick}
+            onClick={handleInputTouchOrClick}
             onFocus={handleInputFocus}
             onBlur={handleInputBlur}
             placeholder={t.typeMessagePlaceholder}

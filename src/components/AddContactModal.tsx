@@ -237,7 +237,6 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({
         ? demoCreateOrOpenChat(currentUser, foundContact)
         : await createOrOpenChat(currentUser, foundContact);
       onChatStarted(chatId);
-      onClose();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Gagal memulai obrolan.');
     } finally {

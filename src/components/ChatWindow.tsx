@@ -49,6 +49,9 @@ interface ChatWindowProps {
   isDemoMode: boolean;
   currentUser: UserProfile;
   activeChat: ChatThread | null;
+  lightboxImage: string | null;
+  onOpenLightbox: (src: string) => void;
+  onCloseLightbox: () => void;
   onBackMobile: () => void;
   onOpenAddContact: () => void;
   onOpenProfile: () => void;
@@ -88,6 +91,9 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
   isDemoMode,
   currentUser,
   activeChat,
+  lightboxImage,
+  onOpenLightbox,
+  onCloseLightbox,
   onBackMobile,
   onOpenAddContact,
   onOpenProfile,
@@ -100,7 +106,6 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
   const [uploadingImage, setUploadingImage] = useState(false);
   const [sharingLocation, setSharingLocation] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [lightboxImage, setLightboxImage] = useState<string | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -495,7 +500,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
               }
               onReply={handleReply}
               onDelete={handleDelete}
-              onImageClick={(src) => setLightboxImage(src)}
+              onImageClick={onOpenLightbox}
             />
           ))
         )}
@@ -609,14 +614,14 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
       {lightboxImage && (
         <div
           className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4"
-          onClick={() => setLightboxImage(null)}
+          onClick={onCloseLightbox}
           role="dialog"
           aria-modal="true"
           aria-label="Pratinjau foto"
         >
           <button
             type="button"
-            onClick={() => setLightboxImage(null)}
+            onClick={onCloseLightbox}
             aria-label="Tutup pratinjau foto"
             className="absolute top-4 right-4 w-11 h-11 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer"
           >

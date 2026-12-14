@@ -7,6 +7,7 @@ import {
   Check,
   Clock,
   Gamepad2,
+  LayoutGrid,
   RotateCcw,
   Users,
   Volume2,
@@ -27,13 +28,16 @@ import {
 import { isContactEffectivelyOnline } from '../utils/presenceUtils';
 import {
   EMPTY_TICTACTOE_BOARD,
+  MEMORY_LEVELS,
   chooseBotMove,
+  createMemoryDeck,
   evaluateTicTacToe,
   playGameTone,
   startGameBgm,
   stopGameBgm,
   unlockGameAudio,
   type BotDifficulty,
+  type MemoryCardItem,
 } from '../utils/ticTacToeUtils';
 import { Avatar } from './Avatar';
 
@@ -110,6 +114,18 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
   const [soloTurn, setSoloTurn] = useState<'X' | 'O'>('X');
   const [soloScores, setSoloScores] = useState({ win: 0, draw: 0, lose: 0 });
   const soloLastScoredRef = useRef<string | null>(null);
+
+  // Memory Pairing (Tebak Gambar) Solo State
+  const [memoryActive, setMemoryActive] = useState(false);
+  const [memoryLevel, setMemoryLevel] = useState<number>(1);
+  const [memoryCards, setMemoryCards] = useState<MemoryCardItem[]>(() => createMemoryDeck(1));
+  const [flippedIndices, setFlippedIndices] = useState<number[]>([]);
+  const [wrongCount, setWrongCount] = useState(0);
+  const [isCheckingMismatch, setIsCheckingMismatch] = useState(false);
+  const [memoryStatus, setMemoryStatus] = useState<
+    'playing' | 'level_won' | 'all_cleared' | 'game_over'
+  >('playing');
+  const mismatchTimerRef = useRef<number | null>(null);
 
   // Lobby Invite & Presence State
   const [presenceByPin, setPresenceByPin] = useState<Record<string, PinDirectoryEntry>>({});
@@ -202,18 +218,29 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     [sortedFriendsWithPresence]
   );
 
+  const clearMismatchTimer = () => {
+    if (mismatchTimerRef.current !== null) {
+      window.clearTimeout(mismatchTimerRef.current);
+      mismatchTimerRef.current = null;
+    }
+  };
+
   // Reset error & solo arena state when closing modal
   useEffect(() => {
     if (!isOpen) {
+      clearMismatchTimer();
       setLobbyError(null);
       setSoloActive(false);
+      setMemoryActive(false);
+      setIsCheckingMismatch(false);
       stopGameBgm();
     }
   }, [isOpen]);
 
-  // Manage background music while inside an active Arena (Solo or Multiplayer)
+  // Manage background music while inside an active Arena (Tic-Tac-Toe or Tebak Gambar)
   const isInArena =
-    isOpen && (soloActive || Boolean(activeGame && activeGame.status !== 'finished'));
+    isOpen &&
+    (soloActive || memoryActive || Boolean(activeGame && activeGame.status !== 'finished'));
 
   useEffect(() => {
     if (isInArena && isSoundEnabled && document.visibilityState === 'visible') {
@@ -238,7 +265,17 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
   }, [isInArena, isSoundEnabled]);
 
   useEffect(() => {
+    if (activeGame) {
+      clearMismatchTimer();
+      setMemoryActive(false);
+      setSoloActive(false);
+      setIsCheckingMismatch(false);
+    }
+  }, [activeGame]);
+
+  useEffect(() => {
     return () => {
+      clearMismatchTimer();
       stopGameBgm();
     };
   }, []);
@@ -362,6 +399,112 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     setSoloBoard([...EMPTY_TICTACTOE_BOARD]);
     setSoloTurn('X');
     soloLastScoredRef.current = null;
+  };
+
+  const startMemoryLevel = (targetLevel: number) => {
+    const safeLevel = Math.min(5, Math.max(1, targetLevel));
+    clearMismatchTimer();
+    unlockGameAudio();
+    setMemoryLevel(safeLevel);
+    setMemoryCards(createMemoryDeck(safeLevel));
+    setFlippedIndices([]);
+    setWrongCount(0);
+    setIsCheckingMismatch(false);
+    setMemoryStatus('playing');
+    setMemoryActive(true);
+    setSoloActive(false);
+    setLobbyError(null);
+    if (isSoundEnabled) {
+      startGameBgm();
+    }
+  };
+
+  const exitMemoryToLobby = () => {
+    clearMismatchTimer();
+    setMemoryActive(false);
+    setIsCheckingMismatch(false);
+  };
+
+  const handleMemoryCardClick = (index: number) => {
+    if (!memoryActive || memoryStatus !== 'playing' || isCheckingMismatch) return;
+    const clickedCard = memoryCards[index];
+    if (!clickedCard || clickedCard.isFlipped || clickedCard.isMatched) return;
+
+    unlockGameAudio();
+    if (isSoundEnabled) {
+      startGameBgm();
+    }
+
+    const levelConfig =
+      MEMORY_LEVELS.find((l) => l.level === memoryLevel) || MEMORY_LEVELS[0];
+
+    const revealedCards = memoryCards.map((c, idx) =>
+      idx === index ? { ...c, isFlipped: true } : c
+    );
+
+    if (flippedIndices.length === 0) {
+      setMemoryCards(revealedCards);
+      setFlippedIndices([index]);
+      if (isSoundEnabled) {
+        playGameTone('moveX');
+      }
+      return;
+    }
+
+    const firstIdx = flippedIndices[0];
+    const firstCard = revealedCards[firstIdx];
+    const secondCard = revealedCards[index];
+
+    if (firstCard && secondCard && firstCard.symbol === secondCard.symbol) {
+      const matchedCards = revealedCards.map((c, idx) =>
+        idx === firstIdx || idx === index ? { ...c, isMatched: true } : c
+      );
+      setMemoryCards(matchedCards);
+      setFlippedIndices([]);
+
+      const allMatched = matchedCards.every((c) => c.isMatched);
+      if (allMatched) {
+        setMemoryStatus(memoryLevel >= 5 ? 'all_cleared' : 'level_won');
+        if (isSoundEnabled) {
+          playGameTone('win');
+        }
+      } else if (isSoundEnabled) {
+        playGameTone('match');
+      }
+      return;
+    }
+
+    // Mismatch case
+    const nextWrong = wrongCount + 1;
+    setMemoryCards(revealedCards);
+    setFlippedIndices([firstIdx, index]);
+    setWrongCount(nextWrong);
+
+    if (nextWrong > levelConfig.maxWrong) {
+      setIsCheckingMismatch(false);
+      setMemoryStatus('game_over');
+      if (isSoundEnabled) {
+        playGameTone('lose');
+      }
+      return;
+    }
+
+    setIsCheckingMismatch(true);
+    if (isSoundEnabled) {
+      playGameTone('mismatch');
+    }
+
+    clearMismatchTimer();
+    mismatchTimerRef.current = window.setTimeout(() => {
+      setMemoryCards((prev) =>
+        prev.map((c, idx) =>
+          idx === firstIdx || idx === index ? { ...c, isFlipped: false } : c
+        )
+      );
+      setFlippedIndices([]);
+      setIsCheckingMismatch(false);
+      mismatchTimerRef.current = null;
+    }, 750);
   };
 
   const handleSoloCellClick = (index: number) => {
@@ -784,6 +927,206 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     );
   };
 
+  const renderMemoryArena = () => {
+    const levelConfig =
+      MEMORY_LEVELS.find((l) => l.level === memoryLevel) || MEMORY_LEVELS[0];
+    const matchedPairs = memoryCards.filter((c) => c.isMatched).length / 2;
+    const remainingWrong = levelConfig.maxWrong - wrongCount;
+    const isDangerWrong = remainingWrong <= 1;
+
+    const gridColsClass =
+      levelConfig.cols === 3
+        ? 'grid-cols-3 max-w-[290px]'
+        : levelConfig.cols === 4
+          ? 'grid-cols-4 max-w-[340px]'
+          : levelConfig.cols === 5
+            ? 'grid-cols-5 max-w-[390px]'
+            : 'grid-cols-6 max-w-[440px]';
+
+    const cardTextClass =
+      levelConfig.cols >= 5 ? 'text-xl sm:text-2xl' : 'text-2xl sm:text-3xl';
+
+    return (
+      <div className="p-4 sm:p-5 space-y-4 max-h-[82vh] overflow-y-auto ssm-scroll">
+        {/* Top HUD Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-2 bg-[#F8FAFB] border border-[#E6ECE9] rounded-xl px-3.5 py-2.5">
+          <button
+            type="button"
+            onClick={exitMemoryToLobby}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#54656F] hover:text-[#111B21] cursor-pointer whitespace-nowrap shrink-0 min-h-[34px]"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Lobby</span>
+          </button>
+
+          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold tabular-nums">
+            <span className="text-[#008069]">Level {memoryLevel} / 5</span>
+            <span aria-hidden="true" className="text-[#8696A0]">·</span>
+            <span
+              className={
+                isDangerWrong ? 'text-red-600 font-bold' : 'text-[#3B4A54]'
+              }
+            >
+              Salah: {wrongCount} / {levelConfig.maxWrong}
+            </span>
+            <span aria-hidden="true" className="text-[#8696A0]">·</span>
+            <span className="text-[#111B21]">
+              {matchedPairs} / {levelConfig.totalPairs} Pasang
+            </span>
+          </div>
+        </div>
+
+        {/* Status Banner */}
+        {memoryStatus === 'game_over' ? (
+          <div className="rounded-xl px-4 py-2.5 text-center text-sm font-semibold border bg-red-50 border-red-200 text-red-700">
+            Yah, Jatah Salah Habis! (Game Over)
+          </div>
+        ) : memoryStatus === 'level_won' ? (
+          <div className="rounded-xl px-4 py-2.5 text-center text-sm font-semibold border bg-[#D9FDD3] border-[#008069]/30 text-[#005C4B]">
+            Level Selesai!
+          </div>
+        ) : memoryStatus === 'all_cleared' ? (
+          <div className="rounded-xl px-4 py-2.5 text-center text-sm font-semibold border bg-[#D9FDD3] border-[#008069]/35 text-[#005C4B]">
+            🎉 Selamat! Semua 5 Level Tamat!
+          </div>
+        ) : (
+          <div className="rounded-xl px-4 py-2 text-center text-xs font-medium border bg-[#E7F8F2] border-[#008069]/20 text-[#008069]">
+            Cocokkan {levelConfig.totalPairs} pasang gambar (maks. {levelConfig.maxWrong} kali salah)
+          </div>
+        )}
+
+        {/* Memory Cards Grid */}
+        <div
+          className={`mx-auto grid ${gridColsClass} ${
+            levelConfig.cols >= 5 ? 'gap-1.5 sm:gap-2 p-2' : 'gap-2.5 p-2.5'
+          } bg-[#E6ECE9] rounded-2xl`}
+        >
+          {memoryCards.map((card, idx) => {
+            const isOpenCard = card.isFlipped || card.isMatched;
+            const isMismatchedCard =
+              !card.isMatched &&
+              flippedIndices.length === 2 &&
+              flippedIndices.includes(idx);
+
+            const canClick =
+              memoryStatus === 'playing' &&
+              !isCheckingMismatch &&
+              !isOpenCard;
+
+            return (
+              <button
+                key={card.id}
+                type="button"
+                disabled={!canClick}
+                onClick={() => handleMemoryCardClick(idx)}
+                aria-label={
+                  isOpenCard
+                    ? `Kartu ${idx + 1}: ${card.symbol}`
+                    : `Kartu ${idx + 1}: Tertutup`
+                }
+                className={`aspect-square rounded-xl flex items-center justify-center select-none transition-transform duration-150 ${
+                  card.isMatched
+                    ? 'bg-[#D9FDD3] border-2 border-[#25D366]'
+                    : isMismatchedCard
+                      ? 'bg-red-50 border-2 border-red-400'
+                      : isOpenCard
+                        ? 'bg-white border-2 border-[#008069]/35 shadow-2xs'
+                        : 'bg-[#008069] hover:bg-[#006B57] text-white shadow-2xs'
+                } ${
+                  canClick
+                    ? 'active:scale-95 cursor-pointer'
+                    : 'cursor-default'
+                }`}
+              >
+                {isOpenCard ? (
+                  <span className={cardTextClass} role="img" aria-hidden="true">
+                    {card.symbol}
+                  </span>
+                ) : (
+                  <span className="text-sm sm:text-base font-bold opacity-85">?</span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Bottom Controls */}
+        {memoryStatus === 'game_over' ? (
+          <div className="flex items-center justify-center gap-3 pt-1">
+            <button
+              type="button"
+              onClick={() => startMemoryLevel(memoryLevel)}
+              className="flex-1 py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <RotateCcw className="w-4 h-4 shrink-0" />
+              <span>Ulangi Level Ini</span>
+            </button>
+            <button
+              type="button"
+              onClick={exitMemoryToLobby}
+              className="flex-1 py-2.5 px-4 rounded-xl border border-[#D1D7DB] bg-white hover:bg-[#F0F2F5] text-[#111B21] text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <span>Kembali ke Lobby</span>
+            </button>
+          </div>
+        ) : memoryStatus === 'level_won' ? (
+          <div className="flex items-center justify-center gap-3 pt-1">
+            <button
+              type="button"
+              onClick={() => startMemoryLevel(memoryLevel + 1)}
+              className="flex-1 py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <span>Lanjut Level Berikutnya</span>
+            </button>
+            <button
+              type="button"
+              onClick={exitMemoryToLobby}
+              className="flex-1 py-2.5 px-4 rounded-xl border border-[#D1D7DB] bg-white hover:bg-[#F0F2F5] text-[#111B21] text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <span>Kembali ke Lobby</span>
+            </button>
+          </div>
+        ) : memoryStatus === 'all_cleared' ? (
+          <div className="flex items-center justify-center gap-3 pt-1">
+            <button
+              type="button"
+              onClick={() => startMemoryLevel(1)}
+              className="flex-1 py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <RotateCcw className="w-4 h-4 shrink-0" />
+              <span>Main Ulang dari Level 1</span>
+            </button>
+            <button
+              type="button"
+              onClick={exitMemoryToLobby}
+              className="flex-1 py-2.5 px-4 rounded-xl border border-[#D1D7DB] bg-white hover:bg-[#F0F2F5] text-[#111B21] text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <span>Kembali ke Lobby</span>
+            </button>
+          </div>
+        ) : (
+          <div className="flex items-center justify-center gap-3 pt-1">
+            <button
+              type="button"
+              onClick={() => startMemoryLevel(memoryLevel)}
+              className="flex-1 py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <RotateCcw className="w-4 h-4 shrink-0" />
+              <span>Ulangi Level Ini</span>
+            </button>
+            <button
+              type="button"
+              onClick={exitMemoryToLobby}
+              className="flex-1 py-2.5 px-4 rounded-xl border border-[#D1D7DB] bg-white hover:bg-[#F0F2F5] text-[#111B21] text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <span>Kembali ke Lobby</span>
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  };
+
   const renderLobby = () => {
     return (
       <div className="p-5 space-y-5 max-h-[78vh] overflow-y-auto ssm-scroll">
@@ -870,161 +1213,204 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
           </section>
         )}
 
-        {/* Option A: Solo Mode vs Bot */}
-        <section className="rounded-2xl border border-[#E6ECE9] bg-[#F8FAFB] p-4 space-y-3">
-          <div className="flex items-center justify-between gap-2">
+        {/* Game 1: Tic-Tac-Toe */}
+        <div className="space-y-3">
+          <h3 className="text-xs font-bold text-[#54656F]">
+            01. Tic-Tac-Toe
+          </h3>
+
+          {/* Option A: Solo Mode vs Bot */}
+          <section className="rounded-2xl border border-[#E6ECE9] bg-[#F8FAFB] p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-[#008069]/10 text-[#008069] flex items-center justify-center shrink-0">
+                  <Bot className="w-5 h-5" />
+                </div>
+                <div>
+                  <h4 className="font-display text-sm font-bold text-[#111B21]">
+                    Lawan Bot (Solo Mode)
+                  </h4>
+                  <p className="text-xs text-[#54656F]">
+                    Main offline cepat melawan AI SSM
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-2 pt-1">
+              <div className="grid grid-cols-2 p-1 bg-[#E6ECE9] rounded-xl shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setBotDifficulty('easy')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                    botDifficulty === 'easy'
+                      ? 'bg-white text-[#008069] shadow-2xs'
+                      : 'text-[#54656F] hover:text-[#111B21]'
+                  }`}
+                >
+                  Mudah
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBotDifficulty('hard')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                    botDifficulty === 'hard'
+                      ? 'bg-white text-[#008069] shadow-2xs'
+                      : 'text-[#54656F] hover:text-[#111B21]'
+                  }`}
+                >
+                  Sulit
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={startSoloGame}
+                className="flex-1 py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap min-h-[40px]"
+              >
+                Mulai Main
+              </button>
+            </div>
+          </section>
+
+          {/* Option B: Multiplayer Invite Friend */}
+          <section className="rounded-2xl border border-[#E6ECE9] bg-white p-4 space-y-3.5">
             <div className="flex items-center gap-2.5">
               <div className="w-9 h-9 rounded-xl bg-[#008069]/10 text-[#008069] flex items-center justify-center shrink-0">
-                <Bot className="w-5 h-5" />
+                <Users className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="font-display text-sm font-bold text-[#111B21]">
-                  Lawan Bot (Solo Mode)
-                </h3>
+                <h4 className="font-display text-sm font-bold text-[#111B21]">
+                  Main Berdua (Undang Teman)
+                </h4>
                 <p className="text-xs text-[#54656F]">
-                  Main offline cepat melawan AI SSM
+                  Pilih teman yang sedang online untuk diajak bermain
                 </p>
               </div>
             </div>
-          </div>
 
-          <div className="flex items-center justify-between gap-2 pt-1">
-            <div className="grid grid-cols-2 p-1 bg-[#E6ECE9] rounded-xl shrink-0">
-              <button
-                type="button"
-                onClick={() => setBotDifficulty('easy')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
-                  botDifficulty === 'easy'
-                    ? 'bg-white text-[#008069] shadow-2xs'
-                    : 'text-[#54656F] hover:text-[#111B21]'
-                }`}
-              >
-                Mudah
-              </button>
-              <button
-                type="button"
-                onClick={() => setBotDifficulty('hard')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
-                  botDifficulty === 'hard'
-                    ? 'bg-white text-[#008069] shadow-2xs'
-                    : 'text-[#54656F] hover:text-[#111B21]'
-                }`}
-              >
-                Sulit
-              </button>
+            {(sortedFriendsWithPresence.length === 0 || onlineFriendsCount === 0) && (
+              <div className="rounded-xl bg-[#F8FAFB] border border-[#E6ECE9] px-3.5 py-3 text-xs text-[#54656F] leading-relaxed text-center">
+                Belum ada teman yang sedang online saat ini. Ajak temanmu online atau main Lawan Bot dulu!
+              </div>
+            )}
+
+            {sortedFriendsWithPresence.length > 0 && (
+              <div className="divide-y divide-[#F0F2F5] max-h-56 overflow-y-auto ssm-scroll">
+                {sortedFriendsWithPresence.map(({ friend, isOnline }) => {
+                  const isWaitingThisFriend = outgoingPendingInvite?.toUid === friend.uid;
+                  const isInviting = invitingUid === friend.uid;
+                  const canInvite =
+                    isOnline &&
+                    !Boolean(outgoingPendingInvite) &&
+                    !isInviting;
+
+                  return (
+                    <div
+                      key={friend.uid}
+                      className="py-2.5 flex items-center justify-between gap-3"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <Avatar
+                          name={friend.displayName}
+                          color={friend.avatarColor}
+                          photoURL={friend.photoURL}
+                          size="sm"
+                          isOnline={isOnline}
+                          showOnlineIndicator
+                        />
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-[#111B21] truncate">
+                            {friend.displayName}
+                          </p>
+                          <div className="flex items-center gap-1.5 mt-0.5">
+                            <span
+                              className={`w-2 h-2 rounded-full shrink-0 ${
+                                isOnline ? 'bg-[#25D366]' : 'bg-[#8696A0]'
+                              }`}
+                              aria-hidden="true"
+                            />
+                            <span
+                              className={`text-[11px] font-medium ${
+                                isOnline ? 'text-[#008069]' : 'text-[#667781]'
+                              }`}
+                            >
+                              {isOnline ? 'Online' : 'Offline'}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={!canInvite}
+                        onClick={() =>
+                          void handleInviteFriend({
+                            uid: friend.uid,
+                            displayName: friend.displayName,
+                            photoURL: friend.photoURL ?? null,
+                          })
+                        }
+                        className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 min-h-[36px] ${
+                          !isOnline
+                            ? 'bg-[#F0F2F5] text-[#667781] cursor-not-allowed'
+                            : 'bg-[#008069] hover:bg-[#006B57] disabled:opacity-50 text-white cursor-pointer disabled:cursor-not-allowed'
+                        }`}
+                      >
+                        {!isOnline
+                          ? 'Offline'
+                          : isWaitingThisFriend
+                            ? 'Menunggu...'
+                            : isInviting
+                              ? 'Mengundang...'
+                              : 'Undang Main'}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        </div>
+
+        {/* Game 2: Tebak Gambar / Pairing (Solo Mode) */}
+        <div className="space-y-3">
+          <h3 className="text-xs font-bold text-[#54656F]">
+            02. Tebak Gambar (Memory Pairing)
+          </h3>
+
+          <section className="rounded-2xl border border-[#E6ECE9] bg-[#F8FAFB] p-4 space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-[#008069]/10 text-[#008069] flex items-center justify-center shrink-0">
+                  <LayoutGrid className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h4 className="font-display text-sm font-bold text-[#111B21]">
+                    Tebak Gambar / Pairing (Solo Mode)
+                  </h4>
+                  <p className="text-xs text-[#54656F] tabular-nums">
+                    Progres saat ini: Level {memoryLevel} / 5 · Maks. salah 30%
+                  </p>
+                </div>
+              </div>
             </div>
 
             <button
               type="button"
-              onClick={startSoloGame}
-              className="flex-1 py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap min-h-[40px]"
+              onClick={() => startMemoryLevel(memoryLevel)}
+              className="w-full py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap min-h-[40px]"
             >
-              Mulai Main
+              Mulai Tebak Gambar
             </button>
-          </div>
-        </section>
-
-        {/* Option B: Multiplayer Invite Friend */}
-        <section className="rounded-2xl border border-[#E6ECE9] bg-white p-4 space-y-3.5">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-[#008069]/10 text-[#008069] flex items-center justify-center shrink-0">
-              <Users className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="font-display text-sm font-bold text-[#111B21]">
-                Main Berdua (Undang Teman)
-              </h3>
-              <p className="text-xs text-[#54656F]">
-                Pilih teman yang sedang online untuk diajak bermain
-              </p>
-            </div>
-          </div>
-
-          {(sortedFriendsWithPresence.length === 0 || onlineFriendsCount === 0) && (
-            <div className="rounded-xl bg-[#F8FAFB] border border-[#E6ECE9] px-3.5 py-3 text-xs text-[#54656F] leading-relaxed text-center">
-              Belum ada teman yang sedang online saat ini. Ajak temanmu online atau main Lawan Bot dulu!
-            </div>
-          )}
-
-          {sortedFriendsWithPresence.length > 0 && (
-            <div className="divide-y divide-[#F0F2F5] max-h-56 overflow-y-auto ssm-scroll">
-              {sortedFriendsWithPresence.map(({ friend, isOnline }) => {
-                const isWaitingThisFriend = outgoingPendingInvite?.toUid === friend.uid;
-                const isInviting = invitingUid === friend.uid;
-                const canInvite =
-                  isOnline &&
-                  !Boolean(outgoingPendingInvite) &&
-                  !isInviting;
-
-                return (
-                  <div
-                    key={friend.uid}
-                    className="py-2.5 flex items-center justify-between gap-3"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <Avatar
-                        name={friend.displayName}
-                        color={friend.avatarColor}
-                        photoURL={friend.photoURL}
-                        size="sm"
-                        isOnline={isOnline}
-                        showOnlineIndicator
-                      />
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold text-[#111B21] truncate">
-                          {friend.displayName}
-                        </p>
-                        <div className="flex items-center gap-1.5 mt-0.5">
-                          <span
-                            className={`w-2 h-2 rounded-full shrink-0 ${
-                              isOnline ? 'bg-[#25D366]' : 'bg-[#8696A0]'
-                            }`}
-                            aria-hidden="true"
-                          />
-                          <span
-                            className={`text-[11px] font-medium ${
-                              isOnline ? 'text-[#008069]' : 'text-[#667781]'
-                            }`}
-                          >
-                            {isOnline ? 'Online' : 'Offline'}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      disabled={!canInvite}
-                      onClick={() =>
-                        void handleInviteFriend({
-                          uid: friend.uid,
-                          displayName: friend.displayName,
-                          photoURL: friend.photoURL ?? null,
-                        })
-                      }
-                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 min-h-[36px] ${
-                        !isOnline
-                          ? 'bg-[#F0F2F5] text-[#667781] cursor-not-allowed'
-                          : 'bg-[#008069] hover:bg-[#006B57] disabled:opacity-50 text-white cursor-pointer disabled:cursor-not-allowed'
-                      }`}
-                    >
-                      {!isOnline
-                        ? 'Offline'
-                        : isWaitingThisFriend
-                          ? 'Menunggu...'
-                          : isInviting
-                            ? 'Mengundang...'
-                            : 'Undang Main'}
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </section>
+          </section>
+        </div>
       </div>
     );
   };
+
+  const memoryCols =
+    (MEMORY_LEVELS.find((l) => l.level === memoryLevel) || MEMORY_LEVELS[0]).cols;
 
   return (
     <div
@@ -1039,7 +1425,13 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
         aria-hidden="true"
       />
 
-      <div className="relative z-10 w-full max-w-md bg-white rounded-2xl shadow-2xl border border-black/5 overflow-hidden">
+      <div
+        className={`relative z-10 w-full ${
+          memoryActive && !activeGame && !soloActive && memoryCols >= 5
+            ? 'max-w-lg'
+            : 'max-w-md'
+        } bg-white rounded-2xl shadow-2xl border border-black/5 overflow-hidden`}
+      >
         {/* Header */}
         <header className="bg-[#008069] text-white px-5 py-4 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -1052,7 +1444,9 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                 ? 'Arena Tic-Tac-Toe'
                 : soloActive
                   ? 'Tic-Tac-Toe Solo'
-                  : 'Arena Game SSM'}
+                  : memoryActive
+                    ? 'Tebak Gambar Solo'
+                    : 'Arena Game SSM'}
             </h2>
           </div>
 
@@ -1083,6 +1477,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
             <button
               type="button"
               onClick={() => {
+                clearMismatchTimer();
                 stopGameBgm();
                 if (activeGame) {
                   if (activeGame.status === 'playing') {
@@ -1092,6 +1487,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                   }
                 }
                 setSoloActive(false);
+                setMemoryActive(false);
                 onClose();
               }}
               aria-label="Tutup Arena Game"
@@ -1106,7 +1502,9 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
           ? renderMultiplayerArena(activeGame)
           : soloActive
             ? renderSoloArena()
-            : renderLobby()}
+            : memoryActive
+              ? renderMemoryArena()
+              : renderLobby()}
       </div>
     </div>
   );

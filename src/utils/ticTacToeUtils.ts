@@ -120,7 +120,65 @@ export function chooseBotMove(
   return bestMoves[Math.floor(Math.random() * bestMoves.length)];
 }
 
-export type GameSoundType = 'moveX' | 'moveO' | 'move' | 'win' | 'lose' | 'draw';
+export type GameSoundType =
+  | 'moveX'
+  | 'moveO'
+  | 'move'
+  | 'win'
+  | 'lose'
+  | 'draw'
+  | 'match'
+  | 'mismatch';
+
+export interface MemoryLevelConfig {
+  level: number;
+  cols: 3 | 4 | 5 | 6;
+  rows: 2 | 3 | 4;
+  totalCards: number;
+  totalPairs: number;
+  maxWrong: number;
+}
+
+export const MEMORY_LEVELS: readonly MemoryLevelConfig[] = [
+  { level: 1, cols: 3, rows: 2, totalCards: 6, totalPairs: 3, maxWrong: Math.ceil(6 * 0.3) },
+  { level: 2, cols: 4, rows: 3, totalCards: 12, totalPairs: 6, maxWrong: Math.ceil(12 * 0.3) },
+  { level: 3, cols: 4, rows: 4, totalCards: 16, totalPairs: 8, maxWrong: Math.round(16 * 0.3) },
+  { level: 4, cols: 5, rows: 4, totalCards: 20, totalPairs: 10, maxWrong: Math.round(20 * 0.3) },
+  { level: 5, cols: 6, rows: 4, totalCards: 24, totalPairs: 12, maxWrong: Math.floor(24 * 0.3) },
+];
+
+export const MEMORY_EMOJI_POOL: readonly string[] = [
+  '🐶', '🐱', '🐼', '🦊', '🐸', '🦁',
+  '🐵', '🐯', '🐨', '🐷', '🐰', '🐙',
+];
+
+export interface MemoryCardItem {
+  id: number;
+  symbol: string;
+  isFlipped: boolean;
+  isMatched: boolean;
+}
+
+function shuffleArray<T>(items: T[]): T[] {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+export function createMemoryDeck(level: number): MemoryCardItem[] {
+  const config = MEMORY_LEVELS.find((l) => l.level === level) || MEMORY_LEVELS[0];
+  const chosenEmojis = shuffleArray([...MEMORY_EMOJI_POOL]).slice(0, config.totalPairs);
+  const doubled = shuffleArray([...chosenEmojis, ...chosenEmojis]);
+  return doubled.map((symbol, idx) => ({
+    id: idx,
+    symbol,
+    isFlipped: false,
+    isMatched: false,
+  }));
+}
 
 interface GameAudioEngine {
   ctx: AudioContext | null;
@@ -351,11 +409,19 @@ export function playGameTone(type: GameSoundType): void {
     };
 
     if (type === 'moveX' || type === 'move') {
-      // High gentle pop for X
+      // High gentle pop for X / card flip
       schedulePop(620, 860, 0.085, 0.22);
     } else if (type === 'moveO') {
       // Mid gentle pop for O
       schedulePop(410, 560, 0.09, 0.22);
+    } else if (type === 'match') {
+      // Cheerful "ting!" chime for matched pair
+      scheduleTone(880.0, 0, 0.11, 0.2, 'sine');
+      scheduleTone(1318.51, 0.075, 0.22, 0.24, 'sine');
+    } else if (type === 'mismatch') {
+      // Soft muted error drop
+      scheduleTone(310.0, 0, 0.1, 0.15, 'triangle');
+      scheduleTone(235.0, 0.08, 0.16, 0.14, 'triangle');
     } else if (type === 'win') {
       // Cheerful ascending major fanfare
       scheduleTone(523.25, 0, 0.14, 0.22, 'triangle');

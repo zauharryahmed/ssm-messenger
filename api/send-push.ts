@@ -107,16 +107,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       // Ignore parse error
     }
 
-    const hasErrors = Boolean(parsedJson?.errors);
+    const hasValidId = typeof parsedJson?.id === 'string' && parsedJson.id.trim().length > 0;
     const recipientsCount =
       typeof parsedJson?.recipients === 'number'
         ? parsedJson.recipients
-        : parsedJson?.id
+        : hasValidId
         ? 1
         : 0;
 
-    if (!oneSignalRes.ok || hasErrors || recipientsCount === 0) {
-      console.log('[send-push] Primary request returned 0 recipients or errors. Trying fallback with tag filters...');
+    if (!oneSignalRes.ok || !hasValidId || recipientsCount === 0) {
+      console.log('[send-push] Primary request returned 0 recipients or failed. Trying fallback with tag filters...');
       const fallbackPayload = {
         app_id: oneSignalAppId,
         target_channel: 'push',

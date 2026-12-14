@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { getApp, getApps } from 'firebase/app';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import {
   Timestamp,
@@ -12,13 +11,11 @@ import {
   query,
   where,
 } from 'firebase/firestore';
-import { getMessaging, getToken, isSupported } from 'firebase/messaging';
 import { auth, db, isFirebaseConfigured } from './firebase.js';
 import type { ChatMessage, ChatThread, StoryGroup, TextStory, UserProfile } from './types/chat';
 import {
   ensureUserProfile,
   saveAppMintPushRegistration,
-  saveUserFcmToken,
   updatePresence,
 } from './services/ssmService';
 import { OperationType, handleFirestoreError } from './utils/firestoreErrors';
@@ -28,10 +25,8 @@ import {
   showBrowserNotification,
 } from './utils/notificationUtils';
 import {
-  DEFAULT_FIREBASE_VAPID_KEY,
   registerAppMintNativeBridge,
   resolveNativeBridgeToken,
-  showAppMintNativeNotification,
   type PushNotificationStatus,
 } from './utils/pushTokenUtils';
 import { LanguageProvider, useTranslation } from './i18n/LanguageContext';
@@ -570,7 +565,7 @@ function MessengerApp() {
     setPushStatus({ state: 'registering' });
 
     try {
-      // 1. Official AppMint (window.WebToApk) native bridge registration
+      // 1. Official AppMint (window.WebToApk) / OneSignal native bridge registration
       if (typeof window !== 'undefined' && window.WebToApk) {
         registerAppMintNativeBridge(uid);
         const nativeToken = await resolveNativeBridgeToken();
@@ -587,76 +582,13 @@ function MessengerApp() {
         return;
       }
 
-      // 2. Other native Android WebView bridges (window.Android / window.AppMint)
-      const nativeToken = await resolveNativeBridgeToken();
-      if (nativeToken) {
-        if (currentUserRef.current?.fcmToken !== nativeToken) {
-          await saveUserFcmToken(uid, nativeToken);
-        }
-        setPushStatus({ state: 'active', source: 'native' });
-        return;
-      }
-
-      // 2. Request browser/WebView Notification permission
+      // 2. Request browser Notification permission for foreground desktop web alerts
       await requestNotificationPermission();
-      if (typeof Notification !== 'undefined' && Notification.permission === 'denied') {
-        setPushStatus({
-          state: 'error',
-          errorDetail: 'Izin notifikasi ditolak (Notification.permission === denied).',
-        });
-        return;
-      }
-
-      // 3. Verify Service Worker & Firebase Messaging support
-      if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
-        setPushStatus({
-          state: 'error',
-          errorDetail: 'navigator.serviceWorker tidak tersedia di WebView/browser ini.',
-        });
-        return;
-      }
-
-      const supported = await isSupported().catch(() => false);
-      if (!supported || getApps().length === 0) {
-        setPushStatus({
-          state: 'error',
-          errorDetail: 'Firebase Web Messaging (Push API) tidak didukung di WebView/browser ini.',
-        });
-        return;
-      }
-
-      // 4. Register firebase-messaging-sw.js & request FCM Web Push token with VAPID Key
-      const registration = await navigator.serviceWorker.register('/firebase-messaging-sw.js');
-      const serviceWorkerRegistration = registration.active
-        ? registration
-        : await navigator.serviceWorker.ready;
-
-      const messaging = getMessaging(getApp());
-      const vapidKey =
-        import.meta.env.VITE_FIREBASE_VAPID_KEY?.trim() || DEFAULT_FIREBASE_VAPID_KEY;
-
-      const token = await getToken(messaging, {
-        vapidKey,
-        serviceWorkerRegistration,
-      });
-
-      if (!token) {
-        setPushStatus({
-          state: 'error',
-          errorDetail: 'getToken() tidak mengembalikan token FCM (kosong).',
-        });
-        return;
-      }
-
-      if (currentUserRef.current?.fcmToken !== token) {
-        await saveUserFcmToken(uid, token);
-      }
       setPushStatus({ state: 'active', source: 'web' });
     } catch (err) {
       const code = (err as { code?: string })?.code;
       const message = err instanceof Error ? err.message : String(err);
       const errorDetail = code ? `${code}: ${message}` : message;
-      console.warn('[FCM] Gagal mengambil/menyimpan token push:', errorDetail);
       setPushStatus({
         state: 'error',
         errorDetail,
@@ -849,20 +781,17 @@ function MessengerApp() {
                     const senderName = detail?.displayName || tRef.current.notifNewMessageTitle;
                     const messageBody = msgData.text || tRef.current.notifNewMessageBody;
 
-                    try {
-                      if (typeof window !== 'undefined' && window.WebToApk) {
-                        window.WebToApk.showNotification?.(senderName, messageBody);
-                        window.WebToApk.notify?.(senderName, messageBody);
-                        window.WebToApk.vibrate?.(300);
-                      }
-                    } catch {
-                      // Ignore native bridge errors
-                    }
-
                     playNotificationSound();
-                    showBrowserNotification(senderName, messageBody, () => {
-                      handleOpenChat(chatId);
-                    });
+
+                    // Only show browser Notification on desktop/web (native Android APK receives push from OneSignal)
+                    const hasNativeApkBridge =
+                      typeof window !== 'undefined' &&
+                      Boolean(window.WebToApk || window.AppMint || window.Android);
+                    if (!hasNativeApkBridge) {
+                      showBrowserNotification(senderName, messageBody, () => {
+                        handleOpenChat(chatId);
+                      });
+                    }
                   }
                 }
               }

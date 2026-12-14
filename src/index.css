@@ -51,12 +51,42 @@
   background: rgba(17, 27, 33, 0.28);
 }
 
-@keyframes ssm-pet-bounce {
-  0%, 100% {
-    transform: translateY(0);
+@keyframes ssm-pet-pace-x {
+  0% {
+    transform: translateX(-62px);
+  }
+  45% {
+    transform: translateX(62px);
   }
   50% {
-    transform: translateY(-6px);
+    transform: translateX(62px);
+  }
+  95% {
+    transform: translateX(-62px);
+  }
+  100% {
+    transform: translateX(-62px);
+  }
+}
+
+@keyframes ssm-pet-face-dir {
+  0%, 47.49% {
+    transform: scaleX(1);
+  }
+  47.5%, 97.49% {
+    transform: scaleX(-1);
+  }
+  97.5%, 100% {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes ssm-pet-walk-bob {
+  0%, 100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-4px) rotate(1.5deg);
   }
 }
 
@@ -64,36 +94,54 @@
   0%, 100% {
     transform: translateY(0) scale(1);
   }
-  30% {
-    transform: translateY(-14px) scale(1.1);
+  28% {
+    transform: translateY(-18px) scale(1.08);
   }
-  60% {
+  55% {
     transform: translateY(-2px) scale(1.02);
   }
-  80% {
-    transform: translateY(-9px) scale(1.06);
+  78% {
+    transform: translateY(-11px) scale(1.05);
   }
 }
 
 @keyframes ssm-pet-droop {
   0%, 100% {
-    transform: translateY(1px) rotate(-3deg);
+    transform: translateY(2px) rotate(-2deg);
   }
   50% {
-    transform: translateY(4px) rotate(2deg);
+    transform: translateY(5px) rotate(1.5deg);
   }
 }
 
-.ssm-pet-bounce {
-  animation: ssm-pet-bounce 2.2s ease-in-out infinite;
+.ssm-pet-pace-track {
+  animation: ssm-pet-pace-x 7.6s linear infinite;
+}
+
+.ssm-pet-pace-paused {
+  animation: ssm-pet-pace-x 7.6s linear infinite;
+  animation-play-state: paused;
+}
+
+.ssm-pet-flip {
+  animation: ssm-pet-face-dir 7.6s steps(1, end) infinite;
+}
+
+.ssm-pet-flip-paused {
+  animation: ssm-pet-face-dir 7.6s steps(1, end) infinite;
+  animation-play-state: paused;
+}
+
+.ssm-pet-walk-bob {
+  animation: ssm-pet-walk-bob 0.55s ease-in-out infinite;
 }
 
 .ssm-pet-cheer {
-  animation: ssm-pet-cheer 0.75s cubic-bezier(0.16, 1, 0.3, 1) 2;
+  animation: ssm-pet-cheer 0.72s cubic-bezier(0.16, 1, 0.3, 1) 2;
 }
 
 .ssm-pet-droop {
-  animation: ssm-pet-droop 3s ease-in-out infinite;
+  animation: ssm-pet-droop 2.8s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

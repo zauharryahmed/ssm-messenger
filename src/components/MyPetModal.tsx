@@ -9,9 +9,11 @@ import {
   clampInt,
   createDefaultPet,
   getPetEvolutionStage,
+  getRequiredXpForLevel,
   normalizePet,
 } from '../utils/petUtils';
 import { playGameTone, unlockGameAudio } from '../utils/ticTacToeUtils';
+import { PetRoomBackground, PetVectorCharacter } from './PetVectorArt';
 
 interface MyPetModalProps {
   isOpen: boolean;
@@ -57,7 +59,7 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
       setMood('idle');
       setBubbleText(null);
       reactionTimerRef.current = null;
-    }, 2600);
+    }, 2200);
   };
 
   const commitPetUpdate = (updater: (prev: UserPet, now: number) => UserPet) => {
@@ -126,13 +128,10 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
   if (!isOpen) return null;
 
   const stage = getPetEvolutionStage(petState.species, petState.level);
+  const requiredXp = getRequiredXpForLevel(petState.level);
+  const xpPercent = Math.min(100, Math.max(0, Math.round((petState.xp / requiredXp) * 100)));
   const isSad = petState.hunger < 30 || petState.happiness < 30;
-  const animClass =
-    mood === 'cheer'
-      ? 'ssm-pet-cheer'
-      : isSad
-        ? 'ssm-pet-droop'
-        : 'ssm-pet-bounce';
+  const isCheering = mood === 'cheer';
 
   const canFeed = petState.coins >= 10 && !saving;
   const canPlay = petState.coins >= 5 && !saving;
@@ -141,28 +140,36 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
     if (petStateRef.current.coins < 10) return;
     unlockGameAudio();
     playGameTone('match');
+    let earnedXp = 0;
     commitPetUpdate((prev, now) => {
+      earnedXp = prev.hunger < 90 ? 5 : 0;
       const fed: UserPet = {
         ...prev,
         hunger: clampInt(prev.hunger + 25, 0, 100),
       };
-      return applyPetXpAndCoins(fed, 10, -10, now).pet;
+      return applyPetXpAndCoins(fed, earnedXp, -10, now).pet;
     });
-    triggerCheer('Nyam nyam! Enak! 🍖');
+    triggerCheer(
+      earnedXp > 0 ? 'Nyam nyam! +5 XP 🍖' : 'Nyam nyam! Kenyang banget! 🍖'
+    );
   };
 
   const handlePlay = () => {
     if (petStateRef.current.coins < 5) return;
     unlockGameAudio();
     playGameTone('match');
+    let earnedXp = 0;
     commitPetUpdate((prev, now) => {
+      earnedXp = prev.happiness < 90 ? 5 : 0;
       const played: UserPet = {
         ...prev,
         happiness: clampInt(prev.happiness + 20, 0, 100),
       };
-      return applyPetXpAndCoins(played, 10, -5, now).pet;
+      return applyPetXpAndCoins(played, earnedXp, -5, now).pet;
     });
-    triggerCheer('Asyik! Seru banget! 🎾');
+    triggerCheer(
+      earnedXp > 0 ? 'Asyik! Seru! +5 XP 🎾' : 'Asyik! Ceria maksimal! 🎾'
+    );
   };
 
   const handleSaveCustomize = (e: React.FormEvent) => {
@@ -195,9 +202,13 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
         {/* Header */}
         <header className="bg-[#008069] text-white px-5 py-4 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="text-xl leading-none" aria-hidden="true">
-              {stage.emoji}
-            </span>
+            <div className="w-8 h-8 rounded-full bg-white/15 flex items-center justify-center shrink-0 overflow-hidden">
+              <PetVectorCharacter
+                species={petState.species}
+                level={petState.level}
+                size={28}
+              />
+            </div>
             <div className="min-w-0">
               <h2
                 id="ssm-my-pet-title"
@@ -227,48 +238,90 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
           </div>
         </header>
 
-        <div className="p-5 space-y-4 max-h-[82vh] overflow-y-auto ssm-scroll">
-          {/* Character Stage */}
-          <div className="rounded-2xl bg-[#F4FBF7] border border-[#E6ECE9] p-4 flex flex-col items-center justify-center text-center min-h-[164px]">
-            {bubbleText ? (
-              <div className="mb-2 px-3 py-1.5 rounded-xl text-xs font-bold shadow-xs border bg-[#D9FDD3] border-[#008069]/30 text-[#005C4B]">
-                {bubbleText}
-              </div>
-            ) : isSad ? (
-              <div className="mb-2 px-3 py-1 rounded-xl text-[11px] font-semibold bg-red-50 border border-red-200 text-red-700">
-                Aku lapar / butuh main nih!
-              </div>
-            ) : (
-              <div className="mb-2 px-3 py-1 rounded-xl text-[11px] font-medium bg-white border border-[#E6ECE9] text-[#54656F]">
-                Main game di Arena SSM untuk kumpulkan XP &amp; Koin!
-              </div>
-            )}
+        <div className="p-4 sm:p-5 space-y-4 max-h-[82vh] overflow-y-auto ssm-scroll">
+          {/* Vector Pet Room Stage & Pacing Vector Pet */}
+          <div className="space-y-2">
+            <div className="relative h-[186px] rounded-2xl overflow-hidden border border-[#E6ECE9] bg-[#FAF6EE]">
+              <PetRoomBackground />
 
-            <span
-              className={`text-6xl leading-none select-none inline-block my-1.5 ${animClass}`}
-              role="img"
-              aria-label={`${petState.name} (${stage.stageTitle})`}
-            >
-              {stage.emoji}
-            </span>
+              {/* Floating Speech Bubble */}
+              {(bubbleText || isSad) && (
+                <div className="absolute top-2.5 inset-x-0 flex justify-center px-3 pointer-events-none z-10">
+                  <div
+                    className={`px-3 py-1 rounded-xl text-xs font-bold shadow-sm border ${
+                      isCheering
+                        ? 'bg-[#D9FDD3] border-[#008069]/35 text-[#005C4B]'
+                        : 'bg-red-50 border-red-200 text-red-700'
+                    }`}
+                  >
+                    {bubbleText || 'Aku lapar / butuh main nih!'}
+                  </div>
+                </div>
+              )}
 
-            <p className="mt-2 font-display text-base font-bold text-[#111B21] truncate max-w-[220px]">
-              {petState.name}
-            </p>
+              {/* Pacing Track -> Direction Flipper -> Walk Bob / Joy Jump */}
+              <div
+                className="absolute inset-x-0 bottom-2.5 flex justify-center pointer-events-none"
+                role="img"
+                aria-label={`${petState.name} (${stage.stageTitle})`}
+              >
+                <div
+                  className={
+                    isCheering || isSad ? 'ssm-pet-pace-paused' : 'ssm-pet-pace-track'
+                  }
+                >
+                  <div
+                    className={
+                      isCheering || isSad ? 'ssm-pet-flip-paused' : 'ssm-pet-flip'
+                    }
+                  >
+                    <div
+                      className={
+                        isCheering
+                          ? 'ssm-pet-cheer'
+                          : isSad
+                            ? 'ssm-pet-droop'
+                            : 'ssm-pet-walk-bob'
+                      }
+                    >
+                      <PetVectorCharacter
+                        species={petState.species}
+                        level={petState.level}
+                        isHappy={isCheering}
+                        isSad={isSad}
+                        size={86}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Name & Stage Strip */}
+            <div className="flex items-center justify-between gap-2 px-1">
+              <p className="font-display text-base font-bold text-[#111B21] truncate">
+                {petState.name}
+              </p>
+              <span className="text-xs font-semibold text-[#008069] shrink-0">
+                {stage.stageTitle}
+              </span>
+            </div>
           </div>
 
           {/* Stats Section */}
           <div className="space-y-3">
-            {/* Level & XP */}
+            {/* Level & Progressive XP */}
             <div className="bg-[#F8FAFB] border border-[#E6ECE9] rounded-xl p-3 space-y-1.5">
               <div className="flex items-center justify-between text-xs font-semibold tabular-nums">
                 <span className="text-[#008069] font-bold">Level {petState.level}</span>
-                <span className="text-[#54656F]">{petState.xp} / 100 XP</span>
+                <span className="text-[#54656F]">
+                  {petState.xp} / {requiredXp} XP
+                </span>
               </div>
               <div className="h-2 rounded-full bg-[#E6ECE9] overflow-hidden">
                 <div
                   className="h-full rounded-full bg-[#008069] transition-all duration-300"
-                  style={{ width: `${Math.min(100, Math.max(0, petState.xp))}%` }}
+                  style={{ width: `${xpPercent}%` }}
                 />
               </div>
             </div>
@@ -323,6 +376,11 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
                 type="button"
                 disabled={!canFeed}
                 onClick={handleFeed}
+                title={
+                  petState.hunger < 90
+                    ? '+25% Kenyang & +5 XP (-10 Koin)'
+                    : '+25% Kenyang (-10 Koin)'
+                }
                 className="min-h-[42px] px-3 py-2 rounded-xl bg-[#008069] hover:bg-[#006B57] disabled:bg-[#E6ECE9] disabled:text-[#667781] text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:cursor-not-allowed whitespace-nowrap"
               >
                 <span>🍖 Makan (-10 Koin)</span>
@@ -332,6 +390,11 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
                 type="button"
                 disabled={!canPlay}
                 onClick={handlePlay}
+                title={
+                  petState.happiness < 90
+                    ? '+20% Senang & +5 XP (-5 Koin)'
+                    : '+20% Senang (-5 Koin)'
+                }
                 className="min-h-[42px] px-3 py-2 rounded-xl bg-[#F4FBF7] hover:bg-[#E7F8F2] border border-[#008069]/30 disabled:bg-[#F0F2F5] disabled:border-[#D1D7DB] disabled:text-[#667781] text-[#008069] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:cursor-not-allowed whitespace-nowrap"
               >
                 <span>🎾 Elus / Main (-5 Koin)</span>
@@ -405,7 +468,7 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
 
               <div className="space-y-1.5">
                 <p className="text-xs font-semibold text-[#3B4A54]">
-                  Pilih Jenis Hewan (Berevolusi tiap naik level)
+                  Pilih Jenis Hewan (Berevolusi di Lv.1, Lv.3, Lv.5+)
                 </p>
                 <div className="grid grid-cols-2 gap-2">
                   {PET_SPECIES_OPTIONS.map((opt) => {
@@ -416,15 +479,18 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
                         key={opt.id}
                         type="button"
                         onClick={() => setDraftSpecies(opt.id)}
-                        className={`p-2.5 rounded-xl border text-left flex items-center gap-2.5 transition-all cursor-pointer ${
+                        className={`p-2 rounded-xl border text-left flex items-center gap-2 transition-all cursor-pointer ${
                           isSelected
                             ? 'bg-[#E7F8F2] border-[#008069] ring-1 ring-[#008069]'
                             : 'bg-[#F8FAFB] border-[#E6ECE9] hover:bg-[#F0F2F5]'
                         }`}
                       >
-                        <span className="text-2xl leading-none" aria-hidden="true">
-                          {previewStage.emoji}
-                        </span>
+                        <PetVectorCharacter
+                          species={opt.id}
+                          level={petState.level}
+                          size={40}
+                          className="shrink-0"
+                        />
                         <div className="min-w-0">
                           <p className="text-xs font-bold text-[#111B21] truncate">
                             {opt.label}

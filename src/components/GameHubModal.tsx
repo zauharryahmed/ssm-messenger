@@ -382,7 +382,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     if (soloEvaluation.winner === 'X') {
       setSoloScores((prev) => ({ ...prev, win: prev.win + 1 }));
       if (isSoundEnabled) playGameTone('win');
-      awardPetForWin(25, 20);
+      awardPetForWin(10, 10);
     } else if (soloEvaluation.winner === 'O') {
       setSoloScores((prev) => ({ ...prev, lose: prev.lose + 1 }));
       if (isSoundEnabled) playGameTone('lose');
@@ -439,7 +439,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
       if (isSoundEnabled) playGameTone('draw');
     } else if (activeGame.winner === mySymbol) {
       if (isSoundEnabled) playGameTone('win');
-      awardPetForWin(25, 20);
+      awardPetForWin(20, 20);
     } else {
       if (isSoundEnabled) playGameTone('lose');
     }
@@ -535,9 +535,9 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
           playGameTone('win');
         }
         if (isFinalClear) {
-          awardPetForWin(100, 50);
+          awardPetForWin(50, 40);
         } else {
-          awardPetForWin(25, 20);
+          awardPetForWin(15, 15);
         }
       } else if (isSoundEnabled) {
         playGameTone('match');

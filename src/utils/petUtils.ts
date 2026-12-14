@@ -88,15 +88,28 @@ export function applyPetDecay(
   };
 }
 
+export function getRequiredXpForLevel(level: number): number {
+  const safeLevel = Number.isFinite(level) ? Math.max(1, Math.floor(level)) : 1;
+  return safeLevel * 250;
+}
+
 export function applyPetXpAndCoins(
   pet: UserPet,
   xpGain: number,
   coinsDelta: number,
   now: number = Date.now()
 ): { pet: UserPet; leveledUp: boolean } {
-  const totalXp = (pet.level - 1) * 100 + pet.xp + Math.max(0, Math.floor(xpGain));
-  const nextLevel = Math.floor(totalXp / 100) + 1;
-  const nextXp = totalXp % 100;
+  let nextLevel = clampInt(pet.level, 1, 999);
+  let nextXp = Math.max(0, Math.floor(pet.xp)) + Math.max(0, Math.floor(xpGain));
+  let leveledUp = false;
+
+  while (nextLevel < 999) {
+    const requiredXp = getRequiredXpForLevel(nextLevel);
+    if (nextXp < requiredXp) break;
+    nextXp -= requiredXp;
+    nextLevel += 1;
+    leveledUp = true;
+  }
 
   return {
     pet: {
@@ -106,36 +119,39 @@ export function applyPetXpAndCoins(
       coins: Math.max(0, pet.coins + Math.round(coinsDelta)),
       lastUpdated: Math.floor(now),
     },
-    leveledUp: nextLevel > pet.level,
+    leveledUp,
   };
 }
 
 export interface PetEvolutionStage {
+  tier: 1 | 2 | 3;
   emoji: string;
   stageTitle: string;
 }
 
 export function getPetEvolutionStage(species: PetSpecies, level: number): PetEvolutionStage {
+  const tier: 1 | 2 | 3 = level <= 2 ? 1 : level <= 4 ? 2 : 3;
+
   if (species === 'chick') {
-    if (level <= 2) return { emoji: '🥚', stageTitle: 'Telur Misterius' };
-    if (level <= 4) return { emoji: '🐣', stageTitle: 'Anak Ayam' };
-    return { emoji: '🦅', stageTitle: 'Elang Keren' };
+    if (tier === 1) return { tier, emoji: '🐣', stageTitle: 'Bayi Anak Ayam' };
+    if (tier === 2) return { tier, emoji: '🐤', stageTitle: 'Ayam Remaja' };
+    return { tier, emoji: '🦅', stageTitle: 'Elang Bermahkota' };
   }
 
   if (species === 'cat') {
-    if (level <= 2) return { emoji: '🐱', stageTitle: 'Kucing Mungil' };
-    if (level <= 4) return { emoji: '😺', stageTitle: 'Kucing Lincah' };
-    return { emoji: '🦁', stageTitle: 'Singa Raja' };
+    if (tier === 1) return { tier, emoji: '🐱', stageTitle: 'Bayi Kucing' };
+    if (tier === 2) return { tier, emoji: '😺', stageTitle: 'Kucing Remaja' };
+    return { tier, emoji: '🦁', stageTitle: 'Kucing Raja' };
   }
 
   if (species === 'dog') {
-    if (level <= 2) return { emoji: '🐶', stageTitle: 'Anak Anjing' };
-    if (level <= 4) return { emoji: '🐕', stageTitle: 'Anjing Setia' };
-    return { emoji: '🐺', stageTitle: 'Serigala Tangguh' };
+    if (tier === 1) return { tier, emoji: '🐶', stageTitle: 'Bayi Anjing' };
+    if (tier === 2) return { tier, emoji: '🐕', stageTitle: 'Anjing Remaja' };
+    return { tier, emoji: '🐺', stageTitle: 'Anjing Pengawal' };
   }
 
   // dragon
-  if (level <= 2) return { emoji: '🦎', stageTitle: 'Naga Mini' };
-  if (level <= 4) return { emoji: '🐲', stageTitle: 'Naga Muda' };
-  return { emoji: '🐉', stageTitle: 'Naga Legenda' };
+  if (tier === 1) return { tier, emoji: '🦎', stageTitle: 'Bayi Naga' };
+  if (tier === 2) return { tier, emoji: '🐲', stageTitle: 'Naga Remaja' };
+  return { tier, emoji: '🐉', stageTitle: 'Naga Legenda' };
 }

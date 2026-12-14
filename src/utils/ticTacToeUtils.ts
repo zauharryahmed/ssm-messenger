@@ -120,49 +120,258 @@ export function chooseBotMove(
   return bestMoves[Math.floor(Math.random() * bestMoves.length)];
 }
 
-export function playGameTone(type: 'move' | 'win' | 'lose' | 'draw'): void {
-  if (typeof window === 'undefined') return;
+export type GameSoundType = 'moveX' | 'moveO' | 'move' | 'win' | 'lose' | 'draw';
+
+interface GameAudioEngine {
+  ctx: AudioContext | null;
+  bgmMaster: GainNode | null;
+  sfxMaster: GainNode | null;
+  bgmTimer: number | null;
+  stepIndex: number;
+  isPlayingBgm: boolean;
+}
+
+const audioEngine: GameAudioEngine = {
+  ctx: null,
+  bgmMaster: null,
+  sfxMaster: null,
+  bgmTimer: null,
+  stepIndex: 0,
+  isPlayingBgm: false,
+};
+
+// Relaxed, cheerful pentatonic marimba loop (Hz, 0 = rest)
+const BGM_MELODY_STEPS: readonly number[] = [
+  523.25, // C5
+  0,
+  659.25, // E5
+  783.99, // G5
+  659.25, // E5
+  0,
+  880.0,  // A5
+  783.99, // G5
+  659.25, // E5
+  587.33, // D5
+  523.25, // C5
+  0,
+  587.33, // D5
+  659.25, // E5
+  783.99, // G5
+  0,
+  523.25, // C5
+  0,
+  659.25, // E5
+  783.99, // G5
+  1046.5, // C6
+  0,
+  880.0,  // A5
+  783.99, // G5
+  659.25, // E5
+  587.33, // D5
+  523.25, // C5
+  659.25, // E5
+  587.33, // D5
+  0,
+  523.25, // C5
+  0,
+];
+
+const BGM_BASS_STEPS: readonly number[] = [
+  130.81, 0, 0, 0, 196.0, 0, 0, 0, // C3 ... G3 ...
+  110.0,  0, 0, 0, 164.81, 0, 0, 0, // A2 ... E3 ...
+  174.61, 0, 0, 0, 130.81, 0, 0, 0, // F3 ... C3 ...
+  196.0,  0, 0, 0, 146.83, 0, 0, 0, // G3 ... D3 ...
+];
+
+const BGM_STEP_MS = 270;
+
+function ensureAudioContext(): AudioContext | null {
+  if (typeof window === 'undefined') return null;
   const AudioCtx =
     window.AudioContext ||
     (window as unknown as { webkitAudioContext?: typeof AudioContext })
       .webkitAudioContext;
-  if (!AudioCtx) return;
+  if (!AudioCtx) return null;
 
   try {
-    const ctx = new AudioCtx();
-    const now = ctx.currentTime;
+    if (!audioEngine.ctx || audioEngine.ctx.state === 'closed') {
+      const ctx = new AudioCtx();
+      const bgmMaster = ctx.createGain();
+      bgmMaster.gain.setValueAtTime(0.28, ctx.currentTime);
+      bgmMaster.connect(ctx.destination);
 
-    const scheduleNote = (freq: number, start: number, duration: number, gainVal = 0.08) => {
+      const sfxMaster = ctx.createGain();
+      sfxMaster.gain.setValueAtTime(0.75, ctx.currentTime);
+      sfxMaster.connect(ctx.destination);
+
+      audioEngine.ctx = ctx;
+      audioEngine.bgmMaster = bgmMaster;
+      audioEngine.sfxMaster = sfxMaster;
+    }
+
+    if (audioEngine.ctx.state === 'suspended') {
+      void audioEngine.ctx.resume().catch(() => {});
+    }
+
+    return audioEngine.ctx;
+  } catch {
+    return null;
+  }
+}
+
+export function unlockGameAudio(): void {
+  const ctx = ensureAudioContext();
+  if (!ctx) return;
+  if (ctx.state === 'suspended') {
+    void ctx.resume().catch(() => {});
+  }
+}
+
+function playMarimbaNote(
+  ctx: AudioContext,
+  destination: AudioNode,
+  freq: number,
+  startTime: number,
+  duration: number,
+  peakGain: number,
+  wave: OscillatorType = 'triangle'
+): void {
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+
+  osc.type = wave;
+  osc.frequency.setValueAtTime(freq, startTime);
+
+  gain.gain.setValueAtTime(0.0001, startTime);
+  gain.gain.linearRampToValueAtTime(peakGain, startTime + 0.014);
+  gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+
+  osc.connect(gain);
+  gain.connect(destination);
+
+  osc.start(startTime);
+  osc.stop(startTime + duration + 0.03);
+}
+
+function tickBgmStep(): void {
+  const ctx = audioEngine.ctx;
+  const bgmMaster = audioEngine.bgmMaster;
+  if (!ctx || !bgmMaster || !audioEngine.isPlayingBgm) return;
+  if (ctx.state !== 'running') return;
+
+  const idx = audioEngine.stepIndex % BGM_MELODY_STEPS.length;
+  audioEngine.stepIndex = (idx + 1) % BGM_MELODY_STEPS.length;
+
+  const melodyFreq = BGM_MELODY_STEPS[idx];
+  const bassFreq = BGM_BASS_STEPS[idx];
+  const t = ctx.currentTime + 0.02;
+
+  if (melodyFreq > 0) {
+    playMarimbaNote(ctx, bgmMaster, melodyFreq, t, 0.24, 0.14, 'sine');
+    // Soft harmonic overtone for warm marimba timber
+    playMarimbaNote(ctx, bgmMaster, melodyFreq * 2, t, 0.09, 0.025, 'sine');
+  }
+  if (bassFreq > 0) {
+    playMarimbaNote(ctx, bgmMaster, bassFreq, t, 0.45, 0.09, 'triangle');
+  }
+}
+
+export function startGameBgm(): void {
+  const ctx = ensureAudioContext();
+  if (!ctx || !audioEngine.bgmMaster) return;
+
+  try {
+    audioEngine.bgmMaster.gain.cancelScheduledValues(ctx.currentTime);
+    audioEngine.bgmMaster.gain.setTargetAtTime(0.28, ctx.currentTime, 0.05);
+  } catch {
+    // Ignore gain ramp errors
+  }
+
+  if (audioEngine.isPlayingBgm) return;
+  audioEngine.isPlayingBgm = true;
+
+  tickBgmStep();
+  audioEngine.bgmTimer = window.setInterval(() => {
+    tickBgmStep();
+  }, BGM_STEP_MS);
+}
+
+export function stopGameBgm(): void {
+  audioEngine.isPlayingBgm = false;
+  if (audioEngine.bgmTimer !== null) {
+    window.clearInterval(audioEngine.bgmTimer);
+    audioEngine.bgmTimer = null;
+  }
+
+  const ctx = audioEngine.ctx;
+  const bgmMaster = audioEngine.bgmMaster;
+  if (ctx && bgmMaster) {
+    try {
+      bgmMaster.gain.cancelScheduledValues(ctx.currentTime);
+      bgmMaster.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.04);
+    } catch {
+      // Ignore gain ramp errors
+    }
+  }
+}
+
+export function playGameTone(type: GameSoundType): void {
+  const ctx = ensureAudioContext();
+  const sfxMaster = audioEngine.sfxMaster;
+  if (!ctx || !sfxMaster) return;
+
+  try {
+    const now = ctx.currentTime + 0.01;
+
+    const schedulePop = (startFreq: number, endFreq: number, duration: number, peak: number) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, start);
-      gain.gain.setValueAtTime(0.001, start);
-      gain.gain.exponentialRampToValueAtTime(gainVal, start + 0.015);
-      gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
+      osc.frequency.setValueAtTime(startFreq, now);
+      osc.frequency.exponentialRampToValueAtTime(endFreq, now + duration * 0.7);
+
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(peak, now + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
       osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(start);
-      osc.stop(start + duration + 0.02);
+      gain.connect(sfxMaster);
+      osc.start(now);
+      osc.stop(now + duration + 0.02);
     };
 
-    if (type === 'move') {
-      scheduleNote(520, now, 0.08, 0.06);
-    } else if (type === 'win') {
-      scheduleNote(523.25, now, 0.12, 0.08);
-      scheduleNote(659.25, now + 0.09, 0.12, 0.08);
-      scheduleNote(783.99, now + 0.18, 0.24, 0.09);
-    } else if (type === 'lose') {
-      scheduleNote(392.0, now, 0.14, 0.07);
-      scheduleNote(329.63, now + 0.12, 0.22, 0.07);
-    } else {
-      scheduleNote(440, now, 0.1, 0.06);
-      scheduleNote(440, now + 0.12, 0.14, 0.06);
-    }
+    const scheduleTone = (
+      freq: number,
+      offsetSec: number,
+      duration: number,
+      peak: number,
+      wave: OscillatorType = 'triangle'
+    ) => {
+      playMarimbaNote(ctx, sfxMaster, freq, now + offsetSec, duration, peak, wave);
+    };
 
-    window.setTimeout(() => {
-      void ctx.close().catch(() => {});
-    }, 650);
+    if (type === 'moveX' || type === 'move') {
+      // High gentle pop for X
+      schedulePop(620, 860, 0.085, 0.22);
+    } else if (type === 'moveO') {
+      // Mid gentle pop for O
+      schedulePop(410, 560, 0.09, 0.22);
+    } else if (type === 'win') {
+      // Cheerful ascending major fanfare
+      scheduleTone(523.25, 0, 0.14, 0.22, 'triangle');
+      scheduleTone(659.25, 0.09, 0.14, 0.22, 'triangle');
+      scheduleTone(783.99, 0.18, 0.16, 0.24, 'triangle');
+      scheduleTone(1046.5, 0.28, 0.34, 0.26, 'sine');
+    } else if (type === 'lose') {
+      // Soft descending tones
+      scheduleTone(392.0, 0, 0.15, 0.18, 'triangle');
+      scheduleTone(349.23, 0.12, 0.16, 0.17, 'triangle');
+      scheduleTone(293.66, 0.24, 0.28, 0.16, 'sine');
+    } else {
+      // Neutral balanced draw chime
+      scheduleTone(440.0, 0, 0.12, 0.16, 'sine');
+      scheduleTone(440.0, 0.14, 0.18, 0.15, 'sine');
+    }
   } catch {
     // Ignore audio context restrictions
   }

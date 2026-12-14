@@ -30,6 +30,9 @@ import {
   chooseBotMove,
   evaluateTicTacToe,
   playGameTone,
+  startGameBgm,
+  stopGameBgm,
+  unlockGameAudio,
   type BotDifficulty,
 } from '../utils/ticTacToeUtils';
 import { Avatar } from './Avatar';
@@ -117,8 +120,10 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
 
   // Multiplayer Move / Sound State
   const [submittingMove, setSubmittingMove] = useState(false);
-  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [isSoundEnabled, setIsSoundEnabled] = useState(true);
   const lastMultiWinnerRef = useRef<string | null>(null);
+  const prevMultiBoardRef = useRef<{ id: string; board: TicTacToeCell[] } | null>(null);
+  const lastLocalBoardSigRef = useRef<string | null>(null);
 
   const soloEvaluation = useMemo(() => evaluateTicTacToe(soloBoard), [soloBoard]);
   const multiEvaluation = useMemo(
@@ -197,12 +202,46 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     [sortedFriendsWithPresence]
   );
 
-  // Reset error cleanly when closing modal
+  // Reset error & solo arena state when closing modal
   useEffect(() => {
     if (!isOpen) {
       setLobbyError(null);
+      setSoloActive(false);
+      stopGameBgm();
     }
   }, [isOpen]);
+
+  // Manage background music while inside an active Arena (Solo or Multiplayer)
+  const isInArena =
+    isOpen && (soloActive || Boolean(activeGame && activeGame.status !== 'finished'));
+
+  useEffect(() => {
+    if (isInArena && isSoundEnabled && document.visibilityState === 'visible') {
+      startGameBgm();
+    } else {
+      stopGameBgm();
+    }
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        stopGameBgm();
+      } else if (isInArena && isSoundEnabled) {
+        unlockGameAudio();
+        startGameBgm();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [isInArena, isSoundEnabled]);
+
+  useEffect(() => {
+    return () => {
+      stopGameBgm();
+    };
+  }, []);
 
   // Bot turn timer (~400ms delay)
   useEffect(() => {
@@ -217,16 +256,16 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
       nextBoard[moveIdx] = 'O';
       setSoloBoard(nextBoard);
       setSoloTurn('X');
-      if (soundEnabled) {
+      if (isSoundEnabled) {
         const nextEval = evaluateTicTacToe(nextBoard);
         if (!nextEval.winner) {
-          playGameTone('move');
+          playGameTone('moveO');
         }
       }
     }, 400);
 
     return () => window.clearTimeout(timerId);
-  }, [isOpen, soloActive, activeGame, soloTurn, soloBoard, botDifficulty, soloEvaluation.winner, soundEnabled]);
+  }, [isOpen, soloActive, activeGame, soloTurn, soloBoard, botDifficulty, soloEvaluation.winner, isSoundEnabled]);
 
   // Solo match end sound & score update
   useEffect(() => {
@@ -241,22 +280,49 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
 
     if (soloEvaluation.winner === 'X') {
       setSoloScores((prev) => ({ ...prev, win: prev.win + 1 }));
-      if (soundEnabled) playGameTone('win');
+      if (isSoundEnabled) playGameTone('win');
     } else if (soloEvaluation.winner === 'O') {
       setSoloScores((prev) => ({ ...prev, lose: prev.lose + 1 }));
-      if (soundEnabled) playGameTone('lose');
+      if (isSoundEnabled) playGameTone('lose');
     } else {
       setSoloScores((prev) => ({ ...prev, draw: prev.draw + 1 }));
-      if (soundEnabled) playGameTone('draw');
+      if (isSoundEnabled) playGameTone('draw');
     }
-  }, [soloActive, soloBoard, soloEvaluation.winner, soundEnabled]);
+  }, [soloActive, soloBoard, soloEvaluation.winner, isSoundEnabled]);
 
-  // Multiplayer match end sound notification
+  // Multiplayer opponent move SFX & match end fanfare
   useEffect(() => {
     if (!activeGame) {
       lastMultiWinnerRef.current = null;
+      prevMultiBoardRef.current = null;
+      lastLocalBoardSigRef.current = null;
       return;
     }
+
+    const prev = prevMultiBoardRef.current;
+    const currentSig = `${activeGame.id}:${activeGame.board.join(',')}`;
+    if (prev && prev.id === activeGame.id) {
+      let changedSymbol: 'X' | 'O' | null = null;
+      let diffCount = 0;
+      for (let i = 0; i < 9; i++) {
+        if (prev.board[i] === '' && activeGame.board[i] !== '') {
+          diffCount += 1;
+          changedSymbol = activeGame.board[i] as 'X' | 'O';
+        }
+      }
+
+      if (
+        diffCount === 1 &&
+        changedSymbol &&
+        lastLocalBoardSigRef.current !== currentSig &&
+        !activeGame.winner &&
+        isSoundEnabled
+      ) {
+        playGameTone(changedSymbol === 'X' ? 'moveX' : 'moveO');
+      }
+    }
+    prevMultiBoardRef.current = { id: activeGame.id, board: [...activeGame.board] };
+
     if (!activeGame.winner) {
       lastMultiWinnerRef.current = null;
       return;
@@ -266,7 +332,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     if (lastMultiWinnerRef.current === sig) return;
     lastMultiWinnerRef.current = sig;
 
-    if (!soundEnabled) return;
+    if (!isSoundEnabled) return;
     const mySymbol: 'X' | 'O' = activeGame.playerX === currentUser.uid ? 'X' : 'O';
     if (activeGame.winner === 'draw') {
       playGameTone('draw');
@@ -275,19 +341,24 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     } else {
       playGameTone('lose');
     }
-  }, [activeGame, currentUser.uid, soundEnabled]);
+  }, [activeGame, currentUser.uid, isSoundEnabled]);
 
   if (!isOpen) return null;
 
   const startSoloGame = () => {
+    unlockGameAudio();
     setSoloBoard([...EMPTY_TICTACTOE_BOARD]);
     setSoloTurn('X');
     soloLastScoredRef.current = null;
     setSoloActive(true);
     setLobbyError(null);
+    if (isSoundEnabled) {
+      startGameBgm();
+    }
   };
 
   const resetSoloGame = () => {
+    unlockGameAudio();
     setSoloBoard([...EMPTY_TICTACTOE_BOARD]);
     setSoloTurn('X');
     soloLastScoredRef.current = null;
@@ -297,15 +368,20 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     if (!soloActive || soloTurn !== 'X' || soloEvaluation.winner !== null) return;
     if (soloBoard[index] !== '') return;
 
+    unlockGameAudio();
+    if (isSoundEnabled) {
+      startGameBgm();
+    }
+
     const nextBoard = [...soloBoard];
     nextBoard[index] = 'X';
     setSoloBoard(nextBoard);
     setSoloTurn('O');
 
-    if (soundEnabled) {
+    if (isSoundEnabled) {
       const nextEval = evaluateTicTacToe(nextBoard);
       if (!nextEval.winner) {
-        playGameTone('move');
+        playGameTone('moveX');
       }
     }
   };
@@ -315,6 +391,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     displayName: string;
     photoURL?: string | null;
   }) => {
+    unlockGameAudio();
     setLobbyError(null);
     setInvitingUid(target.uid);
     try {
@@ -339,10 +416,14 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
   };
 
   const handleAcceptInvite = async (inviteId: string) => {
+    unlockGameAudio();
     setProcessingInviteId(inviteId);
     setLobbyError(null);
     try {
       await acceptGameInvite(inviteId);
+      if (isSoundEnabled) {
+        startGameBgm();
+      }
     } catch (err) {
       setLobbyError(err instanceof Error ? err.message : 'Gagal menerima undangan.');
     } finally {
@@ -368,6 +449,11 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     if (activeGame.turn !== currentUser.uid) return;
     if (activeGame.board[index] !== '') return;
 
+    unlockGameAudio();
+    if (isSoundEnabled) {
+      startGameBgm();
+    }
+
     const mySymbol: 'X' | 'O' = activeGame.playerX === currentUser.uid ? 'X' : 'O';
     const opponentUid =
       activeGame.playerX === currentUser.uid ? activeGame.playerO : activeGame.playerX;
@@ -375,13 +461,14 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     const nextBoard: TicTacToeCell[] = [...activeGame.board];
     nextBoard[index] = mySymbol;
 
+    lastLocalBoardSigRef.current = `${activeGame.id}:${nextBoard.join(',')}`;
     const evalResult = evaluateTicTacToe(nextBoard);
     const nextTurnUid = opponentUid;
 
     setSubmittingMove(true);
     try {
-      if (soundEnabled && !evalResult.winner) {
-        playGameTone('move');
+      if (isSoundEnabled && !evalResult.winner) {
+        playGameTone(mySymbol === 'X' ? 'moveX' : 'moveO');
       }
       await makeTicTacToeMove(
         activeGame.id,
@@ -398,6 +485,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
 
   const handleMultiRematch = async () => {
     if (!activeGame || submittingMove) return;
+    unlockGameAudio();
     setSubmittingMove(true);
     try {
       // Alternate or start with current winner's opponent / playerX
@@ -413,6 +501,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
 
   const handleMultiExit = async () => {
     if (!activeGame) return;
+    stopGameBgm();
     setSubmittingMove(true);
     try {
       if (activeGame.status === 'playing') {
@@ -970,12 +1059,22 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
           <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
-              onClick={() => setSoundEnabled((v) => !v)}
-              aria-label={soundEnabled ? 'Matikan suara game' : 'Nyalakan suara game'}
-              title={soundEnabled ? 'Suara Aktif' : 'Suara Mati'}
+              onClick={() => {
+                setIsSoundEnabled((prev) => {
+                  const next = !prev;
+                  if (next) {
+                    unlockGameAudio();
+                  } else {
+                    stopGameBgm();
+                  }
+                  return next;
+                });
+              }}
+              aria-label={isSoundEnabled ? 'Matikan suara game' : 'Nyalakan suara game'}
+              title={isSoundEnabled ? 'Suara Aktif' : 'Suara Mati'}
               className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-white/15 transition-colors cursor-pointer"
             >
-              {soundEnabled ? (
+              {isSoundEnabled ? (
                 <Volume2 className="w-4 h-4" />
               ) : (
                 <VolumeX className="w-4 h-4" />
@@ -984,6 +1083,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
             <button
               type="button"
               onClick={() => {
+                stopGameBgm();
                 if (activeGame) {
                   if (activeGame.status === 'playing') {
                     void handleMultiExit();
@@ -991,6 +1091,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                     onClearFinishedGame();
                   }
                 }
+                setSoloActive(false);
                 onClose();
               }}
               aria-label="Tutup Arena Game"

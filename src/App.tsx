@@ -31,6 +31,7 @@ import {
   resolveNativeBridgeToken,
   type PushNotificationStatus,
 } from './utils/pushTokenUtils';
+import { unlockGameAudio } from './utils/ticTacToeUtils';
 import { LanguageProvider, useTranslation } from './i18n/LanguageContext';
 import { AddContactModal } from './components/AddContactModal';
 import { AuthScreen } from './components/AuthScreen';
@@ -312,6 +313,7 @@ function MessengerApp() {
   }, []);
 
   const handleOpenGameHub = useCallback(() => {
+    unlockGameAudio();
     const current = navStateRef.current;
     if (current.isGameHubOpen) return;
     commitNavState({
@@ -1291,6 +1293,7 @@ function MessengerApp() {
               type="button"
               disabled={bannerProcessingId === pendingIncomingGameInvites[0].id}
               onClick={async () => {
+                unlockGameAudio();
                 const inviteId = pendingIncomingGameInvites[0].id;
                 setBannerProcessingId(inviteId);
                 try {

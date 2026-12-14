@@ -159,14 +159,61 @@ service cloud.firestore {
         incoming().lastSeen == request.time &&
         !exists(/databases/$(database)/documents/pinDirectory/$(incoming().pin)) &&
         getAfter(/databases/$(database)/documents/pinDirectory/$(incoming().pin)).data.uid == request.auth.uid;
-      allow update: if isValidId(userId) && isOwner(userId) &&
-        isValidUserProfile(incoming()) &&
-        incoming().uid == existing().uid &&
-        incoming().email == existing().email &&
-        incoming().pin == existing().pin &&
-        incoming().lastSeen == request.time &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'about', 'avatarColor', 'photoURL', 'blockedUsers', 'fcmToken', 'pushRegistered', 'pushTopic', 'isOnline', 'lastSeen']);
+      allow update: if isValidId(userId) && (
+        (
+          isOwner(userId) &&
+          isValidUserProfile(incoming()) &&
+          incoming().uid == existing().uid &&
+          incoming().email == existing().email &&
+          incoming().pin == existing().pin &&
+          (!incoming().diff(existing()).affectedKeys().hasAny(['lastSeen']) || incoming().lastSeen == request.time) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'about', 'avatarColor', 'photoURL', 'blockedUsers', 'friends', 'fcmToken', 'pushRegistered', 'pushTopic', 'isOnline', 'lastSeen'])
+        ) ||
+        (
+          isSignedIn() &&
+          request.auth.uid != userId &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['friends']) &&
+          incoming().friends is list &&
+          incoming().friends.size() <= 500 &&
+          (
+            (
+              exists(/databases/$(database)/documents/friendRequests/$(userId + '_' + request.auth.uid)) &&
+              get(/databases/$(database)/documents/friendRequests/$(userId + '_' + request.auth.uid)).data.toUid == request.auth.uid &&
+              get(/databases/$(database)/documents/friendRequests/$(userId + '_' + request.auth.uid)).data.fromUid == userId
+            ) ||
+            (
+              exists(/databases/$(database)/documents/friendRequests/$(request.auth.uid + '_' + userId)) &&
+              get(/databases/$(database)/documents/friendRequests/$(request.auth.uid + '_' + userId)).data.fromUid == request.auth.uid &&
+              get(/databases/$(database)/documents/friendRequests/$(request.auth.uid + '_' + userId)).data.toUid == userId
+            )
+          )
+        )
+      );
       allow delete: if isValidId(userId) && isOwner(userId);
+    }
+
+    // 1b. Two-Way Friend Requests
+    match /friendRequests/{requestId} {
+      allow get: if isValidId(requestId) && isSignedIn() && (
+        (resource == null && (requestId.matches('^' + request.auth.uid + '_.*') || requestId.matches('.*_' + request.auth.uid + '$'))) ||
+        (resource != null && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid))
+      );
+      allow list: if isSignedIn() && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+      allow create: if isValidId(requestId) && isSignedIn() &&
+        incoming().fromUid == request.auth.uid &&
+        incoming().toUid != request.auth.uid &&
+        isValidId(incoming().toUid) &&
+        requestId == incoming().fromUid + '_' + incoming().toUid &&
+        incoming().status == 'pending' &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(requestId) && isSignedIn() &&
+        existing().toUid == request.auth.uid &&
+        existing().status == 'pending' &&
+        incoming().fromUid == existing().fromUid &&
+        incoming().toUid == existing().toUid &&
+        incoming().status == 'accepted';
+      allow delete: if isValidId(requestId) && isSignedIn() &&
+        (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
     }
 
     // 2. Public PIN Directory (10-char PIN lookup & live status without email PII)

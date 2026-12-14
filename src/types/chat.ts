@@ -7,7 +7,30 @@ export interface FriendEntry {
   avatarColor: string;
   photoURL?: string | null;
   about: string;
-  addedAt: Timestamp | null;
+  addedAt: number | Timestamp | null;
+}
+
+export type FriendRequestStatus = 'pending' | 'accepted';
+
+export interface FriendRequest {
+  id: string;
+  fromUid: string;
+  fromPin: string;
+  fromName: string;
+  fromAvatarColor: string;
+  fromPhotoURL?: string | null;
+  fromAbout: string;
+  toUid: string;
+  toPin: string;
+  toName: string;
+  toAvatarColor: string;
+  toPhotoURL?: string | null;
+  toAbout: string;
+  status: FriendRequestStatus;
+  createdAt: Timestamp | null;
+  acceptedAt?: number;
+  senderEntry?: FriendEntry;
+  receiverEntry?: FriendEntry;
 }
 
 export interface UserProfile {

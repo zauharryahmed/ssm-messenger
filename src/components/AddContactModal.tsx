@@ -11,8 +11,14 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
-import type { PinDirectoryEntry, UserProfile } from '../types/chat';
-import { addFriend, createOrOpenChat, searchUserByPin } from '../services/ssmService';
+import { Check, Clock } from 'lucide-react';
+import type { FriendRequest, PinDirectoryEntry, UserProfile } from '../types/chat';
+import {
+  acceptFriendRequest,
+  createOrOpenChat,
+  searchUserByPin,
+  sendFriendRequest,
+} from '../services/ssmService';
 import { isValidPinFormat, normalizePinInput } from '../utils/pinUtils';
 import { useTranslation } from '../i18n/LanguageContext';
 import { Avatar } from './Avatar';
@@ -20,6 +26,8 @@ import { Avatar } from './Avatar';
 interface AddContactModalProps {
   isOpen: boolean;
   currentUser: UserProfile;
+  incomingFriendRequests: FriendRequest[];
+  outgoingFriendRequests: FriendRequest[];
   onClose: () => void;
   onChatStarted: (chatId: string) => void;
 }
@@ -29,6 +37,8 @@ type ModalTab = 'pin' | 'scan';
 export const AddContactModal: React.FC<AddContactModalProps> = ({
   isOpen,
   currentUser,
+  incomingFriendRequests,
+  outgoingFriendRequests,
   onClose,
   onChatStarted,
 }) => {
@@ -390,6 +400,13 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({
             const isAlreadyFriend = (currentUser.friends || []).some(
               (f) => f.uid === foundContact.uid
             );
+            const outgoingReq = outgoingFriendRequests.find(
+              (r) => r.toUid === foundContact.uid && r.status === 'pending'
+            );
+            const incomingReq = incomingFriendRequests.find(
+              (r) => r.fromUid === foundContact.uid && r.status === 'pending'
+            );
+
             return (
               <div className="rounded-2xl border border-[#D1E7DD] bg-[#F4FBF7] p-4 space-y-3.5">
                 <div className="flex items-center gap-3">
@@ -415,49 +432,90 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({
                 </div>
 
                 <div className="grid grid-cols-2 gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      if (isAlreadyFriend) return;
-                      setAddingFriend(true);
-                      try {
-                        await addFriend(currentUser.uid, {
-                          uid: foundContact.uid,
-                          pin: foundContact.pin,
-                          displayName: foundContact.displayName,
-                          avatarColor: foundContact.avatarColor,
-                          photoURL: foundContact.photoURL ?? null,
-                          about: foundContact.about,
-                        });
-                      } catch (err) {
-                        setErrorMsg(err instanceof Error ? err.message : 'Gagal menambahkan teman.');
-                      } finally {
-                        setAddingFriend(false);
-                      }
-                    }}
-                    disabled={addingFriend || isAlreadyFriend}
-                    className={`py-2.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer min-h-[42px] ${
-                      isAlreadyFriend
-                        ? 'bg-[#D9FDD3] text-[#005C4B] border border-[#008069]/30 cursor-default'
-                        : 'bg-white border border-[#008069] text-[#008069] hover:bg-[#008069]/8'
-                    }`}
-                  >
-                    <UserPlus className="w-4 h-4" />
-                    <span>
-                      {isAlreadyFriend
-                        ? 'Sudah Berteman'
-                        : addingFriend
-                        ? 'Menambahkan...'
-                        : 'Add Friend'}
-                    </span>
-                  </button>
+                  {isAlreadyFriend ? (
+                    <button
+                      type="button"
+                      disabled
+                      className="py-2.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 bg-[#D9FDD3] text-[#005C4B] border border-[#008069]/30 cursor-default min-h-[42px]"
+                    >
+                      <Check className="w-4 h-4 shrink-0" />
+                      <span>Sudah Berteman</span>
+                    </button>
+                  ) : incomingReq ? (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        setAddingFriend(true);
+                        setErrorMsg(null);
+                        try {
+                          await acceptFriendRequest(currentUser, incomingReq);
+                        } catch (err) {
+                          setErrorMsg(
+                            err instanceof Error
+                              ? err.message
+                              : 'Gagal menerima permintaan teman.'
+                          );
+                        } finally {
+                          setAddingFriend(false);
+                        }
+                      }}
+                      disabled={addingFriend}
+                      className="py-2.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 bg-[#25D366] hover:bg-[#1FB858] text-white transition-colors cursor-pointer min-h-[42px]"
+                    >
+                      <Check className="w-4 h-4 shrink-0" />
+                      <span>
+                        {addingFriend ? 'Memproses...' : 'Terima Permintaan Teman'}
+                      </span>
+                    </button>
+                  ) : outgoingReq ? (
+                    <button
+                      type="button"
+                      disabled
+                      className="py-2.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 bg-[#F0F2F5] text-[#54656F] border border-[#D1D7DB] cursor-not-allowed min-h-[42px]"
+                    >
+                      <Clock className="w-4 h-4 shrink-0" />
+                      <span>Permintaan Terkirim (Pending)</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        setAddingFriend(true);
+                        setErrorMsg(null);
+                        try {
+                          await sendFriendRequest(currentUser, {
+                            uid: foundContact.uid,
+                            pin: foundContact.pin,
+                            displayName: foundContact.displayName,
+                            avatarColor: foundContact.avatarColor,
+                            photoURL: foundContact.photoURL ?? null,
+                            about: foundContact.about,
+                          });
+                        } catch (err) {
+                          setErrorMsg(
+                            err instanceof Error
+                              ? err.message
+                              : 'Gagal mengirim permintaan teman.'
+                          );
+                        } finally {
+                          setAddingFriend(false);
+                        }
+                      }}
+                      disabled={addingFriend}
+                      className="py-2.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer min-h-[42px] bg-white border border-[#008069] text-[#008069] hover:bg-[#008069]/8"
+                    >
+                      <UserPlus className="w-4 h-4 shrink-0" />
+                      <span>{addingFriend ? 'Mengirim...' : 'Tambahkan Teman'}</span>
+                    </button>
+                  )}
+
                   <button
                     type="button"
                     onClick={handleStartChat}
                     disabled={startingChat}
                     className="py-2.5 px-3 rounded-xl bg-[#008069] hover:bg-[#006B57] disabled:opacity-60 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer min-h-[42px]"
                   >
-                    <MessageSquarePlus className="w-4 h-4" />
+                    <MessageSquarePlus className="w-4 h-4 shrink-0" />
                     <span>{startingChat ? t.openingChatBtn : t.startChatBtn}</span>
                   </button>
                 </div>

@@ -11,6 +11,8 @@ import {
   AlertCircle,
   ArrowLeft,
   Ban,
+  Check,
+  Clock,
   Image as ImageIcon,
   Loader2,
   MapPin,
@@ -25,17 +27,19 @@ import { db } from '../firebase.js';
 import type {
   ChatMessage,
   ChatThread,
+  FriendRequest,
   MessageReplyTo,
   PinDirectoryEntry,
   UserProfile,
 } from '../types/chat';
 import {
-  addFriend,
+  acceptFriendRequest,
   blockUser,
   deleteOwnMessage,
   markMessagesAsRead,
   removeFriend,
   sendChatMessage,
+  sendFriendRequest,
   unblockUser,
 } from '../services/ssmService';
 import { OperationType, handleFirestoreError } from '../utils/firestoreErrors';
@@ -58,6 +62,8 @@ export interface ChatSelectInteraction {
 interface ChatWindowProps {
   currentUser: UserProfile;
   activeChat: ChatThread | null;
+  incomingFriendRequests: FriendRequest[];
+  outgoingFriendRequests: FriendRequest[];
   selectInteraction: ChatSelectInteraction | null;
   isChatVisible: boolean;
   lightboxImage: string | null;
@@ -72,6 +78,8 @@ interface ChatWindowProps {
 export const ChatWindow: React.FC<ChatWindowProps> = ({
   currentUser,
   activeChat,
+  incomingFriendRequests,
+  outgoingFriendRequests,
   selectInteraction,
   isChatVisible,
   lightboxImage,
@@ -105,6 +113,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
   const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
   const [togglingBlock, setTogglingBlock] = useState(false);
   const [showContactProfileModal, setShowContactProfileModal] = useState(false);
+  const [friendActionLoading, setFriendActionLoading] = useState(false);
 
   const chatSectionRef = useRef<HTMLElement | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
@@ -881,28 +890,81 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
 
             {(() => {
               const isFriend = (currentUser.friends || []).some((f) => f.uid === otherUid);
+              const outgoingReq = outgoingFriendRequests.find(
+                (r) => r.toUid === otherUid && r.status === 'pending'
+              );
+              const incomingReq = incomingFriendRequests.find(
+                (r) => r.fromUid === otherUid && r.status === 'pending'
+              );
+
               return (
-                <div className="pt-2">
+                <div className="pt-2 space-y-2">
                   {isFriend ? (
+                    <>
+                      <div className="w-full py-2 px-4 rounded-xl bg-[#D9FDD3] text-[#005C4B] border border-[#008069]/30 text-xs font-semibold flex items-center justify-center gap-2">
+                        <Check className="w-4 h-4 shrink-0" />
+                        <span>Sudah Berteman</span>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={friendActionLoading}
+                        onClick={async () => {
+                          setFriendActionLoading(true);
+                          try {
+                            await removeFriend(currentUser.uid, otherUid);
+                          } catch (err) {
+                            console.error('Failed to remove friend:', err);
+                          } finally {
+                            setFriendActionLoading(false);
+                          }
+                        }}
+                        className="w-full py-2.5 px-4 rounded-xl border border-red-200 bg-red-50 hover:bg-red-100 disabled:opacity-60 text-red-700 text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                      >
+                        <span>
+                          {friendActionLoading ? 'Menghapus...' : 'Hapus dari Teman'}
+                        </span>
+                      </button>
+                    </>
+                  ) : incomingReq ? (
                     <button
                       type="button"
+                      disabled={friendActionLoading}
                       onClick={async () => {
+                        setFriendActionLoading(true);
                         try {
-                          await removeFriend(currentUser.uid, otherUid);
+                          await acceptFriendRequest(currentUser, incomingReq);
                         } catch (err) {
-                          console.error('Failed to remove friend:', err);
+                          console.error('Failed to accept friend request:', err);
+                        } finally {
+                          setFriendActionLoading(false);
                         }
                       }}
-                      className="w-full py-2.5 px-4 rounded-xl border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                      className="w-full py-2.5 px-4 rounded-xl bg-[#25D366] hover:bg-[#1FB858] disabled:opacity-60 text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
                     >
-                      <span>Hapus dari Teman</span>
+                      <Check className="w-4 h-4 shrink-0" />
+                      <span>
+                        {friendActionLoading
+                          ? 'Memproses...'
+                          : 'Terima Permintaan Teman'}
+                      </span>
+                    </button>
+                  ) : outgoingReq ? (
+                    <button
+                      type="button"
+                      disabled
+                      className="w-full py-2.5 px-4 rounded-xl bg-[#F0F2F5] text-[#54656F] border border-[#D1D7DB] text-xs font-semibold flex items-center justify-center gap-2 cursor-not-allowed"
+                    >
+                      <Clock className="w-4 h-4 shrink-0" />
+                      <span>Permintaan Terkirim (Pending)</span>
                     </button>
                   ) : (
                     <button
                       type="button"
+                      disabled={friendActionLoading}
                       onClick={async () => {
+                        setFriendActionLoading(true);
                         try {
-                          await addFriend(currentUser.uid, {
+                          await sendFriendRequest(currentUser, {
                             uid: otherUid,
                             pin: displayContactPin,
                             displayName: displayContactName,
@@ -911,13 +973,17 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
                             about: contactPresence?.about || displayContactAbout || '',
                           });
                         } catch (err) {
-                          console.error('Failed to add friend:', err);
+                          console.error('Failed to send friend request:', err);
+                        } finally {
+                          setFriendActionLoading(false);
                         }
                       }}
-                      className="w-full py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                      className="w-full py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] disabled:opacity-60 text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
                     >
                       <UserPlus className="w-4 h-4" />
-                      <span>Tambahkan Teman</span>
+                      <span>
+                        {friendActionLoading ? 'Mengirim...' : 'Tambahkan Teman'}
+                      </span>
                     </button>
                   )}
                 </div>

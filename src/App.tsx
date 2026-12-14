@@ -12,7 +12,7 @@ import {
   where,
 } from 'firebase/firestore';
 import { auth, db, isFirebaseConfigured } from './firebase.js';
-import type { ChatMessage, ChatThread, StoryGroup, TextStory, UserProfile } from './types/chat';
+import type { ChatMessage, ChatThread, FriendRequest, StoryGroup, TextStory, UserProfile } from './types/chat';
 import {
   ensureUserProfile,
   saveAppMintPushRegistration,
@@ -67,6 +67,8 @@ function MessengerApp() {
   const [profileLoading, setProfileLoading] = useState(false);
   const [chats, setChats] = useState<ChatThread[]>([]);
   const [stories, setStories] = useState<TextStory[]>([]);
+  const [incomingFriendRequests, setIncomingFriendRequests] = useState<FriendRequest[]>([]);
+  const [outgoingFriendRequests, setOutgoingFriendRequests] = useState<FriendRequest[]>([]);
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isAddContactOpen, setIsAddContactOpen] = useState(false);
@@ -404,6 +406,8 @@ function MessengerApp() {
     setCurrentUser(null);
     setChats([]);
     setStories([]);
+    setIncomingFriendRequests([]);
+    setOutgoingFriendRequests([]);
     setChatSelectInteraction(null);
     setPushStatus({ state: 'idle' });
     chatsInitializedRef.current = false;
@@ -417,6 +421,8 @@ function MessengerApp() {
       setCurrentUser(null);
       setChats([]);
       setStories([]);
+      setIncomingFriendRequests([]);
+      setOutgoingFriendRequests([]);
       commitNavState(BASE_HISTORY_STATE, true);
       setAuthReady(true);
       setProfileLoading(false);
@@ -428,6 +434,8 @@ function MessengerApp() {
         setCurrentUser(null);
         setChats([]);
         setStories([]);
+        setIncomingFriendRequests([]);
+        setOutgoingFriendRequests([]);
         commitNavState(BASE_HISTORY_STATE, true);
         setAuthReady(true);
         setProfileLoading(false);
@@ -468,6 +476,7 @@ function MessengerApp() {
           pushRegistered: Boolean(data.pushRegistered),
           pushTopic: data.pushTopic ?? null,
           blockedUsers: Array.isArray(data.blockedUsers) ? data.blockedUsers : [],
+          friends: Array.isArray(data.friends) ? data.friends : [],
         });
       },
       (error) => {
@@ -476,6 +485,62 @@ function MessengerApp() {
     );
 
     return unsubscribe;
+  }, [authReady, currentUser?.uid]);
+
+  // Real-time two-way friendRequests listeners (incoming & outgoing pending requests)
+  useEffect(() => {
+    if (!isFirebaseConfigured || !authReady || !currentUser?.uid) {
+      setIncomingFriendRequests([]);
+      setOutgoingFriendRequests([]);
+      return;
+    }
+
+    const uid = currentUser.uid;
+    const incomingQuery = query(
+      collection(db, 'friendRequests'),
+      where('toUid', '==', uid)
+    );
+    const outgoingQuery = query(
+      collection(db, 'friendRequests'),
+      where('fromUid', '==', uid)
+    );
+
+    const unsubIncoming = onSnapshot(
+      incomingQuery,
+      (snapshot) => {
+        const list: FriendRequest[] = snapshot.docs
+          .map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<FriendRequest, 'id'>),
+          }))
+          .filter((req) => req.status === 'pending');
+        setIncomingFriendRequests(list);
+      },
+      (error) => {
+        console.warn('Incoming friend requests listener error:', error);
+      }
+    );
+
+    const unsubOutgoing = onSnapshot(
+      outgoingQuery,
+      (snapshot) => {
+        const list: FriendRequest[] = snapshot.docs
+          .map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<FriendRequest, 'id'>),
+          }))
+          .filter((req) => req.status === 'pending');
+        setOutgoingFriendRequests(list);
+      },
+      (error) => {
+        console.warn('Outgoing friend requests listener error:', error);
+      }
+    );
+
+    return () => {
+      unsubIncoming();
+      unsubOutgoing();
+    };
   }, [authReady, currentUser?.uid]);
 
   // Live online/offline presence tracking with 25s foreground heartbeat
@@ -1014,6 +1079,7 @@ function MessengerApp() {
             currentUser={currentUser}
             chats={chats}
             storyGroups={storyGroups}
+            incomingFriendRequests={incomingFriendRequests}
             activeChatId={activeChatId}
             onSelectChat={handleOpenChat}
             onOpenProfile={handleOpenProfile}
@@ -1030,6 +1096,8 @@ function MessengerApp() {
             <ChatWindow
               currentUser={currentUser}
               activeChat={activeChat}
+              incomingFriendRequests={incomingFriendRequests}
+              outgoingFriendRequests={outgoingFriendRequests}
               selectInteraction={chatSelectInteraction}
               isChatVisible={
                 Boolean(activeChat) &&
@@ -1065,6 +1133,8 @@ function MessengerApp() {
       <AddContactModal
         isOpen={isAddContactOpen}
         currentUser={currentUser}
+        incomingFriendRequests={incomingFriendRequests}
+        outgoingFriendRequests={outgoingFriendRequests}
         onClose={handleCloseAddContact}
         onChatStarted={handleChatStartedFromModal}
       />

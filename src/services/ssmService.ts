@@ -10,6 +10,7 @@ import {
   increment,
   query,
   serverTimestamp,
+  setDoc,
   updateDoc,
   where,
   writeBatch,
@@ -24,6 +25,7 @@ import { auth, db } from '../firebase.js';
 import type {
   ChatMessage,
   FriendEntry,
+  FriendRequest,
   MessageLocation,
   MessageReplyTo,
   MessageType,
@@ -52,6 +54,7 @@ export async function fetchUserProfile(uid: string): Promise<UserProfile | null>
       pushRegistered: Boolean(data.pushRegistered),
       pushTopic: data.pushTopic ?? null,
       blockedUsers: Array.isArray(data.blockedUsers) ? data.blockedUsers : [],
+      friends: Array.isArray(data.friends) ? data.friends : [],
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, path);
@@ -114,6 +117,7 @@ export async function ensureUserProfile(
       blockedUsers: Array.isArray(existingProfile.blockedUsers)
         ? existingProfile.blockedUsers
         : [],
+      friends: Array.isArray(existingProfile.friends) ? existingProfile.friends : [],
       isOnline: true,
     };
   }
@@ -140,6 +144,7 @@ export async function ensureUserProfile(
     about,
     photoURL: null,
     blockedUsers: [],
+    friends: [],
     isOnline: true,
     lastSeen: serverTimestamp(),
   };
@@ -689,6 +694,124 @@ export async function deleteOwnMessage(
   }
 }
 
+export async function sendFriendRequest(
+  currentUser: UserProfile,
+  targetUser: {
+    uid: string;
+    pin: string;
+    displayName: string;
+    avatarColor: string;
+    photoURL?: string | null;
+    about?: string;
+  }
+): Promise<void> {
+  if (!currentUser.uid || !targetUser.uid || currentUser.uid === targetUser.uid) return;
+  const requestId = `${currentUser.uid}_${targetUser.uid}`;
+  const reqRef = doc(db, 'friendRequests', requestId);
+
+  try {
+    const existingSnap = await getDoc(reqRef);
+    if (existingSnap.exists()) {
+      const existingData = existingSnap.data() as FriendRequest;
+      if (existingData.status === 'pending') return;
+      // Clean up stale accepted doc before creating a fresh pending request
+      await deleteDoc(reqRef);
+    }
+
+    await setDoc(reqRef, {
+      id: requestId,
+      fromUid: currentUser.uid,
+      fromPin: currentUser.pin,
+      fromName: currentUser.displayName,
+      fromAvatarColor: currentUser.avatarColor,
+      fromPhotoURL: currentUser.photoURL || null,
+      fromAbout: currentUser.about || '',
+      toUid: targetUser.uid,
+      toPin: targetUser.pin,
+      toName: targetUser.displayName,
+      toAvatarColor: targetUser.avatarColor,
+      toPhotoURL: targetUser.photoURL || null,
+      toAbout: targetUser.about || '',
+      status: 'pending',
+      createdAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `friendRequests/${requestId}`);
+  }
+}
+
+export async function acceptFriendRequest(
+  currentUser: UserProfile,
+  request: FriendRequest
+): Promise<void> {
+  if (!currentUser.uid || !request?.id || request.toUid !== currentUser.uid) return;
+
+  const addedAt = Date.now();
+  const senderEntry: FriendEntry = {
+    uid: request.fromUid,
+    pin: request.fromPin,
+    displayName: request.fromName,
+    avatarColor: request.fromAvatarColor,
+    photoURL: request.fromPhotoURL || null,
+    about: request.fromAbout || '',
+    addedAt,
+  };
+
+  const receiverEntry: FriendEntry = {
+    uid: currentUser.uid,
+    pin: currentUser.pin,
+    displayName: currentUser.displayName,
+    avatarColor: currentUser.avatarColor,
+    photoURL: currentUser.photoURL || null,
+    about: currentUser.about || '',
+    addedAt,
+  };
+
+  const myRef = doc(db, 'users', currentUser.uid);
+  const senderRef = doc(db, 'users', request.fromUid);
+  const reqRef = doc(db, 'friendRequests', request.id);
+
+  try {
+    const mySnap = await getDoc(myRef);
+    const myFriends = mySnap.exists() && Array.isArray((mySnap.data() as UserProfile).friends)
+      ? ((mySnap.data() as UserProfile).friends || []).filter((f) => f.uid !== request.fromUid)
+      : [];
+
+    const batch = writeBatch(db);
+    batch.update(myRef, {
+      friends: [...myFriends, senderEntry],
+    });
+    batch.update(senderRef, {
+      friends: arrayUnion(receiverEntry),
+    });
+    batch.update(reqRef, {
+      status: 'accepted',
+      acceptedAt: addedAt,
+      senderEntry,
+      receiverEntry,
+    });
+    await batch.commit();
+
+    // Clean up reverse pending request if both users sent requests simultaneously
+    const reverseRef = doc(db, 'friendRequests', `${currentUser.uid}_${request.fromUid}`);
+    const reverseSnap = await getDoc(reverseRef).catch(() => null);
+    if (reverseSnap && reverseSnap.exists()) {
+      await deleteDoc(reverseRef).catch(() => {});
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `friendRequests/${request.id}`);
+  }
+}
+
+export async function declineFriendRequest(requestId: string): Promise<void> {
+  if (!requestId) return;
+  try {
+    await deleteDoc(doc(db, 'friendRequests', requestId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `friendRequests/${requestId}`);
+  }
+}
+
 export async function addFriend(
   currentUserUid: string,
   friend: Omit<FriendEntry, 'addedAt'>
@@ -704,7 +827,7 @@ export async function addFriend(
     const newFriend: FriendEntry = {
       ...friend,
       photoURL: friend.photoURL ?? null,
-      addedAt: Timestamp.now(),
+      addedAt: Date.now(),
     };
 
     await updateDoc(userRef, {
@@ -717,16 +840,50 @@ export async function addFriend(
 
 export async function removeFriend(currentUserUid: string, friendUid: string): Promise<void> {
   const userRef = doc(db, 'users', currentUserUid);
-  try {
-    const snap = await getDoc(userRef);
-    if (!snap.exists()) return;
-    const data = snap.data() as UserProfile;
-    const friends = Array.isArray(data.friends) ? data.friends : [];
-    const filtered = friends.filter((f) => f.uid !== friendUid);
+  const friendUserRef = doc(db, 'users', friendUid);
+  const reqRefAB = doc(db, 'friendRequests', `${currentUserUid}_${friendUid}`);
+  const reqRefBA = doc(db, 'friendRequests', `${friendUid}_${currentUserUid}`);
 
-    await updateDoc(userRef, {
-      friends: filtered,
-    });
+  try {
+    const [mySnap, snapAB, snapBA] = await Promise.all([
+      getDoc(userRef),
+      getDoc(reqRefAB).catch(() => null),
+      getDoc(reqRefBA).catch(() => null),
+    ]);
+
+    const batch = writeBatch(db);
+    let hasWrites = false;
+
+    if (mySnap.exists()) {
+      const data = mySnap.data() as UserProfile;
+      const friends = Array.isArray(data.friends) ? data.friends : [];
+      const filtered = friends.filter((f) => f.uid !== friendUid);
+      batch.update(userRef, { friends: filtered });
+      hasWrites = true;
+    }
+
+    // If an accepted friendRequest record exists, also remove our entry from friend's friends array & delete request docs
+    if (snapAB && snapAB.exists()) {
+      const reqData = snapAB.data() as FriendRequest;
+      if (reqData.senderEntry) {
+        batch.update(friendUserRef, { friends: arrayRemove(reqData.senderEntry) });
+      }
+      batch.delete(reqRefAB);
+      hasWrites = true;
+    }
+
+    if (snapBA && snapBA.exists()) {
+      const reqData = snapBA.data() as FriendRequest;
+      if (reqData.receiverEntry) {
+        batch.update(friendUserRef, { friends: arrayRemove(reqData.receiverEntry) });
+      }
+      batch.delete(reqRefBA);
+      hasWrites = true;
+    }
+
+    if (hasWrites) {
+      await batch.commit();
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `users/${currentUserUid}`);
   }

@@ -6,13 +6,15 @@ import {
   collection,
   doc,
   limit,
+  limitToLast,
   onSnapshot,
+  orderBy,
   query,
   where,
 } from 'firebase/firestore';
 import { getMessaging, getToken, isSupported } from 'firebase/messaging';
 import { auth, db, isFirebaseConfigured } from './firebase.js';
-import type { ChatThread, StoryGroup, TextStory, UserProfile } from './types/chat';
+import type { ChatMessage, ChatThread, StoryGroup, TextStory, UserProfile } from './types/chat';
 import {
   ensureUserProfile,
   saveAppMintPushRegistration,
@@ -736,7 +738,7 @@ function MessengerApp() {
     };
   }, [currentUser?.uid, syncDevicePushToken]);
 
-  // Real-time chat threads listener + Incoming Message Notifications (ignoring blocked users)
+  // Real-time chat threads listener (updating chat threads state)
   useEffect(() => {
     if (!authReady || !currentUser?.uid) return;
 
@@ -744,9 +746,7 @@ function MessengerApp() {
     chatsInitializedRef.current = false;
     chatBaselineRef.current.clear();
 
-    const processIncomingNotifications = (list: ChatThread[]) => {
-      const blockedSet = new Set(currentUserRef.current?.blockedUsers || []);
-
+    const processChatThreads = (list: ChatThread[]) => {
       if (!chatsInitializedRef.current) {
         const initialMap = new Map<string, { unread: number; lastTs: number }>();
         list.forEach((chat) => {
@@ -761,50 +761,12 @@ function MessengerApp() {
       }
 
       const nextMap = new Map<string, { unread: number; lastTs: number }>();
-      let shouldPlaySound = false;
-
       list.forEach((chat) => {
-        const prev = chatBaselineRef.current.get(chat.id);
         const currentUnread = chat.unreadCount?.[uid] ?? 0;
         const currentTs = chat.lastMessageTimestamp?.toMillis?.() ?? 0;
-
         nextMap.set(chat.id, { unread: currentUnread, lastTs: currentTs });
-
-        const otherUid = chat.participants.find((p) => p !== uid) || '';
-        if (blockedSet.has(otherUid)) {
-          return;
-        }
-
-        // Detect new incoming message from the other participant (never self-sent, never historical)
-        if (currentUnread > (prev?.unread ?? 0)) {
-          shouldPlaySound = true;
-
-          const isInactiveChat =
-            activeChatIdRef.current !== chat.id ||
-            document.visibilityState !== 'visible' ||
-            document.hidden;
-          if (isInactiveChat) {
-            const senderName =
-              chat.participantDetails?.[otherUid]?.displayName ||
-              tRef.current.notifNewMessageTitle;
-            const messageBody =
-              chat.lastMessage || tRef.current.notifNewMessageBody;
-
-            // Fire instant native Android notification via AppMint background service if available
-            showAppMintNativeNotification(senderName, messageBody);
-
-            showBrowserNotification(senderName, messageBody, () => {
-              handleOpenChat(chat.id);
-            });
-          }
-        }
       });
-
       chatBaselineRef.current = nextMap;
-
-      if (shouldPlaySound) {
-        playNotificationSound();
-      }
     };
 
     if (!isFirebaseConfigured) return;
@@ -824,7 +786,7 @@ function MessengerApp() {
           ...(d.data() as Omit<ChatThread, 'id'>),
         }));
         setChats(list);
-        processIncomingNotifications(list);
+        processChatThreads(list);
       },
       (error) => {
         handleFirestoreError(error, OperationType.LIST, path);
@@ -832,77 +794,91 @@ function MessengerApp() {
     );
 
     return unsubscribe;
-  }, [authReady, currentUser?.uid, handleOpenChat]);
+  }, [authReady, currentUser?.uid]);
 
-  // Top-level global incoming message listener (active immediately when currentUser logs in, regardless of selectedContact or background state)
+  // Top-level global incoming message listener on messages subcollections of user's chats
   useEffect(() => {
-    if (!isFirebaseConfigured || !currentUser?.uid) return;
+    if (!isFirebaseConfigured || !currentUser?.uid || chats.length === 0) return;
     const uid = currentUser.uid;
-    let isInitialLoad = true;
+    const listenerStartedAt = Date.now();
+    const notifiedMessageIds = new Set<string>();
 
-    const path = 'chats';
-    const chatsQuery = query(
-      collection(db, path),
-      where('participants', 'array-contains', uid),
-      limit(50)
-    );
+    const unsubscribers = chats.map((chat) => {
+      const chatId = chat.id;
+      const otherUid = chat.participants.find((p) => p !== uid) || '';
+      const blockedSet = new Set(currentUserRef.current?.blockedUsers || []);
+      if (!otherUid || blockedSet.has(otherUid)) return () => {};
 
-    const unsubscribe = onSnapshot(
-      chatsQuery,
-      (snapshot) => {
-        if (isInitialLoad) {
-          isInitialLoad = false;
-          return;
-        }
+      const msgQuery = query(
+        collection(db, 'chats', chatId, 'messages'),
+        orderBy('timestamp', 'asc'),
+        limitToLast(15)
+      );
 
-        const blockedSet = new Set(currentUserRef.current?.blockedUsers || []);
+      let isInitialChatLoad = true;
 
-        snapshot.docChanges().forEach((change) => {
-          if (change.type === 'modified' || change.type === 'added') {
-            const chatData = change.doc.data() as Omit<ChatThread, 'id'>;
-            const chatId = change.doc.id;
-            const participants = Array.isArray(chatData.participants) ? chatData.participants : [];
-            const otherUid = participants.find((p) => p !== uid) || '';
-
-            if (!otherUid || blockedSet.has(otherUid)) return;
-
-            const unreadMap = chatData.unreadCount || {};
-            const myUnreadCount = unreadMap[uid] ?? 0;
-            const isChatOpen =
-              activeChatIdRef.current === chatId &&
-              document.visibilityState === 'visible' &&
-              !document.hidden;
-
-            // Trigger if unreadCount > 0 or chat is not currently open/visible
-            if (myUnreadCount > 0 || !isChatOpen) {
-              const detail = chatData.participantDetails?.[otherUid];
-              const senderName = detail?.displayName || tRef.current.notifNewMessageTitle;
-              const lastMessageText = chatData.lastMessage || tRef.current.notifNewMessageBody;
-
-              try {
-                if (typeof window !== 'undefined' && window.WebToApk) {
-                  window.WebToApk.showNotification?.(senderName, lastMessageText);
-                  window.WebToApk.notify?.(senderName, lastMessageText);
-                  window.WebToApk.vibrate?.(300);
-                }
-              } catch {
-                // Ignore native bridge errors
-              }
-
-              showBrowserNotification(senderName, lastMessageText, () => {
-                handleOpenChat(chatId);
-              });
-            }
+      return onSnapshot(
+        msgQuery,
+        (snapshot) => {
+          if (isInitialChatLoad) {
+            isInitialChatLoad = false;
+            return;
           }
-        });
-      },
-      (error) => {
-        console.warn('Global message listener error:', error);
-      }
-    );
 
-    return unsubscribe;
-  }, [currentUser?.uid, handleOpenChat]);
+          snapshot.docChanges().forEach((change) => {
+            // Rule 1: change.type === 'added' strictly (ignoring modified status/read updates)
+            if (change.type === 'added') {
+              const msgData = change.doc.data() as ChatMessage;
+              const msgId = change.doc.id;
+
+              if (notifiedMessageIds.has(msgId)) return;
+              notifiedMessageIds.add(msgId);
+
+              // Rule 2: data.senderId !== currentUser.uid (not sent by current user)
+              if (msgData.senderId && msgData.senderId !== uid) {
+                // Rule 3: Message must be genuinely new after listener first loaded (not old data)
+                const msgTime = msgData.timestamp?.toMillis?.() ?? 0;
+                if (msgTime >= listenerStartedAt - 2000) {
+                  const isChatOpen =
+                    activeChatIdRef.current === chatId &&
+                    document.visibilityState === 'visible' &&
+                    !document.hidden;
+
+                  if (!isChatOpen) {
+                    const detail = chat.participantDetails?.[otherUid];
+                    const senderName = detail?.displayName || tRef.current.notifNewMessageTitle;
+                    const messageBody = msgData.text || tRef.current.notifNewMessageBody;
+
+                    try {
+                      if (typeof window !== 'undefined' && window.WebToApk) {
+                        window.WebToApk.showNotification?.(senderName, messageBody);
+                        window.WebToApk.notify?.(senderName, messageBody);
+                        window.WebToApk.vibrate?.(300);
+                      }
+                    } catch {
+                      // Ignore native bridge errors
+                    }
+
+                    playNotificationSound();
+                    showBrowserNotification(senderName, messageBody, () => {
+                      handleOpenChat(chatId);
+                    });
+                  }
+                }
+              }
+            }
+          });
+        },
+        (error) => {
+          console.warn('Global messages listener error:', error);
+        }
+      );
+    });
+
+    return () => {
+      unsubscribers.forEach((unsub) => unsub());
+    };
+  }, [chats, currentUser?.uid, handleOpenChat]);
 
   // Real-time 24-hour Text Stories listener
   useEffect(() => {

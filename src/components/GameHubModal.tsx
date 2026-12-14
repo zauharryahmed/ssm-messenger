@@ -9,6 +9,7 @@ import {
   Gamepad2,
   LayoutGrid,
   RotateCcw,
+  Swords,
   Users,
   Volume2,
   VolumeX,
@@ -16,28 +17,43 @@ import {
 } from 'lucide-react';
 import { db, isFirebaseConfigured } from '../firebase.js';
 import type {
+  BattlePetSnapshot,
   GameInvite,
+  PetBattleActionType,
+  PetBattleLastAction,
   PinDirectoryEntry,
   TicTacToeCell,
+  TicTacToeWinner,
   UserPet,
   UserProfile,
 } from '../types/chat';
 import {
   acceptGameInvite,
+  acceptPetBattleInvite,
   cancelGameInvite,
   createGameInvite,
+  createPetBattleInvite,
   declineGameInvite,
   finishGameInvite,
   makeTicTacToeMove,
+  rematchPetBattleGame,
   rematchTicTacToeGame,
   saveUserPet,
+  submitPetBattleMove,
 } from '../services/ssmService';
 import { isContactEffectivelyOnline } from '../utils/presenceUtils';
 import {
+  applyPetDecay,
   applyPetXpAndCoins,
   createDefaultPet,
   normalizePet,
 } from '../utils/petUtils';
+import {
+  buildBattlePetSnapshot,
+  chooseMonsterBotAction,
+  createWildMonster,
+  resolveBattleTurn,
+} from '../utils/petBattleUtils';
 import {
   EMPTY_TICTACTOE_BOARD,
   MEMORY_LEVELS,
@@ -45,6 +61,7 @@ import {
   createMemoryDeck,
   evaluateTicTacToe,
   playGameTone,
+  startBattleBgm,
   startGameBgm,
   stopGameBgm,
   unlockGameAudio,
@@ -52,6 +69,7 @@ import {
   type MemoryCardItem,
 } from '../utils/ticTacToeUtils';
 import { Avatar } from './Avatar';
+import { PetBattleArena } from './PetBattleArena';
 
 interface GameHubModalProps {
   isOpen: boolean;
@@ -139,6 +157,28 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
   >('playing');
   const mismatchTimerRef = useRef<number | null>(null);
 
+  // Pet Battle (Adu Pet) Solo Bot State
+  interface SoloPetBattleState {
+    playerPet: BattlePetSnapshot;
+    monsterPet: BattlePetSnapshot;
+    playerHp: number;
+    monsterHp: number;
+    playerCooldown: number;
+    monsterCooldown: number;
+    playerDefending: boolean;
+    monsterDefending: boolean;
+    turn: 'player' | 'bot';
+    lastAction: PetBattleLastAction | null;
+    lastLog: string;
+    winner: 'player' | 'bot' | null;
+    seq: number;
+  }
+
+  const [petBattleSoloActive, setPetBattleSoloActive] = useState(false);
+  const [soloBattle, setSoloBattle] = useState<SoloPetBattleState | null>(null);
+  const soloBattleScoredRef = useRef<boolean>(false);
+  const lastMultiBattleWinnerRef = useRef<string | null>(null);
+
   // Lobby Invite & Presence State
   const [presenceByPin, setPresenceByPin] = useState<Record<string, PinDirectoryEntry>>({});
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
@@ -165,8 +205,8 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
   const soloEvaluation = useMemo(() => evaluateTicTacToe(soloBoard), [soloBoard]);
   const multiEvaluation = useMemo(
     () =>
-      activeGame
-        ? evaluateTicTacToe(activeGame.board)
+      activeGame && activeGame.gameType === 'tictactoe'
+        ? evaluateTicTacToe(activeGame.board ?? EMPTY_TICTACTOE_BOARD)
         : { winner: null, line: null },
     [activeGame]
   );
@@ -260,8 +300,9 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
         ? fromUser
         : petStateRef.current;
     const nextNow = Math.max(Date.now(), prev.lastUpdated + 1);
+    const decayedBase = applyPetDecay(prev, nextNow).pet;
     const nextPet = normalizePet(
-      applyPetXpAndCoins(prev, xpGain, coinsGain, nextNow).pet,
+      applyPetXpAndCoins(decayedBase, xpGain, coinsGain, nextNow).pet,
       nextNow
     );
     petStateRef.current = nextPet;
@@ -274,6 +315,15 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
       setRewardToast(null);
       rewardToastTimerRef.current = null;
     }, 3000);
+  };
+
+  const getLatestPetSnapshot = (): BattlePetSnapshot => {
+    const fromUser = currentUser.pet ? normalizePet(currentUser.pet) : null;
+    const latest =
+      fromUser && fromUser.lastUpdated > petStateRef.current.lastUpdated
+        ? fromUser
+        : petStateRef.current;
+    return buildBattlePetSnapshot(latest);
   };
 
   // Sync pet state with Firestore snapshot when modal is open or user profile updates
@@ -295,19 +345,43 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
       setLobbyError(null);
       setSoloActive(false);
       setMemoryActive(false);
+      setPetBattleSoloActive(false);
+      setSoloBattle(null);
       setIsCheckingMismatch(false);
       stopGameBgm();
     }
   }, [isOpen]);
 
-  // Manage background music while inside an active Arena (Tic-Tac-Toe or Tebak Gambar)
-  const isInArena =
+  // Manage background music (battle chiptune vs calm marimba)
+  const isInPetBattleArena =
     isOpen &&
-    (soloActive || memoryActive || Boolean(activeGame && activeGame.status !== 'finished'));
+    ((petBattleSoloActive && !activeGame) ||
+      Boolean(
+        activeGame &&
+          activeGame.gameType === 'petbattle' &&
+          activeGame.status !== 'finished'
+      ));
+
+  const isInRegularArena =
+    isOpen &&
+    !isInPetBattleArena &&
+    (soloActive ||
+      memoryActive ||
+      Boolean(
+        activeGame &&
+          activeGame.gameType === 'tictactoe' &&
+          activeGame.status !== 'finished'
+      ));
 
   useEffect(() => {
-    if (isInArena && isSoundEnabled && document.visibilityState === 'visible') {
-      startGameBgm();
+    if (isSoundEnabled && document.visibilityState === 'visible') {
+      if (isInPetBattleArena) {
+        startBattleBgm();
+      } else if (isInRegularArena) {
+        startGameBgm();
+      } else {
+        stopGameBgm();
+      }
     } else {
       stopGameBgm();
     }
@@ -315,9 +389,14 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'hidden') {
         stopGameBgm();
-      } else if (isInArena && isSoundEnabled) {
-        unlockGameAudio();
-        startGameBgm();
+      } else if (isSoundEnabled) {
+        if (isInPetBattleArena) {
+          unlockGameAudio();
+          startBattleBgm();
+        } else if (isInRegularArena) {
+          unlockGameAudio();
+          startGameBgm();
+        }
       }
     };
 
@@ -325,13 +404,15 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [isInArena, isSoundEnabled]);
+  }, [isInPetBattleArena, isInRegularArena, isSoundEnabled]);
 
   useEffect(() => {
     if (activeGame) {
       clearMismatchTimer();
       setMemoryActive(false);
       setSoloActive(false);
+      setPetBattleSoloActive(false);
+      setSoloBattle(null);
       setIsCheckingMismatch(false);
     }
   }, [activeGame]);
@@ -344,7 +425,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     };
   }, []);
 
-  // Bot turn timer (~400ms delay)
+  // Tic-Tac-Toe Bot turn timer (~400ms delay)
   useEffect(() => {
     if (!isOpen || !soloActive || activeGame) return;
     if (soloTurn !== 'O' || soloEvaluation.winner !== null) return;
@@ -368,7 +449,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     return () => window.clearTimeout(timerId);
   }, [isOpen, soloActive, activeGame, soloTurn, soloBoard, botDifficulty, soloEvaluation.winner, isSoundEnabled]);
 
-  // Solo match end sound, score update & My Pet reaction/reward
+  // Solo Tic-Tac-Toe match end sound, score update & My Pet reaction/reward
   useEffect(() => {
     if (!soloActive || !soloEvaluation.winner) {
       soloLastScoredRef.current = null;
@@ -392,24 +473,94 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     }
   }, [soloActive, soloBoard, soloEvaluation.winner, isSoundEnabled]);
 
-  // Multiplayer opponent move SFX & match end fanfare
+  // Solo Pet Battle Monster Bot turn timer (~750ms delay)
   useEffect(() => {
-    if (!activeGame) {
+    if (!isOpen || !petBattleSoloActive || activeGame || !soloBattle) return;
+    if (soloBattle.turn !== 'bot' || soloBattle.winner !== null) return;
+
+    const timerId = window.setTimeout(() => {
+      setSoloBattle((prev) => {
+        if (!prev || prev.turn !== 'bot' || prev.winner !== null) return prev;
+        const botAction = chooseMonsterBotAction({
+          botHp: prev.monsterHp,
+          botMaxHp: prev.monsterPet.maxHp,
+          botCooldown: prev.monsterCooldown,
+          playerCooldown: prev.playerCooldown,
+        });
+        const nextSeq = prev.seq + 1;
+        const res = resolveBattleTurn({
+          attacker: prev.monsterPet,
+          defender: prev.playerPet,
+          attackerHp: prev.monsterHp,
+          defenderHp: prev.playerHp,
+          attackerCooldown: prev.monsterCooldown,
+          defenderDefending: prev.playerDefending,
+          action: botAction,
+          actorUid: 'wild_monster',
+          actorSide: 'right',
+          seq: nextSeq,
+        });
+
+        return {
+          ...prev,
+          monsterHp: res.nextAttackerHp,
+          playerHp: res.nextDefenderHp,
+          monsterCooldown: res.nextAttackerCooldown,
+          monsterDefending: res.nextAttackerDefending,
+          playerDefending: res.nextDefenderDefending,
+          lastAction: res.lastAction,
+          lastLog: res.logText,
+          seq: nextSeq,
+          winner: res.attackerWon ? 'bot' : null,
+          turn: res.attackerWon ? 'bot' : 'player',
+        };
+      });
+    }, 750);
+
+    return () => window.clearTimeout(timerId);
+  }, [isOpen, petBattleSoloActive, activeGame, soloBattle]);
+
+  // Solo Pet Battle end sound & reward (+15 XP & +15 Koin on win)
+  useEffect(() => {
+    if (!petBattleSoloActive || !soloBattle?.winner) {
+      soloBattleScoredRef.current = false;
+      return;
+    }
+    if (soloBattleScoredRef.current) return;
+    soloBattleScoredRef.current = true;
+
+    const didWin = soloBattle.winner === 'player';
+    const timerId = window.setTimeout(() => {
+      if (isSoundEnabled) {
+        playGameTone(didWin ? 'win' : 'lose');
+      }
+      if (didWin) {
+        awardPetForWin(15, 15);
+      }
+    }, 420);
+
+    return () => window.clearTimeout(timerId);
+  }, [petBattleSoloActive, soloBattle?.winner, isSoundEnabled]);
+
+  // Multiplayer Tic-Tac-Toe opponent move SFX & match end fanfare
+  useEffect(() => {
+    if (!activeGame || activeGame.gameType !== 'tictactoe') {
       lastMultiWinnerRef.current = null;
       prevMultiBoardRef.current = null;
       lastLocalBoardSigRef.current = null;
       return;
     }
 
+    const board = activeGame.board ?? EMPTY_TICTACTOE_BOARD;
     const prev = prevMultiBoardRef.current;
-    const currentSig = `${activeGame.id}:${activeGame.board.join(',')}`;
+    const currentSig = `${activeGame.id}:${board.join(',')}`;
     if (prev && prev.id === activeGame.id) {
       let changedSymbol: 'X' | 'O' | null = null;
       let diffCount = 0;
       for (let i = 0; i < 9; i++) {
-        if (prev.board[i] === '' && activeGame.board[i] !== '') {
+        if (prev.board[i] === '' && board[i] !== '') {
           diffCount += 1;
-          changedSymbol = activeGame.board[i] as 'X' | 'O';
+          changedSymbol = board[i] as 'X' | 'O';
         }
       }
 
@@ -423,14 +574,14 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
         playGameTone(changedSymbol === 'X' ? 'moveX' : 'moveO');
       }
     }
-    prevMultiBoardRef.current = { id: activeGame.id, board: [...activeGame.board] };
+    prevMultiBoardRef.current = { id: activeGame.id, board: [...board] };
 
     if (!activeGame.winner) {
       lastMultiWinnerRef.current = null;
       return;
     }
 
-    const sig = `${activeGame.id}:${activeGame.board.join(',')}:${activeGame.winner}`;
+    const sig = `${activeGame.id}:${board.join(',')}:${activeGame.winner}`;
     if (lastMultiWinnerRef.current === sig) return;
     lastMultiWinnerRef.current = sig;
 
@@ -443,6 +594,30 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     } else {
       if (isSoundEnabled) playGameTone('lose');
     }
+  }, [activeGame, currentUser.uid, isSoundEnabled]);
+
+  // Multiplayer Pet Battle end sound & reward (+30 XP & +25 Koin on win)
+  useEffect(() => {
+    if (!activeGame || activeGame.gameType !== 'petbattle' || !activeGame.winner) {
+      lastMultiBattleWinnerRef.current = null;
+      return;
+    }
+
+    const sig = `${activeGame.id}:${activeGame.winner}`;
+    if (lastMultiBattleWinnerRef.current === sig) return;
+    lastMultiBattleWinnerRef.current = sig;
+
+    const didWin = activeGame.winner === currentUser.uid;
+    const timerId = window.setTimeout(() => {
+      if (isSoundEnabled) {
+        playGameTone(didWin ? 'win' : 'lose');
+      }
+      if (didWin) {
+        awardPetForWin(30, 25);
+      }
+    }, 420);
+
+    return () => window.clearTimeout(timerId);
   }, [activeGame, currentUser.uid, isSoundEnabled]);
 
   if (!isOpen) return null;
@@ -600,6 +775,74 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     }
   };
 
+  const startSoloPetBattle = () => {
+    unlockGameAudio();
+    const playerPet = getLatestPetSnapshot();
+    const monsterPet = createWildMonster(playerPet.level);
+    soloBattleScoredRef.current = false;
+    setSoloBattle({
+      playerPet,
+      monsterPet,
+      playerHp: playerPet.maxHp,
+      monsterHp: monsterPet.maxHp,
+      playerCooldown: 0,
+      monsterCooldown: 0,
+      playerDefending: false,
+      monsterDefending: false,
+      turn: 'player',
+      lastAction: null,
+      lastLog: `${monsterPet.name} muncul! Siapkan ${playerPet.name}!`,
+      winner: null,
+      seq: 0,
+    });
+    setSoloActive(false);
+    setMemoryActive(false);
+    setPetBattleSoloActive(true);
+    setLobbyError(null);
+    if (isSoundEnabled) {
+      startBattleBgm();
+    }
+  };
+
+  const handleSoloBattleAction = (action: PetBattleActionType) => {
+    if (!petBattleSoloActive || !soloBattle) return;
+    if (soloBattle.turn !== 'player' || soloBattle.winner !== null) return;
+    if (action === 'special' && soloBattle.playerCooldown > 0) return;
+
+    unlockGameAudio();
+    if (isSoundEnabled) {
+      startBattleBgm();
+    }
+
+    const nextSeq = soloBattle.seq + 1;
+    const res = resolveBattleTurn({
+      attacker: soloBattle.playerPet,
+      defender: soloBattle.monsterPet,
+      attackerHp: soloBattle.playerHp,
+      defenderHp: soloBattle.monsterHp,
+      attackerCooldown: soloBattle.playerCooldown,
+      defenderDefending: soloBattle.monsterDefending,
+      action,
+      actorUid: currentUser.uid,
+      actorSide: 'left',
+      seq: nextSeq,
+    });
+
+    setSoloBattle({
+      ...soloBattle,
+      playerHp: res.nextAttackerHp,
+      monsterHp: res.nextDefenderHp,
+      playerCooldown: res.nextAttackerCooldown,
+      playerDefending: res.nextAttackerDefending,
+      monsterDefending: res.nextDefenderDefending,
+      lastAction: res.lastAction,
+      lastLog: res.logText,
+      seq: nextSeq,
+      winner: res.attackerWon ? 'player' : null,
+      turn: res.attackerWon ? 'player' : 'bot',
+    });
+  };
+
   const handleInviteFriend = async (target: {
     uid: string;
     displayName: string;
@@ -617,6 +860,24 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     }
   };
 
+  const handleInvitePetBattleFriend = async (target: {
+    uid: string;
+    displayName: string;
+    photoURL?: string | null;
+  }) => {
+    unlockGameAudio();
+    setLobbyError(null);
+    setInvitingUid(target.uid);
+    try {
+      const player1Pet = getLatestPetSnapshot();
+      await createPetBattleInvite(currentUser, target, player1Pet);
+    } catch (err) {
+      setLobbyError(err instanceof Error ? err.message : 'Gagal mengirim undangan Adu Pet.');
+    } finally {
+      setInvitingUid(null);
+    }
+  };
+
   const handleCancelPendingInvite = async () => {
     if (!outgoingPendingInvite) return;
     setProcessingInviteId(outgoingPendingInvite.id);
@@ -629,14 +890,22 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     }
   };
 
-  const handleAcceptInvite = async (inviteId: string) => {
+  const handleAcceptInvite = async (invite: GameInvite) => {
     unlockGameAudio();
-    setProcessingInviteId(inviteId);
+    setProcessingInviteId(invite.id);
     setLobbyError(null);
     try {
-      await acceptGameInvite(inviteId);
-      if (isSoundEnabled) {
-        startGameBgm();
+      if (invite.gameType === 'petbattle') {
+        const player2Pet = getLatestPetSnapshot();
+        await acceptPetBattleInvite(invite.id, player2Pet);
+        if (isSoundEnabled) {
+          startBattleBgm();
+        }
+      } else {
+        await acceptGameInvite(invite.id);
+        if (isSoundEnabled) {
+          startGameBgm();
+        }
       }
     } catch (err) {
       setLobbyError(err instanceof Error ? err.message : 'Gagal menerima undangan.');
@@ -658,21 +927,23 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
   };
 
   const handleMultiCellClick = async (index: number) => {
-    if (!activeGame || submittingMove) return;
+    if (!activeGame || activeGame.gameType !== 'tictactoe' || submittingMove) return;
     if (activeGame.status !== 'playing' || activeGame.winner !== null) return;
     if (activeGame.turn !== currentUser.uid) return;
-    if (activeGame.board[index] !== '') return;
+    const currentBoard = activeGame.board ?? EMPTY_TICTACTOE_BOARD;
+    if (currentBoard[index] !== '') return;
 
     unlockGameAudio();
     if (isSoundEnabled) {
       startGameBgm();
     }
 
-    const mySymbol: 'X' | 'O' = activeGame.playerX === currentUser.uid ? 'X' : 'O';
-    const opponentUid =
-      activeGame.playerX === currentUser.uid ? activeGame.playerO : activeGame.playerX;
+    const playerX = activeGame.playerX ?? activeGame.fromUid;
+    const playerO = activeGame.playerO ?? activeGame.toUid;
+    const mySymbol: 'X' | 'O' = playerX === currentUser.uid ? 'X' : 'O';
+    const opponentUid = playerX === currentUser.uid ? playerO : playerX;
 
-    const nextBoard: TicTacToeCell[] = [...activeGame.board];
+    const nextBoard: TicTacToeCell[] = [...currentBoard];
     nextBoard[index] = mySymbol;
 
     lastLocalBoardSigRef.current = `${activeGame.id}:${nextBoard.join(',')}`;
@@ -698,16 +969,93 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
   };
 
   const handleMultiRematch = async () => {
-    if (!activeGame || submittingMove) return;
+    if (!activeGame || activeGame.gameType !== 'tictactoe' || submittingMove) return;
     unlockGameAudio();
     setSubmittingMove(true);
     try {
-      // Alternate or start with current winner's opponent / playerX
-      const nextStarter =
-        activeGame.winner === 'X' ? activeGame.playerO : activeGame.playerX;
+      const playerX = activeGame.playerX ?? activeGame.fromUid;
+      const playerO = activeGame.playerO ?? activeGame.toUid;
+      const nextStarter = activeGame.winner === 'X' ? playerO : playerX;
       await rematchTicTacToeGame(activeGame, nextStarter);
     } catch (err) {
       setLobbyError(err instanceof Error ? err.message : 'Gagal memulai ulang.');
+    } finally {
+      setSubmittingMove(false);
+    }
+  };
+
+  const handleMultiPetBattleAction = async (action: PetBattleActionType) => {
+    if (!activeGame || activeGame.gameType !== 'petbattle' || submittingMove) return;
+    if (activeGame.status !== 'playing' || activeGame.winner !== null) return;
+    if (activeGame.turn !== currentUser.uid) return;
+    if (!activeGame.player1Pet || !activeGame.player2Pet) return;
+
+    const isP1 = activeGame.fromUid === currentUser.uid;
+    const myCooldown = isP1 ? (activeGame.cooldown1 ?? 0) : (activeGame.cooldown2 ?? 0);
+    if (action === 'special' && myCooldown > 0) return;
+
+    unlockGameAudio();
+    if (isSoundEnabled) {
+      startBattleBgm();
+    }
+
+    const attacker = isP1 ? activeGame.player1Pet : activeGame.player2Pet;
+    const defender = isP1 ? activeGame.player2Pet : activeGame.player1Pet;
+    const attackerHp = isP1 ? (activeGame.hp1 ?? attacker.maxHp) : (activeGame.hp2 ?? attacker.maxHp);
+    const defenderHp = isP1 ? (activeGame.hp2 ?? defender.maxHp) : (activeGame.hp1 ?? defender.maxHp);
+    const defenderDefending = isP1 ? Boolean(activeGame.defending2) : Boolean(activeGame.defending1);
+    const opponentUid = isP1 ? activeGame.toUid : activeGame.fromUid;
+    const nextSeq = (activeGame.lastAction?.seq ?? 0) + 1;
+
+    const res = resolveBattleTurn({
+      attacker,
+      defender,
+      attackerHp,
+      defenderHp,
+      attackerCooldown: myCooldown,
+      defenderDefending,
+      action,
+      actorUid: currentUser.uid,
+      actorSide: isP1 ? 'left' : 'right',
+      seq: nextSeq,
+    });
+
+    setSubmittingMove(true);
+    try {
+      await submitPetBattleMove(activeGame.id, {
+        hp1: isP1 ? res.nextAttackerHp : res.nextDefenderHp,
+        hp2: isP1 ? res.nextDefenderHp : res.nextAttackerHp,
+        cooldown1: isP1 ? res.nextAttackerCooldown : (activeGame.cooldown1 ?? 0),
+        cooldown2: isP1 ? (activeGame.cooldown2 ?? 0) : res.nextAttackerCooldown,
+        defending1: isP1 ? res.nextAttackerDefending : res.nextDefenderDefending,
+        defending2: isP1 ? res.nextDefenderDefending : res.nextAttackerDefending,
+        turn: res.attackerWon ? currentUser.uid : opponentUid,
+        winner: res.attackerWon ? currentUser.uid : null,
+        lastAction: res.lastAction,
+        lastLog: res.logText,
+      });
+    } catch (err) {
+      setLobbyError(err instanceof Error ? err.message : 'Gagal mengirim aksi duel.');
+    } finally {
+      setSubmittingMove(false);
+    }
+  };
+
+  const handleMultiPetBattleRematch = async () => {
+    if (!activeGame || activeGame.gameType !== 'petbattle' || submittingMove) return;
+    if (!activeGame.player1Pet || !activeGame.player2Pet) return;
+    unlockGameAudio();
+    setSubmittingMove(true);
+    try {
+      const myLatest = getLatestPetSnapshot();
+      const isP1 = activeGame.fromUid === currentUser.uid;
+      const nextP1 = isP1 ? myLatest : activeGame.player1Pet;
+      const nextP2 = isP1 ? activeGame.player2Pet : myLatest;
+      const nextStarter =
+        activeGame.winner === activeGame.fromUid ? activeGame.toUid : activeGame.fromUid;
+      await rematchPetBattleGame(activeGame, nextP1, nextP2, nextStarter);
+    } catch (err) {
+      setLobbyError(err instanceof Error ? err.message : 'Gagal memulai duel ulang.');
     } finally {
       setSubmittingMove(false);
     }
@@ -829,7 +1177,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
 
         {/* 3x3 Interactive Board */}
         <div className="max-w-[300px] mx-auto grid grid-cols-3 gap-2.5 bg-[#E6ECE9] p-2.5 rounded-2xl">
-          {game.board.map((cell, idx) => {
+          {(game.board ?? EMPTY_TICTACTOE_BOARD).map((cell, idx) => {
             const isWinningCell = multiEvaluation.line?.includes(idx) ?? false;
             const canClick =
               !submittingMove &&
@@ -1231,10 +1579,14 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                       />
                       <div className="min-w-0">
                         <p className="text-xs font-bold text-[#111B21] truncate">
-                          Undangan Bermain Tic-Tac-Toe dari {invite.fromName}
+                          {invite.gameType === 'petbattle'
+                            ? `Undangan Adu Pet dari ${invite.fromName}`
+                            : `Undangan Bermain Tic-Tac-Toe dari ${invite.fromName}`}
                         </p>
                         <p className="text-[11px] text-[#54656F] mt-0.5">
-                          Tic-Tac-Toe 3x3 Real-Time
+                          {invite.gameType === 'petbattle'
+                            ? 'Duel My Pet Real-Time'
+                            : 'Tic-Tac-Toe 3x3 Real-Time'}
                         </p>
                       </div>
                     </div>
@@ -1242,7 +1594,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                       <button
                         type="button"
                         disabled={isBusy}
-                        onClick={() => void handleAcceptInvite(invite.id)}
+                        onClick={() => void handleAcceptInvite(invite)}
                         className="px-3 py-2 rounded-xl bg-[#25D366] hover:bg-[#1FB858] disabled:opacity-60 text-white text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
                       >
                         <Check className="w-3.5 h-3.5" />
@@ -1270,7 +1622,8 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
             <div className="flex items-center gap-2.5 min-w-0">
               <Clock className="w-5 h-5 text-amber-700 shrink-0" />
               <p className="text-xs font-semibold text-amber-950 truncate">
-                Menunggu {outgoingPendingInvite.toName} menerima undangan...
+                Menunggu {outgoingPendingInvite.toName} menerima undangan{' '}
+                {outgoingPendingInvite.gameType === 'petbattle' ? 'Adu Pet' : 'Tic-Tac-Toe'}...
               </p>
             </div>
             <button
@@ -1476,12 +1829,208 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
             </button>
           </section>
         </div>
+        {/* Game 3: Adu Pet (Pet Battle) */}
+        <div className="space-y-3">
+          <h3 className="text-xs font-bold text-[#54656F]">
+            03. Adu Pet (Pet Battle)
+          </h3>
+
+          {/* Solo vs Wild Monster */}
+          {(() => {
+            const myBattlePreview = buildBattlePetSnapshot(petState);
+            return (
+              <section className="rounded-2xl border border-[#E6ECE9] bg-[#F8FAFB] p-4 space-y-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-[#008069]/10 text-[#008069] flex items-center justify-center shrink-0">
+                    <Swords className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <h4 className="font-display text-sm font-bold text-[#111B21]">
+                        Lawan Monster Liar (Solo Bot)
+                      </h4>
+                      {myBattlePreview.isFitBonus && (
+                        <span className="text-[11px] font-bold text-amber-700 shrink-0">
+                          Bugar! +15% ATK 🔥
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-[#54656F] tabular-nums truncate">
+                      {myBattlePreview.name} (Lv. {myBattlePreview.level}) · HP {myBattlePreview.maxHp} · ATK {myBattlePreview.effectiveAtk}
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={startSoloPetBattle}
+                  className="w-full py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap min-h-[40px]"
+                >
+                  Lawan Monster Liar
+                </button>
+              </section>
+            );
+          })()}
+
+          {/* Multiplayer Pet Battle Invite Online Friend */}
+          <section className="rounded-2xl border border-[#E6ECE9] bg-white p-4 space-y-3.5">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-[#008069]/10 text-[#008069] flex items-center justify-center shrink-0">
+                <Users className="w-5 h-5" />
+              </div>
+              <div>
+                <h4 className="font-display text-sm font-bold text-[#111B21]">
+                  Undang Teman Adu Pet
+                </h4>
+                <p className="text-xs text-[#54656F]">
+                  Ajak pet milik teman yang sedang online untuk berduel
+                </p>
+              </div>
+            </div>
+
+            {(sortedFriendsWithPresence.length === 0 || onlineFriendsCount === 0) && (
+              <div className="rounded-xl bg-[#F8FAFB] border border-[#E6ECE9] px-3.5 py-3 text-xs text-[#54656F] leading-relaxed text-center">
+                Belum ada teman online. Lawan Monster Liar sambil menunggu temanmu masuk!
+              </div>
+            )}
+
+            {sortedFriendsWithPresence.length > 0 && (
+              <div className="divide-y divide-[#F0F2F5] max-h-48 overflow-y-auto ssm-scroll">
+                {sortedFriendsWithPresence.map(({ friend, isOnline }) => {
+                  const isWaitingThisFriend = outgoingPendingInvite?.toUid === friend.uid;
+                  const isInviting = invitingUid === friend.uid;
+                  const canInvite =
+                    isOnline &&
+                    !Boolean(outgoingPendingInvite) &&
+                    !isInviting;
+
+                  return (
+                    <div
+                      key={`pb-${friend.uid}`}
+                      className="py-2.5 flex items-center justify-between gap-3"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <Avatar
+                          name={friend.displayName}
+                          color={friend.avatarColor}
+                          photoURL={friend.photoURL}
+                          size="sm"
+                          isOnline={isOnline}
+                          showOnlineIndicator
+                        />
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-[#111B21] truncate">
+                            {friend.displayName}
+                          </p>
+                          <div className="flex items-center gap-1.5 mt-0.5">
+                            <span
+                              className={`w-2 h-2 rounded-full shrink-0 ${
+                                isOnline ? 'bg-[#25D366]' : 'bg-[#8696A0]'
+                              }`}
+                              aria-hidden="true"
+                            />
+                            <span
+                              className={`text-[11px] font-medium ${
+                                isOnline ? 'text-[#008069]' : 'text-[#667781]'
+                              }`}
+                            >
+                              {isOnline ? 'Online' : 'Offline'}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={!canInvite}
+                        onClick={() =>
+                          void handleInvitePetBattleFriend({
+                            uid: friend.uid,
+                            displayName: friend.displayName,
+                            photoURL: friend.photoURL ?? null,
+                          })
+                        }
+                        className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 min-h-[36px] ${
+                          !isOnline
+                            ? 'bg-[#F0F2F5] text-[#667781] cursor-not-allowed'
+                            : 'bg-[#008069] hover:bg-[#006B57] disabled:opacity-50 text-white cursor-pointer disabled:cursor-not-allowed'
+                        }`}
+                      >
+                        {!isOnline
+                          ? 'Offline'
+                          : isWaitingThisFriend
+                            ? 'Menunggu...'
+                            : isInviting
+                              ? 'Mengundang...'
+                              : 'Ajak Adu Pet'}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        </div>
       </div>
     );
   };
 
   const memoryCols =
     (MEMORY_LEVELS.find((l) => l.level === memoryLevel) || MEMORY_LEVELS[0]).cols;
+
+  const renderMultiplayerPetBattle = (game: GameInvite) => {
+    const isP1 = game.fromUid === currentUser.uid;
+    const p1Pet = game.player1Pet ?? getLatestPetSnapshot();
+    const p2Pet = game.player2Pet ?? p1Pet;
+    const leftPet = isP1 ? p1Pet : p2Pet;
+    const rightPet = isP1 ? p2Pet : p1Pet;
+    const leftHp = isP1 ? (game.hp1 ?? leftPet.maxHp) : (game.hp2 ?? leftPet.maxHp);
+    const rightHp = isP1 ? (game.hp2 ?? rightPet.maxHp) : (game.hp1 ?? rightPet.maxHp);
+    const leftCooldown = isP1 ? (game.cooldown1 ?? 0) : (game.cooldown2 ?? 0);
+    const rightCooldown = isP1 ? (game.cooldown2 ?? 0) : (game.cooldown1 ?? 0);
+    const leftDefending = isP1 ? Boolean(game.defending1) : Boolean(game.defending2);
+    const rightDefending = isP1 ? Boolean(game.defending2) : Boolean(game.defending1);
+    const opponentName = isP1 ? game.toName : game.fromName;
+    const isFinishedByExit = game.status === 'finished';
+    const isFinished = Boolean(game.winner) || isFinishedByExit;
+    const didIWin = game.winner === currentUser.uid;
+    const isMyTurn = game.status === 'playing' && !game.winner && game.turn === currentUser.uid;
+
+    // Remap actorSide relative to the local viewer (local player is always on left)
+    const mappedLastAction: PetBattleLastAction | null = game.lastAction
+      ? {
+          ...game.lastAction,
+          actorSide: game.lastAction.actorUid === currentUser.uid ? 'left' : 'right',
+        }
+      : null;
+
+    return (
+      <PetBattleArena
+        mode="multi"
+        leftPet={leftPet}
+        rightPet={rightPet}
+        leftHp={leftHp}
+        rightHp={rightHp}
+        leftCooldown={leftCooldown}
+        rightCooldown={rightCooldown}
+        leftDefending={leftDefending}
+        rightDefending={rightDefending}
+        leftOwnerLabel="Kamu"
+        rightOwnerLabel={opponentName}
+        isMyTurn={isMyTurn}
+        isFinished={isFinished}
+        isFinishedByExit={isFinishedByExit}
+        didIWin={didIWin}
+        lastAction={mappedLastAction}
+        lastLog={game.lastLog ?? 'Duel Pet dimulai!'}
+        submitting={submittingMove}
+        isSoundEnabled={isSoundEnabled}
+        onAction={(action) => void handleMultiPetBattleAction(action)}
+        onRematch={() => void handleMultiPetBattleRematch()}
+        onExit={() => void handleMultiExit()}
+      />
+    );
+  };
 
   return (
     <div
@@ -1498,7 +2047,9 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
 
       <div
         className={`relative z-10 w-full ${
-          memoryActive && !activeGame && !soloActive && memoryCols >= 5
+          (memoryActive && !activeGame && !soloActive && !petBattleSoloActive && memoryCols >= 5) ||
+          isInPetBattleArena ||
+          activeGame?.gameType === 'petbattle'
             ? 'max-w-lg'
             : 'max-w-md'
         } bg-white rounded-2xl shadow-2xl border border-black/5 overflow-hidden`}
@@ -1512,12 +2063,16 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
               className="font-display text-base font-semibold truncate"
             >
               {activeGame
-                ? 'Arena Tic-Tac-Toe'
-                : soloActive
-                  ? 'Tic-Tac-Toe Solo'
-                  : memoryActive
-                    ? 'Tebak Gambar Solo'
-                    : 'Arena Game SSM'}
+                ? activeGame.gameType === 'petbattle'
+                  ? 'Arena Adu Pet'
+                  : 'Arena Tic-Tac-Toe'
+                : petBattleSoloActive
+                  ? 'Adu Pet vs Monster Liar'
+                  : soloActive
+                    ? 'Tic-Tac-Toe Solo'
+                    : memoryActive
+                      ? 'Tebak Gambar Solo'
+                      : 'Arena Game SSM'}
             </h2>
           </div>
 
@@ -1560,6 +2115,8 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                 }
                 setSoloActive(false);
                 setMemoryActive(false);
+                setPetBattleSoloActive(false);
+                setSoloBattle(null);
                 onClose();
               }}
               aria-label="Tutup Arena Game"
@@ -1571,19 +2128,50 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
         </header>
 
         {activeGame
-          ? renderMultiplayerArena(activeGame)
-          : soloActive
-            ? renderSoloArena()
-            : memoryActive
-              ? renderMemoryArena()
-              : renderLobby()}
+          ? activeGame.gameType === 'petbattle'
+            ? renderMultiplayerPetBattle(activeGame)
+            : renderMultiplayerArena(activeGame)
+          : petBattleSoloActive && soloBattle
+            ? (
+              <PetBattleArena
+                mode="bot"
+                leftPet={soloBattle.playerPet}
+                rightPet={soloBattle.monsterPet}
+                leftHp={soloBattle.playerHp}
+                rightHp={soloBattle.monsterHp}
+                leftCooldown={soloBattle.playerCooldown}
+                rightCooldown={soloBattle.monsterCooldown}
+                leftDefending={soloBattle.playerDefending}
+                rightDefending={soloBattle.monsterDefending}
+                leftOwnerLabel="Kamu"
+                rightOwnerLabel="Monster Liar"
+                isMyTurn={soloBattle.turn === 'player'}
+                isBotThinking={soloBattle.turn === 'bot' && !soloBattle.winner}
+                isFinished={Boolean(soloBattle.winner)}
+                didIWin={soloBattle.winner === 'player'}
+                lastAction={soloBattle.lastAction}
+                lastLog={soloBattle.lastLog}
+                isSoundEnabled={isSoundEnabled}
+                onAction={handleSoloBattleAction}
+                onRematch={startSoloPetBattle}
+                onExit={() => {
+                  setPetBattleSoloActive(false);
+                  setSoloBattle(null);
+                }}
+              />
+            )
+            : soloActive
+              ? renderSoloArena()
+              : memoryActive
+                ? renderMemoryArena()
+                : renderLobby()}
 
         {/* Floating Non-Intrusive Pet XP/Coin Reward Toast */}
         {rewardToast && (
           <div
             role="status"
             aria-live="polite"
-            className="pointer-events-none absolute top-16 left-1/2 -translate-x-1/2 z-20 px-3.5 py-2 rounded-xl bg-[#111B21]/92 text-white text-xs font-semibold shadow-lg whitespace-nowrap"
+            className="pointer-events-none absolute top-16 left-1/2 -translate-x-1/2 z-30 px-3.5 py-2 rounded-xl bg-[#111B21]/92 text-white text-xs font-semibold shadow-lg whitespace-nowrap"
           >
             {rewardToast}
           </div>

@@ -231,7 +231,7 @@ service cloud.firestore {
         (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
     }
 
-    // 1c. Mini-Game Invites & Real-Time Tic-Tac-Toe Arena
+    // 1c. Mini-Game Invites & Real-Time Arenas (Tic-Tac-Toe & Pet Battle)
     match /gameInvites/{inviteId} {
       allow get: if isValidId(inviteId) && isSignedIn() && (
         resource == null ||
@@ -246,27 +246,58 @@ service cloud.firestore {
         incoming().fromUid == request.auth.uid &&
         incoming().toUid != request.auth.uid &&
         isValidId(incoming().toUid) &&
-        incoming().gameType == 'tictactoe' &&
         incoming().status == 'pending' &&
-        incoming().playerX == request.auth.uid &&
-        incoming().playerO == incoming().toUid &&
         incoming().turn == request.auth.uid &&
         incoming().winner == null &&
-        incoming().board is list &&
-        incoming().board.size() == 9 &&
-        incoming().createdAt == request.time;
+        incoming().createdAt == request.time &&
+        (
+          (
+            incoming().gameType == 'tictactoe' &&
+            incoming().playerX == request.auth.uid &&
+            incoming().playerO == incoming().toUid &&
+            incoming().board is list &&
+            incoming().board.size() == 9
+          ) ||
+          (
+            incoming().gameType == 'petbattle' &&
+            incoming().player1Pet is map &&
+            incoming().hp1 is int && incoming().hp1 > 0 &&
+            incoming().hp2 is int && incoming().hp2 >= 0 &&
+            incoming().cooldown1 is int && incoming().cooldown1 >= 0 &&
+            incoming().cooldown2 is int && incoming().cooldown2 >= 0 &&
+            incoming().defending1 is bool &&
+            incoming().defending2 is bool
+          )
+        );
       allow update: if isValidId(inviteId) && isSignedIn() &&
         (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid) &&
         incoming().fromUid == existing().fromUid &&
         incoming().toUid == existing().toUid &&
-        incoming().playerX == existing().playerX &&
-        incoming().playerO == existing().playerO &&
         incoming().gameType == existing().gameType &&
-        incoming().board is list &&
-        incoming().board.size() == 9 &&
         incoming().status in ['pending', 'playing', 'finished', 'declined'] &&
-        (incoming().winner == null || incoming().winner in ['X', 'O', 'draw']) &&
-        (incoming().turn == incoming().playerX || incoming().turn == incoming().playerO);
+        (
+          (
+            existing().gameType == 'tictactoe' &&
+            incoming().playerX == existing().playerX &&
+            incoming().playerO == existing().playerO &&
+            incoming().board is list &&
+            incoming().board.size() == 9 &&
+            (incoming().winner == null || incoming().winner in ['X', 'O', 'draw']) &&
+            (incoming().turn == incoming().playerX || incoming().turn == incoming().playerO)
+          ) ||
+          (
+            existing().gameType == 'petbattle' &&
+            incoming().player1Pet is map &&
+            incoming().hp1 is int && incoming().hp1 >= 0 &&
+            incoming().hp2 is int && incoming().hp2 >= 0 &&
+            incoming().cooldown1 is int && incoming().cooldown1 >= 0 &&
+            incoming().cooldown2 is int && incoming().cooldown2 >= 0 &&
+            incoming().defending1 is bool &&
+            incoming().defending2 is bool &&
+            (incoming().winner == null || incoming().winner == incoming().fromUid || incoming().winner == incoming().toUid) &&
+            (incoming().turn == incoming().fromUid || incoming().turn == incoming().toUid)
+          )
+        );
       allow delete: if isValidId(inviteId) && isSignedIn() &&
         (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
     }

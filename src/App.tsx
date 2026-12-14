@@ -15,11 +15,13 @@ import { auth, db, isFirebaseConfigured } from './firebase.js';
 import type { ChatMessage, ChatThread, FriendRequest, GameInvite, StoryGroup, TextStory, UserProfile } from './types/chat';
 import {
   acceptGameInvite,
+  acceptPetBattleInvite,
   declineGameInvite,
   ensureUserProfile,
   saveAppMintPushRegistration,
   updatePresence,
 } from './services/ssmService';
+import { buildBattlePetSnapshot } from './utils/petBattleUtils';
 import { OperationType, handleFirestoreError } from './utils/firestoreErrors';
 import {
   playNotificationSound,
@@ -1328,7 +1330,9 @@ function MessengerApp() {
               size="sm"
             />
             <p className="text-xs font-semibold text-[#111B21] line-clamp-2 leading-snug">
-              Undangan Bermain Tic-Tac-Toe dari {pendingIncomingGameInvites[0].fromName}
+              {pendingIncomingGameInvites[0].gameType === 'petbattle'
+                ? `Undangan Adu Pet dari ${pendingIncomingGameInvites[0].fromName}`
+                : `Undangan Bermain Tic-Tac-Toe dari ${pendingIncomingGameInvites[0].fromName}`}
             </p>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
@@ -1337,10 +1341,15 @@ function MessengerApp() {
               disabled={bannerProcessingId === pendingIncomingGameInvites[0].id}
               onClick={async () => {
                 unlockGameAudio();
-                const inviteId = pendingIncomingGameInvites[0].id;
-                setBannerProcessingId(inviteId);
+                const invite = pendingIncomingGameInvites[0];
+                setBannerProcessingId(invite.id);
                 try {
-                  await acceptGameInvite(inviteId);
+                  if (invite.gameType === 'petbattle') {
+                    const myBattlePet = buildBattlePetSnapshot(currentUser?.pet);
+                    await acceptPetBattleInvite(invite.id, myBattlePet);
+                  } else {
+                    await acceptGameInvite(invite.id);
+                  }
                 } finally {
                   setBannerProcessingId(null);
                 }

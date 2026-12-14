@@ -1,7 +1,329 @@
 import React from 'react';
 import type { PetSpecies } from '../types/chat';
+import type { PetSceneId, PetTimeOfDay } from '../utils/petUtils';
 
-export const PetRoomBackground: React.FC = () => {
+interface PetHabitatBackgroundProps {
+  scene: PetSceneId;
+  timeOfDay: PetTimeOfDay;
+}
+
+function renderSkyArtwork(timeOfDay: PetTimeOfDay, skyId: string) {
+  if (timeOfDay === 'morning') {
+    return (
+      <g>
+        <rect x="0" y="0" width="360" height="190" fill={`url(#${skyId})`} />
+        {/* Warm Morning Sunrise Low on Horizon */}
+        <circle cx="285" cy="94" r="24" fill="#FDE047" opacity="0.35" />
+        <circle cx="285" cy="94" r="15" fill="#FEF08A" />
+        {/* Wispy Morning Clouds */}
+        <path
+          d="M42 40c0-4 3.5-7 7.5-7 1.4 0 2.7.4 3.8 1 1.6-3 4.8-5 8.5-5 5.1 0 9.3 3.9 9.7 8.9 2.6.6 4.5 2.8 4.5 5.5 0 3.1-2.5 5.6-5.7 5.6H48c-3.3 0-6-2.5-6-5.5z"
+          fill="#FFFFFF"
+          opacity="0.82"
+        />
+        <path
+          d="M168 30c0-3 2.7-5.5 6-5.5 1.1 0 2.2.3 3.1.8 1.2-2.4 3.8-4 6.7-4 4.1 0 7.5 3.1 7.8 7 2 .5 3.4 2.2 3.4 4.3 0 2.4-2 4.4-4.5 4.4H173c-2.8 0-5-2-5-4.5z"
+          fill="#FFFFFF"
+          opacity="0.72"
+        />
+      </g>
+    );
+  }
+
+  if (timeOfDay === 'day') {
+    return (
+      <g>
+        <rect x="0" y="0" width="360" height="190" fill={`url(#${skyId})`} />
+        {/* Bright High Daytime Sun */}
+        <circle cx="294" cy="34" r="22" fill="#FEF08A" opacity="0.38" />
+        <circle cx="294" cy="34" r="14" fill="#FDE047" />
+        {/* Fluffy Daytime Clouds */}
+        <path
+          d="M52 46c0-4.5 3.8-8 8.5-8 1.6 0 3 .4 4.2 1.1 1.8-3.4 5.5-5.6 9.6-5.6 5.8 0 10.6 4.4 11 10 3 .7 5.2 3.2 5.2 6.3 0 3.5-2.9 6.2-6.5 6.2H59c-3.9 0-7-2.8-7-6.3z"
+          fill="#FFFFFF"
+          opacity="0.95"
+        />
+        <path
+          d="M178 36c0-3.5 3-6.2 6.8-6.2 1.2 0 2.4.3 3.3.9 1.4-2.7 4.3-4.4 7.6-4.4 4.6 0 8.4 3.4 8.7 7.8 2.4.5 4.1 2.5 4.1 4.9 0 2.8-2.3 5-5.1 5h-20c-3 0-5.4-2.2-5.4-5z"
+          fill="#FFFFFF"
+          opacity="0.9"
+        />
+      </g>
+    );
+  }
+
+  if (timeOfDay === 'sunset') {
+    return (
+      <g>
+        <rect x="0" y="0" width="360" height="190" fill={`url(#${skyId})`} />
+        {/* Warm Sunset Sun Low Near Horizon */}
+        <circle cx="272" cy="96" r="28" fill="#FB923C" opacity="0.35" />
+        <circle cx="272" cy="96" r="17" fill="#F97316" />
+        <circle cx="272" cy="96" r="11" fill="#FDE047" />
+        {/* Golden-Tinted Sunset Clouds */}
+        <path
+          d="M46 44c0-4 3.5-7 7.5-7 1.4 0 2.7.4 3.8 1 1.6-3 4.8-5 8.5-5 5.1 0 9.3 3.9 9.7 8.9 2.6.6 4.5 2.8 4.5 5.5 0 3.1-2.5 5.6-5.7 5.6H52c-3.3 0-6-2.5-6-5.5z"
+          fill="#FED7AA"
+          opacity="0.72"
+        />
+        <path
+          d="M174 56c0-3.2 2.8-5.8 6.2-5.8 1.2 0 2.2.3 3.1.8 1.3-2.5 4-4.1 7-4.1 4.2 0 7.7 3.2 8 7.3 2.1.5 3.7 2.3 3.7 4.5 0 2.5-2.1 4.5-4.7 4.5h-18c-2.9 0-5.3-2-5.3-4.6z"
+          fill="#FDBA74"
+          opacity="0.65"
+        />
+      </g>
+    );
+  }
+
+  // night
+  return (
+    <g>
+      <rect x="0" y="0" width="360" height="190" fill={`url(#${skyId})`} />
+      {/* Crescent Moon */}
+      <circle cx="288" cy="36" r="22" fill="#FEF08A" opacity="0.16" />
+      <path
+        d="M293 23a13 13 0 1 0 11 19.5A10.5 10.5 0 0 1 293 23z"
+        fill="#FEF9C3"
+      />
+      {/* Twinkling Stars */}
+      <g fill="#FEF9C3">
+        <circle cx="48" cy="28" r="1.6" className="ssm-star-twinkle" />
+        <circle cx="88" cy="48" r="1.3" className="ssm-star-twinkle-delay" />
+        <circle cx="132" cy="24" r="1.8" className="ssm-star-twinkle" />
+        <circle cx="168" cy="52" r="1.2" className="ssm-star-twinkle-delay" />
+        <circle cx="212" cy="28" r="1.6" className="ssm-star-twinkle" />
+        <circle cx="246" cy="46" r="1.4" className="ssm-star-twinkle-delay" />
+        <circle cx="328" cy="54" r="1.5" className="ssm-star-twinkle" />
+        <path d="M104 20l1.2 3.2 3.2 1.2-3.2 1.2-1.2 3.2-1.2-3.2-3.2-1.2 3.2-1.2z" className="ssm-star-twinkle-delay" />
+        <path d="M254 20l1 2.8 2.8 1-2.8 1-1 2.8-1-2.8-2.8-1 2.8-1z" className="ssm-star-twinkle" />
+      </g>
+    </g>
+  );
+}
+
+export const PetHabitatBackground: React.FC<PetHabitatBackgroundProps> = ({
+  scene,
+  timeOfDay,
+}) => {
+  const isNight = timeOfDay === 'night';
+  const isSunset = timeOfDay === 'sunset';
+
+  const skyTop =
+    timeOfDay === 'morning'
+      ? '#7DD3FC'
+      : timeOfDay === 'day'
+        ? '#38BDF8'
+        : timeOfDay === 'sunset'
+          ? '#6D28D9'
+          : '#0F172A';
+
+  const skyMid =
+    timeOfDay === 'morning'
+      ? '#BAE6FD'
+      : timeOfDay === 'day'
+        ? '#7DD3FC'
+        : timeOfDay === 'sunset'
+          ? '#EA580C'
+          : '#1E3A8A';
+
+  const skyBottom =
+    timeOfDay === 'morning'
+      ? '#FEF3C7'
+      : timeOfDay === 'day'
+        ? '#E0F2FE'
+        : timeOfDay === 'sunset'
+          ? '#FDE047'
+          : '#1E293B';
+
+  if (scene === 'yard') {
+    const grassTop = isNight ? '#15803D' : isSunset ? '#4D7C0F' : '#4ADE80';
+    const grassBottom = isNight ? '#14532D' : isSunset ? '#3F6212' : '#22C55E';
+
+    return (
+      <svg
+        viewBox="0 0 360 190"
+        className="w-full h-full object-cover select-none pointer-events-none"
+        preserveAspectRatio="xMidYMid slice"
+        aria-hidden="true"
+      >
+        <defs>
+          <linearGradient id="ssmYardSky" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={skyTop} />
+            <stop offset="58%" stopColor={skyMid} />
+            <stop offset="100%" stopColor={skyBottom} />
+          </linearGradient>
+          <linearGradient id="ssmYardGrass" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={grassTop} />
+            <stop offset="100%" stopColor={grassBottom} />
+          </linearGradient>
+        </defs>
+
+        {renderSkyArtwork(timeOfDay, 'ssmYardSky')}
+
+        {/* Distant Rolling Hills */}
+        <path
+          d="M0 124 Q85 96 185 118 T360 112 L360 132 L0 132 Z"
+          fill={isNight ? '#166534' : isSunset ? '#65A30D' : '#86EFAC'}
+        />
+
+        {/* White Wooden Picket Fence */}
+        <g>
+          <rect x="0" y="106" width="360" height="5" fill={isNight ? '#CBD5E1' : '#F8FAFC'} />
+          <rect x="0" y="118" width="360" height="5" fill={isNight ? '#CBD5E1' : '#F8FAFC'} />
+          {[10, 32, 54, 76, 98, 120, 142, 164, 186, 208, 230, 252, 274, 296, 318, 340].map(
+            (x) => (
+              <path
+                key={x}
+                d={`M${x} 126 V98 l6-6 6 6 v28 Z`}
+                fill={isNight ? '#E2E8F0' : '#FFFFFF'}
+                stroke="#CBD5E1"
+                strokeWidth="0.9"
+              />
+            )
+          )}
+        </g>
+
+        {/* Fresh Lawn */}
+        <rect x="0" y="124" width="360" height="66" fill="url(#ssmYardGrass)" />
+
+        {/* Cozy Center Grass/Stone Patch */}
+        <ellipse
+          cx="180"
+          cy="160"
+          rx="106"
+          ry="18"
+          fill={isNight ? '#16A34A' : '#86EFAC'}
+          opacity="0.45"
+        />
+
+        {/* Lush Garden Tree (Left) */}
+        <g transform="translate(8, 38)">
+          <rect x="20" y="54" width="12" height="38" rx="3" fill="#78350F" />
+          <circle cx="26" cy="40" r="24" fill={isNight ? '#166534' : '#16A34A'} />
+          <circle cx="14" cy="48" r="16" fill={isNight ? '#15803D' : '#22C55E'} />
+          <circle cx="38" cy="48" r="16" fill={isNight ? '#15803D' : '#22C55E'} />
+          <circle cx="20" cy="36" r="3" fill="#FB7185" />
+          <circle cx="34" cy="44" r="2.5" fill="#FDE047" />
+        </g>
+
+        {/* Cute Pet Doghouse / Cottage (Left Foreground) */}
+        <g transform="translate(18, 108)">
+          <rect x="8" y="16" width="44" height="32" rx="3" fill={isNight ? '#D97706' : '#FDE68A'} stroke="#B45309" strokeWidth="1.2" />
+          <path d="M2 18 L30 0 L58 18 Z" fill="#B45309" />
+          <path d="M22 48 V32 a8 8 0 0 1 16 0 V48 Z" fill="#451A03" />
+          <rect x="22" y="10" width="16" height="6" rx="2" fill="#FEF3C7" />
+        </g>
+
+        {/* Garden Flowers */}
+        <g transform="translate(245, 138)">
+          <path d="M6 14 V6 M18 14 V7" stroke="#15803D" strokeWidth="2" strokeLinecap="round" />
+          <circle cx="6" cy="5" r="3.5" fill="#F472B6" />
+          <circle cx="6" cy="5" r="1.4" fill="#FEF08A" />
+          <circle cx="18" cy="6" r="3.5" fill="#FB923C" />
+          <circle cx="18" cy="6" r="1.4" fill="#FEF08A" />
+        </g>
+
+        {/* Garden Lantern Post (Right) */}
+        <g transform="translate(298, 86)">
+          {isNight && (
+            <circle cx="16" cy="18" r="30" fill="#FDE047" opacity="0.28" />
+          )}
+          <rect x="14" y="24" width="4" height="44" rx="2" fill="#334155" />
+          <rect x="8" y="65" width="16" height="5" rx="2" fill="#475569" />
+          <path d="M8 10 H24 L21 24 H11 Z" fill={isNight ? '#FEF08A' : '#E2E8F0'} stroke="#334155" strokeWidth="1.4" />
+          <path d="M6 10 L16 3 L26 10 Z" fill="#1E293B" />
+        </g>
+      </svg>
+    );
+  }
+
+  if (scene === 'picnic') {
+    const seaColor = isNight ? '#1E3A8A' : isSunset ? '#0369A1' : '#0284C7';
+    const sandTop = isNight ? '#B49A78' : isSunset ? '#FDBA74' : '#FDE68A';
+    const sandBottom = isNight ? '#9A805E' : isSunset ? '#F59E0B' : '#FCD34D';
+
+    return (
+      <svg
+        viewBox="0 0 360 190"
+        className="w-full h-full object-cover select-none pointer-events-none"
+        preserveAspectRatio="xMidYMid slice"
+        aria-hidden="true"
+      >
+        <defs>
+          <linearGradient id="ssmPicnicSky" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={skyTop} />
+            <stop offset="58%" stopColor={skyMid} />
+            <stop offset="100%" stopColor={skyBottom} />
+          </linearGradient>
+          <linearGradient id="ssmBeachSand" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={sandTop} />
+            <stop offset="100%" stopColor={sandBottom} />
+          </linearGradient>
+        </defs>
+
+        {renderSkyArtwork(timeOfDay, 'ssmPicnicSky')}
+
+        {/* Ocean Horizon & Soft Waves */}
+        <rect x="0" y="106" width="360" height="28" fill={seaColor} />
+        {(isSunset || isNight) && (
+          <ellipse
+            cx={isNight ? 288 : 272}
+            cy="118"
+            rx="28"
+            ry="6"
+            fill={isNight ? '#FEF9C3' : '#FDE047'}
+            opacity="0.32"
+          />
+        )}
+        <path
+          d="M0 128 Q30 123 60 128 T120 128 T180 128 T240 128 T300 128 T360 128 L360 136 L0 136 Z"
+          fill="#E0F2FE"
+          opacity="0.72"
+        />
+
+        {/* Warm Beach Sand */}
+        <rect x="0" y="132" width="360" height="58" fill="url(#ssmBeachSand)" />
+
+        {/* Picnic Blanket (Center Stage) */}
+        <g transform="translate(82, 142)">
+          <polygon points="20,0 176,0 196,36 0,36" fill="#FFFFFF" stroke="#E11D48" strokeWidth="1.5" />
+          <polygon points="44,0 72,0 64,36 32,36" fill="#FB7185" opacity="0.55" />
+          <polygon points="104,0 132,0 132,36 100,36" fill="#FB7185" opacity="0.55" />
+          <polygon points="154,0 176,0 196,36 168,36" fill="#FB7185" opacity="0.55" />
+          <line x1="10" y1="18" x2="186" y2="18" stroke="#FB7185" strokeWidth="6" opacity="0.35" />
+        </g>
+
+        {/* Beach Umbrella (Left) */}
+        <g transform="translate(18, 56)">
+          <line x1="36" y1="34" x2="40" y2="94" stroke="#78350F" strokeWidth="4" strokeLinecap="round" />
+          <path d="M4 38 C10 14 62 14 68 38 Z" fill="#008069" />
+          <path d="M18 38 C22 15 50 15 54 38 Z" fill="#FFFFFF" />
+          <path d="M29 38 C31 16 41 16 43 38 Z" fill="#25D366" />
+          {isNight && (
+            <g>
+              <circle cx="46" cy="48" r="22" fill="#FEF08A" opacity="0.28" />
+              <circle cx="46" cy="46" r="5" fill="#FEF08A" />
+            </g>
+          )}
+        </g>
+
+        {/* Picnic Basket & Cold Drink (Right) */}
+        <g transform="translate(284, 126)">
+          <rect x="0" y="10" width="34" height="22" rx="4" fill="#B45309" />
+          <rect x="2" y="14" width="30" height="4" fill="#D97706" />
+          <path d="M8 10 C8 0 26 0 26 10" stroke="#92400E" strokeWidth="3" fill="none" />
+          {/* Striped Beach Ball */}
+          <circle cx="48" cy="24" r="10" fill="#F59E0B" />
+          <path d="M41 17c4 4 4 10 0 14 M55 17c-4 4-4 10 0 14" stroke="#FFFFFF" strokeWidth="2.5" fill="none" />
+        </g>
+      </svg>
+    );
+  }
+
+  // Default: 'indoor' (🏠 Dalam Rumah)
+  const wallTint = isNight ? '#D9D2C5' : isSunset ? '#F4E4CE' : '#FAF6EE';
+  const wallBottomTint = isNight ? '#C8BFAF' : isSunset ? '#EED7BA' : '#F0E9DA';
+
   return (
     <svg
       viewBox="0 0 360 190"
@@ -10,67 +332,102 @@ export const PetRoomBackground: React.FC = () => {
       aria-hidden="true"
     >
       <defs>
-        <linearGradient id="ssmWallGrad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#FAF6EE" />
-          <stop offset="100%" stopColor="#F0E9DA" />
+        <linearGradient id="ssmIndoorWallGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={wallTint} />
+          <stop offset="100%" stopColor={wallBottomTint} />
         </linearGradient>
-        <linearGradient id="ssmSkyGrad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#BAE6FD" />
-          <stop offset="100%" stopColor="#E0F2FE" />
+        <linearGradient id="ssmIndoorWindowSky" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={skyTop} />
+          <stop offset="58%" stopColor={skyMid} />
+          <stop offset="100%" stopColor={skyBottom} />
         </linearGradient>
-        <linearGradient id="ssmFloorGrad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#E8D2B5" />
-          <stop offset="100%" stopColor="#D7BC97" />
+        <linearGradient id="ssmIndoorFloorGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={isNight ? '#B89E7E' : '#E8D2B5'} />
+          <stop offset="100%" stopColor={isNight ? '#9F8564' : '#D7BC97'} />
         </linearGradient>
+        <clipPath id="ssmIndoorWindowClip">
+          <rect x="35" y="23" width="74" height="56" rx="5" />
+        </clipPath>
       </defs>
 
       {/* Wall & Wainscoting */}
-      <rect x="0" y="0" width="360" height="128" fill="url(#ssmWallGrad)" />
-      <rect x="0" y="102" width="360" height="26" fill="#EAE0CE" />
-      <line x1="0" y1="102" x2="360" y2="102" stroke="#D8CCB7" strokeWidth="2" />
+      <rect x="0" y="0" width="360" height="128" fill="url(#ssmIndoorWallGrad)" />
+      <rect x="0" y="102" width="360" height="26" fill={isNight ? '#B9B0A0' : '#EAE0CE'} />
+      <line x1="0" y1="102" x2="360" y2="102" stroke={isNight ? '#A49B8B' : '#D8CCB7'} strokeWidth="2" />
 
-      {/* Window */}
-      <g transform="translate(30, 18)">
-        <rect x="0" y="0" width="84" height="66" rx="8" fill="#8C6239" />
-        <rect x="5" y="5" width="74" height="56" rx="5" fill="url(#ssmSkyGrad)" />
-        {/* Soft Sun & Cloud */}
-        <circle cx="62" cy="18" r="8" fill="#FEF08A" />
+      {/* Window Showing Real-Time Sky */}
+      <rect x="30" y="18" width="84" height="66" rx="8" fill="#8C6239" />
+      <g clipPath="url(#ssmIndoorWindowClip)">
+        <rect x="35" y="23" width="74" height="56" fill="url(#ssmIndoorWindowSky)" />
+        {timeOfDay === 'morning' && (
+          <>
+            <circle cx="92" cy="64" r="11" fill="#FEF08A" />
+            <path d="M44 46c3-4 12-4 16 0" stroke="#FFFFFF" strokeWidth="3" strokeLinecap="round" opacity="0.85" />
+          </>
+        )}
+        {timeOfDay === 'day' && (
+          <>
+            <circle cx="92" cy="36" r="8" fill="#FDE047" />
+            <path
+              d="M44 60c0-3.5 3-6 6.5-6 1 0 2 .3 2.8.8 1.2-2.5 3.6-4.1 6.5-4.1 3.8 0 7 2.8 7.2 6.5 2.4.4 4.1 2.4 4.1 4.7 0 2.7-2.2 4.8-5 4.8H49.5c-3 0-5.5-2.1-5.5-4.7z"
+              fill="#FFFFFF"
+              opacity="0.92"
+            />
+          </>
+        )}
+        {timeOfDay === 'sunset' && (
+          <>
+            <circle cx="88" cy="66" r="12" fill="#F97316" />
+            <circle cx="88" cy="66" r="7" fill="#FDE047" />
+          </>
+        )}
+        {timeOfDay === 'night' && (
+          <>
+            <path d="M90 31a8 8 0 1 0 7 12 6.5 6.5 0 0 1-7-12z" fill="#FEF9C3" />
+            <circle cx="52" cy="34" r="1.4" fill="#FEF9C3" className="ssm-star-twinkle" />
+            <circle cx="68" cy="48" r="1.2" fill="#FEF9C3" className="ssm-star-twinkle-delay" />
+            <circle cx="58" cy="64" r="1.3" fill="#FEF9C3" className="ssm-star-twinkle" />
+          </>
+        )}
+      </g>
+      {/* Window Crossbars, Curtains & Sill */}
+      <line x1="72" y1="23" x2="72" y2="79" stroke="#8C6239" strokeWidth="3.5" />
+      <line x1="35" y1="51" x2="109" y2="51" stroke="#8C6239" strokeWidth="3.5" />
+      <path d="M32 20h16c-2 22-4 40-16 58V20z" fill="#008069" opacity="0.88" />
+      <path d="M112 20H96c2 22 4 40 16 58V20z" fill="#008069" opacity="0.88" />
+      <rect x="26" y="82" width="92" height="6" rx="3" fill="#A67C52" />
+
+      {/* Wall Picture & Standing Floor Lamp */}
+      <g transform="translate(222, 24)">
+        <rect x="0" y="0" width="42" height="32" rx="5" fill="#A67C52" />
+        <rect x="4" y="4" width="34" height="24" rx="2.5" fill="#E7F8F2" />
+        <circle cx="21" cy="16" r="6.5" fill="#008069" opacity="0.22" />
+        <path d="M15 19c2-4 10-4 12 0" stroke="#008069" strokeWidth="2.2" fill="none" strokeLinecap="round" />
+      </g>
+
+      {/* Cozy Room Lamp (Glows Warmly at Night) */}
+      <g transform="translate(292, 36)">
+        {isNight && (
+          <>
+            <polygon points="8,24 32,24 54,96 -14,96" fill="#FEF08A" opacity="0.24" />
+            <circle cx="20" cy="20" r="24" fill="#FDE047" opacity="0.25" />
+          </>
+        )}
+        <rect x="18" y="24" width="4" height="68" fill="#78350F" />
+        <ellipse cx="20" cy="92" rx="12" ry="3.5" fill="#78350F" />
         <path
-          d="M16 44c0-4 3.5-7 7.5-7 1.2 0 2.3.3 3.2.8 1.3-2.9 4.2-4.8 7.5-4.8 4.4 0 8 3.3 8.3 7.5 2.7.5 4.7 2.8 4.7 5.5 0 3.1-2.6 5.5-5.8 5.5H22c-3.3 0-6-2.4-6-5.5z"
-          fill="#FFFFFF"
-          opacity="0.92"
+          d="M8 8 H32 L38 26 H2 Z"
+          fill={isNight ? '#FEF08A' : '#FDE68A'}
+          stroke="#B45309"
+          strokeWidth="1.2"
         />
-        {/* Window Crossbars */}
-        <line x1="42" y1="5" x2="42" y2="61" stroke="#8C6239" strokeWidth="3.5" />
-        <line x1="5" y1="33" x2="79" y2="33" stroke="#8C6239" strokeWidth="3.5" />
-        {/* Curtains */}
-        <path d="M2 2h16c-2 22-4 40-16 58V2z" fill="#008069" opacity="0.88" />
-        <path d="M82 2H66c2 22 4 40 16 58V2z" fill="#008069" opacity="0.88" />
-        {/* Sill */}
-        <rect x="-4" y="64" width="92" height="6" rx="3" fill="#A67C52" />
-      </g>
-
-      {/* Wall Picture & Mini Shelf */}
-      <g transform="translate(248, 22)">
-        <rect x="0" y="0" width="44" height="34" rx="5" fill="#A67C52" />
-        <rect x="4" y="4" width="36" height="26" rx="2.5" fill="#E7F8F2" />
-        <circle cx="22" cy="17" r="7" fill="#008069" opacity="0.22" />
-        <path d="M16 20c2-4 10-4 12 0" stroke="#008069" strokeWidth="2.2" fill="none" strokeLinecap="round" />
-      </g>
-      <g transform="translate(306, 42)">
-        {/* Potted plant */}
-        <rect x="8" y="18" width="16" height="12" rx="3" fill="#D97706" />
-        <ellipse cx="16" cy="14" rx="5" ry="9" fill="#16A34A" />
-        <ellipse cx="10" cy="16" rx="4" ry="7" transform="rotate(-24 10 16)" fill="#22C55E" />
-        <ellipse cx="22" cy="16" rx="4" ry="7" transform="rotate(24 22 16)" fill="#22C55E" />
-        <rect x="2" y="30" width="28" height="4.5" rx="2" fill="#8C6239" />
       </g>
 
       {/* Wooden Floor */}
-      <rect x="0" y="128" width="360" height="62" fill="url(#ssmFloorGrad)" />
+      <rect x="0" y="128" width="360" height="62" fill="url(#ssmIndoorFloorGrad)" />
       <line x1="0" y1="128" x2="360" y2="128" stroke="#BC9E78" strokeWidth="2" />
-      <line x1="0" y1="148" x2="360" y2="148" stroke="#C8AC87" strokeWidth="1" opacity="0.6" />
-      <line x1="0" y1="168" x2="360" y2="168" stroke="#C8AC87" strokeWidth="1" opacity="0.6" />
+      <line x1="0" y1="148" x2="360" y2="148" stroke="#C8AC87" strokeWidth="1" opacity="0.55" />
+      <line x1="0" y1="168" x2="360" y2="168" stroke="#C8AC87" strokeWidth="1" opacity="0.55" />
 
       {/* Center Woven Rug */}
       <ellipse cx="180" cy="158" rx="108" ry="21" fill="#008069" opacity="0.18" />
@@ -452,6 +809,79 @@ export const PetVectorCharacter: React.FC<PetVectorCharacterProps> = ({
           <path d="M96 20 L97.5 15 L99 20 L104 21.5 L99 23 L97.5 28 L96 23 L91 21.5 Z" />
         </g>
       )}
+    </svg>
+  );
+};
+
+interface WildMonsterVectorProps {
+  size?: number;
+  className?: string;
+}
+
+export const WildMonsterVector: React.FC<WildMonsterVectorProps> = ({
+  size = 84,
+  className = '',
+}) => {
+  return (
+    <svg
+      viewBox="0 0 120 120"
+      width={size}
+      height={size}
+      className={`select-none overflow-visible ${className}`}
+      aria-hidden="true"
+    >
+      {/* Ground Shadow */}
+      <ellipse cx="60" cy="109" rx="26" ry="5.5" fill="#111B21" opacity="0.18" />
+
+      {/* Spiky Shadow Tail */}
+      <path
+        d="M36 90 C16 92 10 72 20 62 C24 58 29 63 26 69 C22 76 28 82 38 82"
+        fill="none"
+        stroke="#4C1D95"
+        strokeWidth="8"
+        strokeLinecap="round"
+      />
+      <path d="M18 62 L11 54 L23 56 Z" fill="#A855F7" />
+
+      {/* Muscular Body */}
+      <ellipse cx="60" cy="84" rx="26" ry="23" fill="#5B21B6" />
+      <ellipse cx="66" cy="88" rx="15" ry="15" fill="#DDD6FE" opacity="0.88" />
+      <path d="M56 82h18M54 89h20M57 96h14" stroke="#7C3AED" strokeWidth="1.8" strokeLinecap="round" />
+
+      {/* Claws / Feet */}
+      <ellipse cx="46" cy="105" rx="8" ry="5" fill="#3B0764" />
+      <ellipse cx="74" cy="105" rx="8" ry="5" fill="#3B0764" />
+      <path d="M40 107 L37 109 M46 108 L45 111 M78 107 L81 109 M74 108 L75 111" stroke="#F8FAFC" strokeWidth="1.8" strokeLinecap="round" />
+
+      {/* Dorsal Purple Spikes */}
+      <path d="M38 42 L28 34 L40 33 M34 58 L24 53 L35 50 M33 74 L24 72 L35 66" fill="#C084FC" />
+
+      {/* Curved Demon/Beast Horns */}
+      <path d="M42 35 C34 22 36 12 46 16 C44 22 46 27 52 32 Z" fill="#FDE047" stroke="#A16207" strokeWidth="1.2" strokeLinejoin="round" />
+      <path d="M78 35 C86 22 84 12 74 16 C76 22 74 27 68 32 Z" fill="#FDE047" stroke="#A16207" strokeWidth="1.2" strokeLinejoin="round" />
+
+      {/* Pointed Beast Ears */}
+      <path d="M35 48 L22 42 L34 58 Z" fill="#6D28D9" />
+      <path d="M85 48 L98 42 L86 58 Z" fill="#6D28D9" />
+
+      {/* Head */}
+      <ellipse cx="62" cy="52" rx="26" ry="23" fill="#6D28D9" />
+      {/* Brow Fur */}
+      <path d="M44 42 L58 47 M82 42 L68 47" stroke="#3B0764" strokeWidth="3.2" strokeLinecap="round" />
+
+      {/* Fierce Glowing Amber Eyes */}
+      <ellipse cx="53" cy="51" rx="5.2" ry="4.4" fill="#1E1B4B" />
+      <ellipse cx="77" cy="51" rx="5.2" ry="4.4" fill="#1E1B4B" />
+      <circle cx="54" cy="51" r="2.6" fill="#FBBF24" />
+      <circle cx="78" cy="51" r="2.6" fill="#FBBF24" />
+      <circle cx="54.8" cy="50" r="1" fill="#FEF08A" />
+      <circle cx="78.8" cy="50" r="1" fill="#FEF08A" />
+
+      {/* Snout & Fangs */}
+      <ellipse cx="67" cy="62" rx="14" ry="8.5" fill="#4C1D95" />
+      <path d="M57 62 Q67 68 77 62" stroke="#1E1B4B" strokeWidth="2.2" fill="none" strokeLinecap="round" />
+      <path d="M59 63 L61 68 L63 63 Z" fill="#FFFFFF" />
+      <path d="M71 63 L73 68 L75 63 Z" fill="#FFFFFF" />
     </svg>
   );
 };

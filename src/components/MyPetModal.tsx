@@ -1,19 +1,26 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, Coins, Heart, Pencil, Utensils, X } from 'lucide-react';
+import { Check, ChevronRight, Coins, Heart, Pencil, Utensils, X } from 'lucide-react';
 import type { PetSpecies, UserPet, UserProfile } from '../types/chat';
 import { saveUserPet } from '../services/ssmService';
 import {
+  PET_DECAY_INTERVAL_MS,
+  PET_SCENE_OPTIONS,
   PET_SPECIES_OPTIONS,
   applyPetDecay,
   applyPetXpAndCoins,
   clampInt,
   createDefaultPet,
   getPetEvolutionStage,
+  getPetTimeOfDayInfo,
   getRequiredXpForLevel,
+  loadSavedPetScene,
   normalizePet,
+  savePetScene,
+  type PetSceneId,
+  type PetTimeOfDayInfo,
 } from '../utils/petUtils';
 import { playGameTone, unlockGameAudio } from '../utils/ticTacToeUtils';
-import { PetRoomBackground, PetVectorCharacter } from './PetVectorArt';
+import { PetHabitatBackground, PetVectorCharacter } from './PetVectorArt';
 
 interface MyPetModalProps {
   isOpen: boolean;
@@ -21,7 +28,7 @@ interface MyPetModalProps {
   onClose: () => void;
 }
 
-type PetMood = 'idle' | 'cheer';
+type PetMood = 'idle' | 'cheer' | 'reject';
 
 export const MyPetModal: React.FC<MyPetModalProps> = ({
   isOpen,
@@ -40,6 +47,8 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
   const [customizeOpen, setCustomizeOpen] = useState(false);
   const [draftName, setDraftName] = useState(petState.name);
   const [draftSpecies, setDraftSpecies] = useState<PetSpecies>(petState.species);
+  const [scene, setScene] = useState<PetSceneId>(() => loadSavedPetScene());
+  const [timeInfo, setTimeInfo] = useState<PetTimeOfDayInfo>(() => getPetTimeOfDayInfo());
 
   const reactionTimerRef = useRef<number | null>(null);
   const decayInitializedRef = useRef(false);
@@ -51,9 +60,9 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
     }
   };
 
-  const triggerCheer = (text: string) => {
+  const triggerReaction = (nextMood: Exclude<PetMood, 'idle'>, text: string) => {
     clearReactionTimer();
-    setMood('cheer');
+    setMood(nextMood);
     setBubbleText(text);
     reactionTimerRef.current = window.setTimeout(() => {
       setMood('idle');
@@ -102,6 +111,43 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
     }
   }, [isOpen, currentUser.uid, currentUser.pet]);
 
+  // Live timer: deduct 1% hunger & happiness every 3 minutes (= 5% per 15 minutes) while modal is open
+  useEffect(() => {
+    if (!isOpen) return;
+    const intervalId = window.setInterval(() => {
+      const now = Date.now();
+      const prev = petStateRef.current;
+      if (now - prev.lastUpdated < 175_000) return;
+
+      const effectiveNow = Math.max(now, prev.lastUpdated + PET_DECAY_INTERVAL_MS);
+      const decayed = applyPetDecay(prev, effectiveNow);
+      if (!decayed.changed) return;
+
+      const syncedPet: UserPet = {
+        ...decayed.pet,
+        lastUpdated: now,
+      };
+      petStateRef.current = syncedPet;
+      setPetState(syncedPet);
+      void saveUserPet(currentUser.uid, syncedPet);
+    }, PET_DECAY_INTERVAL_MS);
+
+    return () => {
+      window.clearInterval(intervalId);
+    };
+  }, [isOpen, currentUser.uid]);
+
+  // Keep time-of-day lighting synced with device local clock
+  useEffect(() => {
+    if (!isOpen) return;
+    setTimeInfo(getPetTimeOfDayInfo());
+    setScene(loadSavedPetScene());
+    const id = window.setInterval(() => {
+      setTimeInfo(getPetTimeOfDayInfo());
+    }, 60_000);
+    return () => window.clearInterval(id);
+  }, [isOpen]);
+
   // Sync newer snapshot updates from Firestore
   useEffect(() => {
     if (!isOpen || !currentUser.pet) return;
@@ -132,44 +178,49 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
   const xpPercent = Math.min(100, Math.max(0, Math.round((petState.xp / requiredXp) * 100)));
   const isSad = petState.hunger < 30 || petState.happiness < 30;
   const isCheering = mood === 'cheer';
+  const isRejecting = mood === 'reject';
 
-  const canFeed = petState.coins >= 10 && !saving;
-  const canPlay = petState.coins >= 5 && !saving;
+  const isHungerFull = petState.hunger >= 100;
+  const isHappinessFull = petState.happiness >= 100;
+  const feedBlockedByCoins = petState.coins < 10 || saving;
+  const playBlockedByCoins = petState.coins < 5 || saving;
 
   const handleFeed = () => {
-    if (petStateRef.current.coins < 10) return;
+    if (petStateRef.current.hunger >= 100) {
+      triggerReaction('reject', 'Aku sudah kenyang banget! 🐾');
+      return;
+    }
+    if (petStateRef.current.coins < 10 || saving) return;
+
     unlockGameAudio();
     playGameTone('match');
-    let earnedXp = 0;
     commitPetUpdate((prev, now) => {
-      earnedXp = prev.hunger < 90 ? 5 : 0;
       const fed: UserPet = {
         ...prev,
         hunger: clampInt(prev.hunger + 25, 0, 100),
       };
-      return applyPetXpAndCoins(fed, earnedXp, -10, now).pet;
+      return applyPetXpAndCoins(fed, 5, -10, now).pet;
     });
-    triggerCheer(
-      earnedXp > 0 ? 'Nyam nyam! +5 XP 🍖' : 'Nyam nyam! Kenyang banget! 🍖'
-    );
+    triggerReaction('cheer', 'Nyam nyam! +5 XP 🍖');
   };
 
   const handlePlay = () => {
-    if (petStateRef.current.coins < 5) return;
+    if (petStateRef.current.happiness >= 100) {
+      triggerReaction('reject', 'Aku sudah puas bermain! 😸');
+      return;
+    }
+    if (petStateRef.current.coins < 5 || saving) return;
+
     unlockGameAudio();
     playGameTone('match');
-    let earnedXp = 0;
     commitPetUpdate((prev, now) => {
-      earnedXp = prev.happiness < 90 ? 5 : 0;
       const played: UserPet = {
         ...prev,
         happiness: clampInt(prev.happiness + 20, 0, 100),
       };
-      return applyPetXpAndCoins(played, earnedXp, -5, now).pet;
+      return applyPetXpAndCoins(played, 5, -5, now).pet;
     });
-    triggerCheer(
-      earnedXp > 0 ? 'Asyik! Seru! +5 XP 🎾' : 'Asyik! Ceria maksimal! 🎾'
-    );
+    triggerReaction('cheer', 'Asyik! Seru! +5 XP 🎾');
   };
 
   const handleSaveCustomize = (e: React.FormEvent) => {
@@ -182,7 +233,18 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
       lastUpdated: now,
     }));
     setCustomizeOpen(false);
-    triggerCheer(`Halo! Aku ${cleanName}! 🎉`);
+    triggerReaction('cheer', `Halo! Aku ${cleanName}! 🎉`);
+  };
+
+  const activeSceneMeta =
+    PET_SCENE_OPTIONS.find((opt) => opt.id === scene) || PET_SCENE_OPTIONS[0];
+
+  const handleCycleScene = () => {
+    const currentIndex = PET_SCENE_OPTIONS.findIndex((opt) => opt.id === scene);
+    const nextOption =
+      PET_SCENE_OPTIONS[(currentIndex + 1) % PET_SCENE_OPTIONS.length];
+    setScene(nextOption.id);
+    savePetScene(nextOption.id);
   };
 
   return (
@@ -239,19 +301,49 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
         </header>
 
         <div className="p-4 sm:p-5 space-y-4 max-h-[82vh] overflow-y-auto ssm-scroll">
-          {/* Vector Pet Room Stage & Pacing Vector Pet */}
+          {/* Vector Pet Habitat Stage & Pacing Vector Pet */}
           <div className="space-y-2">
-            <div className="relative h-[186px] rounded-2xl overflow-hidden border border-[#E6ECE9] bg-[#FAF6EE]">
-              <PetRoomBackground />
+            <div className="relative h-[196px] rounded-2xl overflow-hidden border border-[#E6ECE9] bg-[#FAF6EE]">
+              <PetHabitatBackground scene={scene} timeOfDay={timeInfo.id} />
+
+              {/* Top-Left Time Indicator Badge */}
+              <div
+                className={`absolute top-2 left-2 z-10 px-2.5 py-1 rounded-lg text-[11px] font-semibold shadow-xs backdrop-blur-xs pointer-events-none ${
+                  timeInfo.id === 'night'
+                    ? 'bg-slate-900/75 text-white border border-white/20'
+                    : 'bg-white/88 text-[#111B21] border border-black/10'
+                }`}
+              >
+                {timeInfo.badgeText}
+              </div>
+
+              {/* Top-Right Scene Switcher Button */}
+              <button
+                type="button"
+                onClick={handleCycleScene}
+                aria-label={`Pindah lokasi habitat (Saat ini: ${activeSceneMeta.fullLabel})`}
+                title={`Klik untuk ganti lokasi (Saat ini: ${activeSceneMeta.fullLabel})`}
+                className={`absolute top-2 right-2 z-10 min-h-[28px] px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1 shadow-xs backdrop-blur-xs transition-colors cursor-pointer ${
+                  timeInfo.id === 'night'
+                    ? 'bg-slate-900/75 hover:bg-slate-900/90 text-white border border-white/20'
+                    : 'bg-white/90 hover:bg-white text-[#111B21] border border-black/10'
+                }`}
+              >
+                <span aria-hidden="true">{activeSceneMeta.emoji}</span>
+                <span>{activeSceneMeta.shortLabel}</span>
+                <ChevronRight className="w-3.5 h-3.5 opacity-75" />
+              </button>
 
               {/* Floating Speech Bubble */}
               {(bubbleText || isSad) && (
-                <div className="absolute top-2.5 inset-x-0 flex justify-center px-3 pointer-events-none z-10">
+                <div className="absolute top-10 inset-x-0 flex justify-center px-3 pointer-events-none z-10">
                   <div
                     className={`px-3 py-1 rounded-xl text-xs font-bold shadow-sm border ${
                       isCheering
                         ? 'bg-[#D9FDD3] border-[#008069]/35 text-[#005C4B]'
-                        : 'bg-red-50 border-red-200 text-red-700'
+                        : isRejecting
+                          ? 'bg-amber-50 border-amber-300 text-amber-900'
+                          : 'bg-red-50 border-red-200 text-red-700'
                     }`}
                   >
                     {bubbleText || 'Aku lapar / butuh main nih!'}
@@ -259,7 +351,7 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
                 </div>
               )}
 
-              {/* Pacing Track -> Direction Flipper -> Walk Bob / Joy Jump */}
+              {/* Pacing Track -> Direction Flipper -> Walk Bob / Joy Jump / Head Shake */}
               <div
                 className="absolute inset-x-0 bottom-2.5 flex justify-center pointer-events-none"
                 role="img"
@@ -267,21 +359,27 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
               >
                 <div
                   className={
-                    isCheering || isSad ? 'ssm-pet-pace-paused' : 'ssm-pet-pace-track'
+                    isCheering || isRejecting || isSad
+                      ? 'ssm-pet-pace-paused'
+                      : 'ssm-pet-pace-track'
                   }
                 >
                   <div
                     className={
-                      isCheering || isSad ? 'ssm-pet-flip-paused' : 'ssm-pet-flip'
+                      isCheering || isRejecting || isSad
+                        ? 'ssm-pet-flip-paused'
+                        : 'ssm-pet-flip'
                     }
                   >
                     <div
                       className={
                         isCheering
                           ? 'ssm-pet-cheer'
-                          : isSad
-                            ? 'ssm-pet-droop'
-                            : 'ssm-pet-walk-bob'
+                          : isRejecting
+                            ? 'ssm-pet-shake'
+                            : isSad
+                              ? 'ssm-pet-droop'
+                              : 'ssm-pet-walk-bob'
                       }
                     >
                       <PetVectorCharacter
@@ -374,30 +472,44 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
-                disabled={!canFeed}
+                disabled={feedBlockedByCoins}
+                aria-disabled={isHungerFull || feedBlockedByCoins}
                 onClick={handleFeed}
                 title={
-                  petState.hunger < 90
-                    ? '+25% Kenyang & +5 XP (-10 Koin)'
-                    : '+25% Kenyang (-10 Koin)'
+                  isHungerFull
+                    ? 'Sudah kenyang (100%)'
+                    : '+25% Kenyang & +5 XP (-10 Koin)'
                 }
-                className="min-h-[42px] px-3 py-2 rounded-xl bg-[#008069] hover:bg-[#006B57] disabled:bg-[#E6ECE9] disabled:text-[#667781] text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:cursor-not-allowed whitespace-nowrap"
+                className={`min-h-[42px] px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+                  feedBlockedByCoins
+                    ? 'bg-[#E6ECE9] text-[#667781] cursor-not-allowed'
+                    : isHungerFull
+                      ? 'bg-[#E6ECE9] text-[#667781] opacity-75 cursor-not-allowed'
+                      : 'bg-[#008069] hover:bg-[#006B57] text-white cursor-pointer'
+                }`}
               >
-                <span>🍖 Makan (-10 Koin)</span>
+                <span>{isHungerFull ? '🍖 Kenyang (100%)' : '🍖 Makan (-10 Koin)'}</span>
               </button>
 
               <button
                 type="button"
-                disabled={!canPlay}
+                disabled={playBlockedByCoins}
+                aria-disabled={isHappinessFull || playBlockedByCoins}
                 onClick={handlePlay}
                 title={
-                  petState.happiness < 90
-                    ? '+20% Senang & +5 XP (-5 Koin)'
-                    : '+20% Senang (-5 Koin)'
+                  isHappinessFull
+                    ? 'Sudah puas bermain (100%)'
+                    : '+20% Senang & +5 XP (-5 Koin)'
                 }
-                className="min-h-[42px] px-3 py-2 rounded-xl bg-[#F4FBF7] hover:bg-[#E7F8F2] border border-[#008069]/30 disabled:bg-[#F0F2F5] disabled:border-[#D1D7DB] disabled:text-[#667781] text-[#008069] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:cursor-not-allowed whitespace-nowrap"
+                className={`min-h-[42px] px-3 py-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+                  playBlockedByCoins
+                    ? 'bg-[#F0F2F5] border-[#D1D7DB] text-[#667781] cursor-not-allowed'
+                    : isHappinessFull
+                      ? 'bg-[#F0F2F5] border-[#D1D7DB] text-[#667781] opacity-75 cursor-not-allowed'
+                      : 'bg-[#F4FBF7] hover:bg-[#E7F8F2] border-[#008069]/30 text-[#008069] cursor-pointer'
+                }`}
               >
-                <span>🎾 Elus / Main (-5 Koin)</span>
+                <span>{isHappinessFull ? '🎾 Puas (100%)' : '🎾 Elus / Main (-5 Koin)'}</span>
               </button>
             </div>
 

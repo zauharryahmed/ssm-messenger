@@ -60,14 +60,15 @@ export function normalizePet(raw: Partial<UserPet> | null | undefined, now: numb
   };
 }
 
+export const PET_DECAY_INTERVAL_MS = 3 * 60 * 1000; // 1% every 3 minutes = 5% per 15 minutes
+
 export function applyPetDecay(
   pet: UserPet,
   now: number = Date.now()
 ): { pet: UserPet; changed: boolean } {
   const safeNow = Math.floor(now);
   const elapsedMs = Math.max(0, safeNow - pet.lastUpdated);
-  const elapsedHours = elapsedMs / (1000 * 60 * 60);
-  const decay = Math.floor(elapsedHours * 2);
+  const decay = Math.floor(elapsedMs / PET_DECAY_INTERVAL_MS);
 
   if (decay <= 0) {
     return { pet, changed: false };
@@ -76,6 +77,11 @@ export function applyPetDecay(
   const nextHunger = pet.hunger <= 10 ? pet.hunger : Math.max(10, pet.hunger - decay);
   const nextHappiness =
     pet.happiness <= 10 ? pet.happiness : Math.max(10, pet.happiness - decay);
+  const changed = nextHunger !== pet.hunger || nextHappiness !== pet.happiness;
+
+  if (!changed) {
+    return { pet, changed: false };
+  }
 
   return {
     pet: {
@@ -154,4 +160,63 @@ export function getPetEvolutionStage(species: PetSpecies, level: number): PetEvo
   if (tier === 1) return { tier, emoji: '🦎', stageTitle: 'Bayi Naga' };
   if (tier === 2) return { tier, emoji: '🐲', stageTitle: 'Naga Remaja' };
   return { tier, emoji: '🐉', stageTitle: 'Naga Legenda' };
+}
+
+export type PetTimeOfDay = 'morning' | 'day' | 'sunset' | 'night';
+
+export interface PetTimeOfDayInfo {
+  id: PetTimeOfDay;
+  label: string;
+  badgeText: string;
+}
+
+export function getPetTimeOfDayInfo(date: Date = new Date()): PetTimeOfDayInfo {
+  const hour = date.getHours();
+  if (hour >= 5 && hour <= 10) {
+    return { id: 'morning', label: 'Pagi', badgeText: '☀️ Pagi' };
+  }
+  if (hour >= 11 && hour <= 14) {
+    return { id: 'day', label: 'Siang', badgeText: '🌤️ Siang' };
+  }
+  if (hour >= 15 && hour <= 17) {
+    return { id: 'sunset', label: 'Sore', badgeText: '🌅 Sore' };
+  }
+  return { id: 'night', label: 'Malam', badgeText: '🌙 Malam' };
+}
+
+export type PetSceneId = 'indoor' | 'yard' | 'picnic';
+
+export const PET_SCENE_STORAGE_KEY = 'ssm_pet_scene';
+
+export const PET_SCENE_OPTIONS: readonly {
+  id: PetSceneId;
+  shortLabel: string;
+  fullLabel: string;
+  emoji: string;
+}[] = [
+  { id: 'indoor', shortLabel: 'Rumah', fullLabel: 'Dalam Rumah', emoji: '🏠' },
+  { id: 'yard', shortLabel: 'Halaman', fullLabel: 'Halaman Rumah', emoji: '🌳' },
+  { id: 'picnic', shortLabel: 'Pantai', fullLabel: 'Taman Piknik / Pantai', emoji: '🏖️' },
+];
+
+export function loadSavedPetScene(): PetSceneId {
+  if (typeof window === 'undefined') return 'indoor';
+  try {
+    const raw = window.localStorage.getItem(PET_SCENE_STORAGE_KEY);
+    if (raw === 'indoor' || raw === 'yard' || raw === 'picnic') {
+      return raw;
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return 'indoor';
+}
+
+export function savePetScene(scene: PetSceneId): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(PET_SCENE_STORAGE_KEY, scene);
+  } catch {
+    // Ignore storage errors
+  }
 }

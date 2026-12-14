@@ -142,8 +142,38 @@ export interface StoryGroup {
 }
 
 export type GameInviteStatus = 'pending' | 'playing' | 'finished' | 'declined';
+export type GameInviteType = 'tictactoe' | 'petbattle';
 export type TicTacToeCell = '' | 'X' | 'O';
 export type TicTacToeWinner = null | 'X' | 'O' | 'draw';
+
+export type BattlePetSpecies = PetSpecies | 'monster';
+
+export interface BattlePetSnapshot {
+  name: string;
+  species: BattlePetSpecies;
+  level: number;
+  hunger: number;
+  happiness: number;
+  maxHp: number;
+  baseAtk: number;
+  isFitBonus: boolean;
+  effectiveAtk: number;
+}
+
+export type PetBattleActionType = 'attack' | 'special' | 'defend';
+
+export interface PetBattleLastAction {
+  actorUid: string;
+  actorSide: 'left' | 'right';
+  type: PetBattleActionType;
+  species: BattlePetSpecies;
+  damage: number;
+  heal: number;
+  isCritical: boolean;
+  wasBlocked: boolean;
+  moveName: string;
+  seq: number;
+}
 
 export interface GameInvite {
   id: string;
@@ -153,13 +183,23 @@ export interface GameInvite {
   toUid: string;
   toName: string;
   toPhotoURL?: string | null;
-  gameType: 'tictactoe';
+  gameType: GameInviteType;
   status: GameInviteStatus;
-  board: TicTacToeCell[];
-  playerX: string;
-  playerO: string;
+  board?: TicTacToeCell[];
+  playerX?: string;
+  playerO?: string;
   turn: string;
-  winner: TicTacToeWinner;
+  winner: TicTacToeWinner | string;
+  player1Pet?: BattlePetSnapshot;
+  player2Pet?: BattlePetSnapshot | null;
+  hp1?: number;
+  hp2?: number;
+  cooldown1?: number;
+  cooldown2?: number;
+  defending1?: boolean;
+  defending2?: boolean;
+  lastAction?: PetBattleLastAction | null;
+  lastLog?: string;
   createdAt: Timestamp | null;
 }
 

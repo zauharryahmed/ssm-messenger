@@ -1034,3 +1034,120 @@ export async function finishGameInvite(inviteId: string): Promise<void> {
   }
 }
 
+export async function createPetBattleInvite(
+  currentUser: UserProfile,
+  targetUser: {
+    uid: string;
+    displayName: string;
+    photoURL?: string | null;
+  },
+  player1Pet: import('../types/chat').BattlePetSnapshot
+): Promise<string> {
+  if (!currentUser.uid || !targetUser.uid || currentUser.uid === targetUser.uid) {
+    throw new Error('Tidak dapat mengundang diri sendiri.');
+  }
+
+  const inviteId = `${currentUser.uid}_${targetUser.uid}_${Date.now()}`;
+  const inviteRef = doc(db, 'gameInvites', inviteId);
+
+  try {
+    await setDoc(inviteRef, {
+      fromUid: currentUser.uid,
+      fromName: currentUser.displayName,
+      fromPhotoURL: currentUser.photoURL ?? null,
+      toUid: targetUser.uid,
+      toName: targetUser.displayName,
+      toPhotoURL: targetUser.photoURL ?? null,
+      gameType: 'petbattle',
+      status: 'pending',
+      turn: currentUser.uid,
+      winner: null,
+      player1Pet,
+      player2Pet: null,
+      hp1: player1Pet.maxHp,
+      hp2: 0,
+      cooldown1: 0,
+      cooldown2: 0,
+      defending1: false,
+      defending2: false,
+      lastAction: null,
+      lastLog: `${player1Pet.name} siap bertarung!`,
+      createdAt: serverTimestamp(),
+    });
+    return inviteId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `gameInvites/${inviteId}`);
+  }
+}
+
+export async function acceptPetBattleInvite(
+  inviteId: string,
+  player2Pet: import('../types/chat').BattlePetSnapshot
+): Promise<void> {
+  if (!inviteId) return;
+  try {
+    await updateDoc(doc(db, 'gameInvites', inviteId), {
+      status: 'playing',
+      player2Pet,
+      hp2: player2Pet.maxHp,
+      cooldown2: 0,
+      defending2: false,
+      lastAction: null,
+      lastLog: `Duel dimulai! ${player2Pet.name} memasuki arena.`,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `gameInvites/${inviteId}`);
+  }
+}
+
+export async function submitPetBattleMove(
+  inviteId: string,
+  payload: {
+    hp1: number;
+    hp2: number;
+    cooldown1: number;
+    cooldown2: number;
+    defending1: boolean;
+    defending2: boolean;
+    turn: string;
+    winner: string | null;
+    lastAction: import('../types/chat').PetBattleLastAction;
+    lastLog: string;
+  }
+): Promise<void> {
+  if (!inviteId) return;
+  try {
+    await updateDoc(doc(db, 'gameInvites', inviteId), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `gameInvites/${inviteId}`);
+  }
+}
+
+export async function rematchPetBattleGame(
+  invite: GameInvite,
+  player1Pet: import('../types/chat').BattlePetSnapshot,
+  player2Pet: import('../types/chat').BattlePetSnapshot,
+  startingTurnUid: string
+): Promise<void> {
+  if (!invite.id) return;
+  try {
+    await updateDoc(doc(db, 'gameInvites', invite.id), {
+      status: 'playing',
+      player1Pet,
+      player2Pet,
+      hp1: player1Pet.maxHp,
+      hp2: player2Pet.maxHp,
+      cooldown1: 0,
+      cooldown2: 0,
+      defending1: false,
+      defending2: false,
+      winner: null,
+      turn: startingTurnUid,
+      lastAction: null,
+      lastLog: 'Pertarungan ulang dimulai!',
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `gameInvites/${invite.id}`);
+  }
+}
+

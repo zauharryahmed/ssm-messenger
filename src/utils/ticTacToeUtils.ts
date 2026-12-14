@@ -128,7 +128,14 @@ export type GameSoundType =
   | 'lose'
   | 'draw'
   | 'match'
-  | 'mismatch';
+  | 'mismatch'
+  | 'attackHit'
+  | 'slashCat'
+  | 'sonicDog'
+  | 'windChick'
+  | 'fireDragon'
+  | 'shadowMonster'
+  | 'shieldHeal';
 
 export interface MemoryLevelConfig {
   level: number;
@@ -180,6 +187,8 @@ export function createMemoryDeck(level: number): MemoryCardItem[] {
   }));
 }
 
+type BgmMode = 'calm' | 'battle';
+
 interface GameAudioEngine {
   ctx: AudioContext | null;
   bgmMaster: GainNode | null;
@@ -187,6 +196,7 @@ interface GameAudioEngine {
   bgmTimer: number | null;
   stepIndex: number;
   isPlayingBgm: boolean;
+  bgmMode: BgmMode;
 }
 
 const audioEngine: GameAudioEngine = {
@@ -196,6 +206,7 @@ const audioEngine: GameAudioEngine = {
   bgmTimer: null,
   stepIndex: 0,
   isPlayingBgm: false,
+  bgmMode: 'calm',
 };
 
 // Relaxed, cheerful pentatonic marimba loop (Hz, 0 = rest)
@@ -242,6 +253,51 @@ const BGM_BASS_STEPS: readonly number[] = [
 ];
 
 const BGM_STEP_MS = 270;
+
+// Energetic, upbeat chiptune battle loop (A minor / C major heroic pulse)
+const BATTLE_MELODY_STEPS: readonly number[] = [
+  440.0,  // A4
+  0,
+  523.25, // C5
+  659.25, // E5
+  587.33, // D5
+  659.25, // E5
+  783.99, // G5
+  0,
+  880.0,  // A5
+  783.99, // G5
+  659.25, // E5
+  587.33, // D5
+  659.25, // E5
+  0,
+  523.25, // C5
+  493.88, // B4
+  440.0,  // A4
+  0,
+  523.25, // C5
+  659.25, // E5
+  783.99, // G5
+  880.0,  // A5
+  987.77, // B5
+  0,
+  1046.5, // C6
+  987.77, // B5
+  880.0,  // A5
+  783.99, // G5
+  659.25, // E5
+  783.99, // G5
+  880.0,  // A5
+  0,
+];
+
+const BATTLE_BASS_STEPS: readonly number[] = [
+  110.0, 110.0, 220.0, 110.0, 146.83, 146.83, 293.66, 146.83,
+  130.81, 130.81, 261.63, 130.81, 164.81, 164.81, 196.0, 164.81,
+  110.0, 110.0, 220.0, 110.0, 174.61, 174.61, 349.23, 174.61,
+  196.0, 196.0, 392.0, 196.0, 164.81, 196.0, 220.0, 0,
+];
+
+const BATTLE_BGM_STEP_MS = 160;
 
 function ensureAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -311,47 +367,122 @@ function playMarimbaNote(
   osc.stop(startTime + duration + 0.03);
 }
 
+function playNoiseBurst(
+  ctx: AudioContext,
+  destination: AudioNode,
+  startTime: number,
+  duration: number,
+  filterType: BiquadFilterType,
+  startFreq: number,
+  endFreq: number,
+  peakGain: number
+): void {
+  const sampleCount = Math.max(1, Math.floor(ctx.sampleRate * duration));
+  const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < sampleCount; i++) {
+    data[i] = Math.random() * 2 - 1;
+  }
+
+  const source = ctx.createBufferSource();
+  source.buffer = buffer;
+
+  const filter = ctx.createBiquadFilter();
+  filter.type = filterType;
+  filter.frequency.setValueAtTime(startFreq, startTime);
+  filter.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), startTime + duration);
+  filter.Q.setValueAtTime(2.5, startTime);
+
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(0.0001, startTime);
+  gain.gain.linearRampToValueAtTime(peakGain, startTime + 0.02);
+  gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+
+  source.connect(filter);
+  filter.connect(gain);
+  gain.connect(destination);
+
+  source.start(startTime);
+  source.stop(startTime + duration + 0.02);
+}
+
 function tickBgmStep(): void {
   const ctx = audioEngine.ctx;
   const bgmMaster = audioEngine.bgmMaster;
   if (!ctx || !bgmMaster || !audioEngine.isPlayingBgm) return;
   if (ctx.state !== 'running') return;
 
-  const idx = audioEngine.stepIndex % BGM_MELODY_STEPS.length;
-  audioEngine.stepIndex = (idx + 1) % BGM_MELODY_STEPS.length;
+  const isBattle = audioEngine.bgmMode === 'battle';
+  const melody = isBattle ? BATTLE_MELODY_STEPS : BGM_MELODY_STEPS;
+  const bass = isBattle ? BATTLE_BASS_STEPS : BGM_BASS_STEPS;
 
-  const melodyFreq = BGM_MELODY_STEPS[idx];
-  const bassFreq = BGM_BASS_STEPS[idx];
+  const idx = audioEngine.stepIndex % melody.length;
+  audioEngine.stepIndex = (idx + 1) % melody.length;
+
+  const melodyFreq = melody[idx];
+  const bassFreq = bass[idx];
   const t = ctx.currentTime + 0.02;
 
-  if (melodyFreq > 0) {
-    playMarimbaNote(ctx, bgmMaster, melodyFreq, t, 0.24, 0.14, 'sine');
-    // Soft harmonic overtone for warm marimba timber
-    playMarimbaNote(ctx, bgmMaster, melodyFreq * 2, t, 0.09, 0.025, 'sine');
-  }
-  if (bassFreq > 0) {
-    playMarimbaNote(ctx, bgmMaster, bassFreq, t, 0.45, 0.09, 'triangle');
+  if (isBattle) {
+    if (melodyFreq > 0) {
+      playMarimbaNote(ctx, bgmMaster, melodyFreq, t, 0.13, 0.09, 'square');
+    }
+    if (bassFreq > 0) {
+      playMarimbaNote(ctx, bgmMaster, bassFreq, t, 0.12, 0.11, 'triangle');
+    }
+  } else {
+    if (melodyFreq > 0) {
+      playMarimbaNote(ctx, bgmMaster, melodyFreq, t, 0.24, 0.14, 'sine');
+      // Soft harmonic overtone for warm marimba timber
+      playMarimbaNote(ctx, bgmMaster, melodyFreq * 2, t, 0.09, 0.025, 'sine');
+    }
+    if (bassFreq > 0) {
+      playMarimbaNote(ctx, bgmMaster, bassFreq, t, 0.45, 0.09, 'triangle');
+    }
   }
 }
 
-export function startGameBgm(): void {
+function startBgmLoop(mode: BgmMode): void {
   const ctx = ensureAudioContext();
   if (!ctx || !audioEngine.bgmMaster) return;
 
   try {
     audioEngine.bgmMaster.gain.cancelScheduledValues(ctx.currentTime);
-    audioEngine.bgmMaster.gain.setTargetAtTime(0.28, ctx.currentTime, 0.05);
+    audioEngine.bgmMaster.gain.setTargetAtTime(
+      mode === 'battle' ? 0.24 : 0.28,
+      ctx.currentTime,
+      0.05
+    );
   } catch {
     // Ignore gain ramp errors
   }
 
-  if (audioEngine.isPlayingBgm) return;
+  if (audioEngine.isPlayingBgm && audioEngine.bgmMode === mode) {
+    return;
+  }
+
+  if (audioEngine.bgmTimer !== null) {
+    window.clearInterval(audioEngine.bgmTimer);
+    audioEngine.bgmTimer = null;
+  }
+
+  audioEngine.bgmMode = mode;
+  audioEngine.stepIndex = 0;
   audioEngine.isPlayingBgm = true;
 
   tickBgmStep();
+  const intervalMs = mode === 'battle' ? BATTLE_BGM_STEP_MS : BGM_STEP_MS;
   audioEngine.bgmTimer = window.setInterval(() => {
     tickBgmStep();
-  }, BGM_STEP_MS);
+  }, intervalMs);
+}
+
+export function startGameBgm(): void {
+  startBgmLoop('calm');
+}
+
+export function startBattleBgm(): void {
+  startBgmLoop('battle');
 }
 
 export function stopGameBgm(): void {
@@ -381,21 +512,29 @@ export function playGameTone(type: GameSoundType): void {
   try {
     const now = ctx.currentTime + 0.01;
 
-    const schedulePop = (startFreq: number, endFreq: number, duration: number, peak: number) => {
+    const schedulePop = (
+      startFreq: number,
+      endFreq: number,
+      duration: number,
+      peak: number,
+      wave: OscillatorType = 'sine',
+      offsetSec = 0
+    ) => {
+      const t = now + offsetSec;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(startFreq, now);
-      osc.frequency.exponentialRampToValueAtTime(endFreq, now + duration * 0.7);
+      osc.type = wave;
+      osc.frequency.setValueAtTime(startFreq, t);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(30, endFreq), t + duration * 0.78);
 
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.linearRampToValueAtTime(peak, now + 0.01);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.linearRampToValueAtTime(peak, t + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
 
       osc.connect(gain);
       gain.connect(sfxMaster);
-      osc.start(now);
-      osc.stop(now + duration + 0.02);
+      osc.start(t);
+      osc.stop(t + duration + 0.025);
     };
 
     const scheduleTone = (
@@ -409,32 +548,57 @@ export function playGameTone(type: GameSoundType): void {
     };
 
     if (type === 'moveX' || type === 'move') {
-      // High gentle pop for X / card flip
       schedulePop(620, 860, 0.085, 0.22);
     } else if (type === 'moveO') {
-      // Mid gentle pop for O
       schedulePop(410, 560, 0.09, 0.22);
     } else if (type === 'match') {
-      // Cheerful "ting!" chime for matched pair
       scheduleTone(880.0, 0, 0.11, 0.2, 'sine');
       scheduleTone(1318.51, 0.075, 0.22, 0.24, 'sine');
     } else if (type === 'mismatch') {
-      // Soft muted error drop
       scheduleTone(310.0, 0, 0.1, 0.15, 'triangle');
       scheduleTone(235.0, 0.08, 0.16, 0.14, 'triangle');
+    } else if (type === 'attackHit') {
+      // Crisp punch impact + low thump
+      playNoiseBurst(ctx, sfxMaster, now, 0.11, 'bandpass', 1200, 320, 0.26);
+      schedulePop(260, 72, 0.14, 0.3, 'triangle');
+    } else if (type === 'slashCat') {
+      // Sharp lightning triple-claw slash
+      schedulePop(1600, 480, 0.085, 0.24, 'sawtooth', 0);
+      schedulePop(1950, 620, 0.085, 0.22, 'sawtooth', 0.075);
+      schedulePop(2200, 740, 0.1, 0.24, 'square', 0.15);
+    } else if (type === 'sonicDog') {
+      // Deep resonant sonic bark + rippling pulse
+      schedulePop(240, 82, 0.22, 0.34, 'sawtooth', 0);
+      schedulePop(480, 140, 0.18, 0.24, 'triangle', 0.06);
+      scheduleTone(196.0, 0.12, 0.2, 0.2, 'sine');
+    } else if (type === 'windChick') {
+      // Swirling wind whoosh
+      playNoiseBurst(ctx, sfxMaster, now, 0.34, 'bandpass', 420, 2400, 0.3);
+      schedulePop(480, 1080, 0.26, 0.16, 'sine', 0.04);
+    } else if (type === 'fireDragon') {
+      // Blazing fire roar + crackle sweep
+      playNoiseBurst(ctx, sfxMaster, now, 0.36, 'lowpass', 1600, 220, 0.36);
+      schedulePop(320, 95, 0.28, 0.26, 'sawtooth', 0.02);
+    } else if (type === 'shadowMonster') {
+      // Dark eerie descending slash
+      schedulePop(520, 90, 0.22, 0.28, 'sawtooth', 0);
+      playNoiseBurst(ctx, sfxMaster, now + 0.04, 0.18, 'bandpass', 900, 240, 0.24);
+    } else if (type === 'shieldHeal') {
+      // Protective shimmer + gentle healing arpeggio
+      scheduleTone(523.25, 0, 0.14, 0.18, 'sine');
+      scheduleTone(659.25, 0.06, 0.15, 0.2, 'sine');
+      scheduleTone(783.99, 0.12, 0.22, 0.22, 'triangle');
+      scheduleTone(1046.5, 0.18, 0.28, 0.22, 'sine');
     } else if (type === 'win') {
-      // Cheerful ascending major fanfare
       scheduleTone(523.25, 0, 0.14, 0.22, 'triangle');
       scheduleTone(659.25, 0.09, 0.14, 0.22, 'triangle');
       scheduleTone(783.99, 0.18, 0.16, 0.24, 'triangle');
       scheduleTone(1046.5, 0.28, 0.34, 0.26, 'sine');
     } else if (type === 'lose') {
-      // Soft descending tones
       scheduleTone(392.0, 0, 0.15, 0.18, 'triangle');
       scheduleTone(349.23, 0.12, 0.16, 0.17, 'triangle');
       scheduleTone(293.66, 0.24, 0.28, 0.16, 'sine');
     } else {
-      // Neutral balanced draw chime
       scheduleTone(440.0, 0, 0.12, 0.16, 'sine');
       scheduleTone(440.0, 0.14, 0.18, 0.15, 'sine');
     }

@@ -17,7 +17,6 @@ import {
 import { db, isFirebaseConfigured } from '../firebase.js';
 import type {
   GameInvite,
-  PetSpecies,
   PinDirectoryEntry,
   TicTacToeCell,
   UserPet,
@@ -35,9 +34,7 @@ import {
 } from '../services/ssmService';
 import { isContactEffectivelyOnline } from '../utils/presenceUtils';
 import {
-  applyPetDecay,
   applyPetXpAndCoins,
-  clampInt,
   createDefaultPet,
   normalizePet,
 } from '../utils/petUtils';
@@ -55,7 +52,6 @@ import {
   type MemoryCardItem,
 } from '../utils/ticTacToeUtils';
 import { Avatar } from './Avatar';
-import { MyPetPanel, type PetMood } from './MyPetPanel';
 
 interface GameHubModalProps {
   isOpen: boolean;
@@ -157,19 +153,14 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
   const prevMultiBoardRef = useRef<{ id: string; board: TicTacToeCell[] } | null>(null);
   const lastLocalBoardSigRef = useRef<string | null>(null);
 
-  // My Pet (Tamagotchi) State
+  // Pet Reward Sync & Toast State
   const [petState, setPetState] = useState<UserPet>(() =>
     currentUser.pet ? normalizePet(currentUser.pet) : createDefaultPet()
   );
   const petStateRef = useRef<UserPet>(petState);
   petStateRef.current = petState;
-  const [savingPet, setSavingPet] = useState(false);
-  const [petReaction, setPetReaction] = useState<{
-    mood: PetMood;
-    text: string | null;
-  }>({ mood: 'idle', text: null });
-  const petReactionTimerRef = useRef<number | null>(null);
-  const petDecayInitializedRef = useRef(false);
+  const [rewardToast, setRewardToast] = useState<string | null>(null);
+  const rewardToastTimerRef = useRef<number | null>(null);
 
   const soloEvaluation = useMemo(() => evaluateTicTacToe(soloBoard), [soloBoard]);
   const multiEvaluation = useMemo(
@@ -255,74 +246,52 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     }
   };
 
-  const clearPetReactionTimer = () => {
-    if (petReactionTimerRef.current !== null) {
-      window.clearTimeout(petReactionTimerRef.current);
-      petReactionTimerRef.current = null;
+  const clearRewardToastTimer = () => {
+    if (rewardToastTimerRef.current !== null) {
+      window.clearTimeout(rewardToastTimerRef.current);
+      rewardToastTimerRef.current = null;
     }
   };
 
-  const triggerPetReaction = (mood: PetMood, text: string) => {
-    clearPetReactionTimer();
-    setPetReaction({ mood, text });
-    petReactionTimerRef.current = window.setTimeout(() => {
-      setPetReaction({ mood: 'idle', text: null });
-      petReactionTimerRef.current = null;
-    }, 2800);
-  };
-
-  const commitPetUpdate = (updater: (prev: UserPet, now: number) => UserPet) => {
-    const prev = petStateRef.current;
+  const awardPetForWin = (xpGain: number, coinsGain: number) => {
+    const fromUser = currentUser.pet ? normalizePet(currentUser.pet) : null;
+    const prev =
+      fromUser && fromUser.lastUpdated > petStateRef.current.lastUpdated
+        ? fromUser
+        : petStateRef.current;
     const nextNow = Math.max(Date.now(), prev.lastUpdated + 1);
-    const nextPet = normalizePet(updater(prev, nextNow), nextNow);
+    const nextPet = normalizePet(
+      applyPetXpAndCoins(prev, xpGain, coinsGain, nextNow).pet,
+      nextNow
+    );
     petStateRef.current = nextPet;
     setPetState(nextPet);
-    setSavingPet(true);
-    void saveUserPet(currentUser.uid, nextPet).finally(() => {
-      setSavingPet(false);
-    });
+    void saveUserPet(currentUser.uid, nextPet);
+
+    clearRewardToastTimer();
+    setRewardToast(`+${xpGain} XP & +${coinsGain} Koin untuk ${nextPet.name}!`);
+    rewardToastTimerRef.current = window.setTimeout(() => {
+      setRewardToast(null);
+      rewardToastTimerRef.current = null;
+    }, 3000);
   };
 
-  // Initialize My Pet + apply hourly decay when Arena Game opens
+  // Sync pet state with Firestore snapshot when modal is open or user profile updates
   useEffect(() => {
-    if (!isOpen) {
-      petDecayInitializedRef.current = false;
-      clearPetReactionTimer();
-      setPetReaction({ mood: 'idle', text: null });
-      return;
-    }
-    if (petDecayInitializedRef.current) return;
-    petDecayInitializedRef.current = true;
-
-    const now = Date.now();
-    const hasExisting = Boolean(currentUser.pet);
-    const basePet = currentUser.pet
-      ? normalizePet(currentUser.pet, now)
-      : createDefaultPet(now);
-    const decayed = applyPetDecay(basePet, now);
-
-    petStateRef.current = decayed.pet;
-    setPetState(decayed.pet);
-
-    if (!hasExisting || decayed.changed) {
-      void saveUserPet(currentUser.uid, decayed.pet);
-    }
-  }, [isOpen, currentUser.uid, currentUser.pet]);
-
-  // Keep petState synced if newer data arrives from Firestore (e.g. another tab/device)
-  useEffect(() => {
-    if (!isOpen || !currentUser.pet) return;
+    if (!currentUser.pet) return;
     const incoming = normalizePet(currentUser.pet);
     if (incoming.lastUpdated > petStateRef.current.lastUpdated) {
       petStateRef.current = incoming;
       setPetState(incoming);
     }
-  }, [isOpen, currentUser.pet]);
+  }, [currentUser.pet]);
 
   // Reset error & solo arena state when closing modal
   useEffect(() => {
     if (!isOpen) {
       clearMismatchTimer();
+      clearRewardToastTimer();
+      setRewardToast(null);
       setLobbyError(null);
       setSoloActive(false);
       setMemoryActive(false);
@@ -370,7 +339,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
   useEffect(() => {
     return () => {
       clearMismatchTimer();
-      clearPetReactionTimer();
+      clearRewardToastTimer();
       stopGameBgm();
     };
   }, []);
@@ -413,12 +382,10 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     if (soloEvaluation.winner === 'X') {
       setSoloScores((prev) => ({ ...prev, win: prev.win + 1 }));
       if (isSoundEnabled) playGameTone('win');
-      commitPetUpdate((prev, now) => applyPetXpAndCoins(prev, 25, 20, now).pet);
-      triggerPetReaction('cheer', 'Hore! Hebat! 🎉');
+      awardPetForWin(25, 20);
     } else if (soloEvaluation.winner === 'O') {
       setSoloScores((prev) => ({ ...prev, lose: prev.lose + 1 }));
       if (isSoundEnabled) playGameTone('lose');
-      triggerPetReaction('encourage', 'Ayo fokus lagi! 💪');
     } else {
       setSoloScores((prev) => ({ ...prev, draw: prev.draw + 1 }));
       if (isSoundEnabled) playGameTone('draw');
@@ -472,11 +439,9 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
       if (isSoundEnabled) playGameTone('draw');
     } else if (activeGame.winner === mySymbol) {
       if (isSoundEnabled) playGameTone('win');
-      commitPetUpdate((prev, now) => applyPetXpAndCoins(prev, 25, 20, now).pet);
-      triggerPetReaction('cheer', 'Hore! Hebat! 🎉');
+      awardPetForWin(25, 20);
     } else {
       if (isSoundEnabled) playGameTone('lose');
-      triggerPetReaction('encourage', 'Ayo fokus lagi! 💪');
     }
   }, [activeGame, currentUser.uid, isSoundEnabled]);
 
@@ -570,11 +535,10 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
           playGameTone('win');
         }
         if (isFinalClear) {
-          commitPetUpdate((prev, now) => applyPetXpAndCoins(prev, 100, 50, now).pet);
+          awardPetForWin(100, 50);
         } else {
-          commitPetUpdate((prev, now) => applyPetXpAndCoins(prev, 25, 20, now).pet);
+          awardPetForWin(25, 20);
         }
-        triggerPetReaction('cheer', 'Hore! Hebat! 🎉');
       } else if (isSoundEnabled) {
         playGameTone('match');
       }
@@ -586,7 +550,6 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     setMemoryCards(revealedCards);
     setFlippedIndices([firstIdx, index]);
     setWrongCount(nextWrong);
-    triggerPetReaction('encourage', 'Ayo fokus lagi! 💪');
 
     if (nextWrong > levelConfig.maxWrong) {
       setIsCheckingMismatch(false);
@@ -1517,50 +1480,12 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     );
   };
 
-  const handleFeedPet = () => {
-    if (petStateRef.current.coins < 10) return;
-    unlockGameAudio();
-    if (isSoundEnabled) playGameTone('match');
-    commitPetUpdate((prev, now) => {
-      const fed: UserPet = {
-        ...prev,
-        hunger: clampInt(prev.hunger + 25, 0, 100),
-      };
-      return applyPetXpAndCoins(fed, 10, -10, now).pet;
-    });
-    triggerPetReaction('cheer', 'Nyam nyam! Enak! 🍖');
-  };
-
-  const handlePlayWithPet = () => {
-    if (petStateRef.current.coins < 5) return;
-    unlockGameAudio();
-    if (isSoundEnabled) playGameTone('match');
-    commitPetUpdate((prev, now) => {
-      const played: UserPet = {
-        ...prev,
-        happiness: clampInt(prev.happiness + 20, 0, 100),
-      };
-      return applyPetXpAndCoins(played, 10, -5, now).pet;
-    });
-    triggerPetReaction('cheer', 'Asyik! Seru banget! 🎾');
-  };
-
-  const handleCustomizePet = (name: string, species: PetSpecies) => {
-    commitPetUpdate((prev, now) => ({
-      ...prev,
-      name,
-      species,
-      lastUpdated: now,
-    }));
-    triggerPetReaction('cheer', `Halo! Aku ${name}! 🎉`);
-  };
-
   const memoryCols =
     (MEMORY_LEVELS.find((l) => l.level === memoryLevel) || MEMORY_LEVELS[0]).cols;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="ssm-game-hub-title"
@@ -1571,99 +1496,98 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
         aria-hidden="true"
       />
 
-      <div className="relative z-10 w-full max-w-4xl flex flex-col md:flex-row items-center md:items-stretch justify-center gap-3 my-auto">
-        <div
-          className={`w-full ${
-            memoryActive && !activeGame && !soloActive && memoryCols >= 5
-              ? 'max-w-lg'
-              : 'max-w-md'
-          } bg-white rounded-2xl shadow-2xl border border-black/5 overflow-hidden flex flex-col`}
-        >
-          {/* Header */}
-          <header className="bg-[#008069] text-white px-5 py-4 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <Gamepad2 className="w-5 h-5 shrink-0" />
-              <h2
-                id="ssm-game-hub-title"
-                className="font-display text-base font-semibold truncate"
-              >
-                {activeGame
-                  ? 'Arena Tic-Tac-Toe'
-                  : soloActive
-                    ? 'Tic-Tac-Toe Solo'
-                    : memoryActive
-                      ? 'Tebak Gambar Solo'
-                      : 'Arena Game SSM'}
-              </h2>
-            </div>
+      <div
+        className={`relative z-10 w-full ${
+          memoryActive && !activeGame && !soloActive && memoryCols >= 5
+            ? 'max-w-lg'
+            : 'max-w-md'
+        } bg-white rounded-2xl shadow-2xl border border-black/5 overflow-hidden`}
+      >
+        {/* Header */}
+        <header className="bg-[#008069] text-white px-5 py-4 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Gamepad2 className="w-5 h-5 shrink-0" />
+            <h2
+              id="ssm-game-hub-title"
+              className="font-display text-base font-semibold truncate"
+            >
+              {activeGame
+                ? 'Arena Tic-Tac-Toe'
+                : soloActive
+                  ? 'Tic-Tac-Toe Solo'
+                  : memoryActive
+                    ? 'Tebak Gambar Solo'
+                    : 'Arena Game SSM'}
+            </h2>
+          </div>
 
-            <div className="flex items-center gap-1 shrink-0">
-              <button
-                type="button"
-                onClick={() => {
-                  setIsSoundEnabled((prev) => {
-                    const next = !prev;
-                    if (next) {
-                      unlockGameAudio();
-                    } else {
-                      stopGameBgm();
-                    }
-                    return next;
-                  });
-                }}
-                aria-label={isSoundEnabled ? 'Matikan suara game' : 'Nyalakan suara game'}
-                title={isSoundEnabled ? 'Suara Aktif' : 'Suara Mati'}
-                className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-white/15 transition-colors cursor-pointer"
-              >
-                {isSoundEnabled ? (
-                  <Volume2 className="w-4 h-4" />
-                ) : (
-                  <VolumeX className="w-4 h-4" />
-                )}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  clearMismatchTimer();
-                  stopGameBgm();
-                  if (activeGame) {
-                    if (activeGame.status === 'playing') {
-                      void handleMultiExit();
-                    } else {
-                      onClearFinishedGame();
-                    }
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setIsSoundEnabled((prev) => {
+                  const next = !prev;
+                  if (next) {
+                    unlockGameAudio();
+                  } else {
+                    stopGameBgm();
                   }
-                  setSoloActive(false);
-                  setMemoryActive(false);
-                  onClose();
-                }}
-                aria-label="Tutup Arena Game"
-                className="w-9 h-9 -mr-1.5 rounded-full flex items-center justify-center hover:bg-white/15 transition-colors cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-          </header>
+                  return next;
+                });
+              }}
+              aria-label={isSoundEnabled ? 'Matikan suara game' : 'Nyalakan suara game'}
+              title={isSoundEnabled ? 'Suara Aktif' : 'Suara Mati'}
+              className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-white/15 transition-colors cursor-pointer"
+            >
+              {isSoundEnabled ? (
+                <Volume2 className="w-4 h-4" />
+              ) : (
+                <VolumeX className="w-4 h-4" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                clearMismatchTimer();
+                clearRewardToastTimer();
+                stopGameBgm();
+                if (activeGame) {
+                  if (activeGame.status === 'playing') {
+                    void handleMultiExit();
+                  } else {
+                    onClearFinishedGame();
+                  }
+                }
+                setSoloActive(false);
+                setMemoryActive(false);
+                onClose();
+              }}
+              aria-label="Tutup Arena Game"
+              className="w-9 h-9 -mr-1.5 rounded-full flex items-center justify-center hover:bg-white/15 transition-colors cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+        </header>
 
-          {activeGame
-            ? renderMultiplayerArena(activeGame)
-            : soloActive
-              ? renderSoloArena()
-              : memoryActive
-                ? renderMemoryArena()
-                : renderLobby()}
-        </div>
+        {activeGame
+          ? renderMultiplayerArena(activeGame)
+          : soloActive
+            ? renderSoloArena()
+            : memoryActive
+              ? renderMemoryArena()
+              : renderLobby()}
 
-        {/* Tamagotchi My Pet Companion (Mobile Mini-Bar + Desktop Side Panel) */}
-        <MyPetPanel
-          pet={petState}
-          mood={petReaction.mood}
-          bubbleText={petReaction.text}
-          saving={savingPet}
-          onFeed={handleFeedPet}
-          onPlay={handlePlayWithPet}
-          onCustomize={handleCustomizePet}
-        />
+        {/* Floating Non-Intrusive Pet XP/Coin Reward Toast */}
+        {rewardToast && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="pointer-events-none absolute top-16 left-1/2 -translate-x-1/2 z-20 px-3.5 py-2 rounded-xl bg-[#111B21]/92 text-white text-xs font-semibold shadow-lg whitespace-nowrap"
+          >
+            {rewardToast}
+          </div>
+        )}
       </div>
     </div>
   );

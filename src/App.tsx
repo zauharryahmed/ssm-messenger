@@ -41,6 +41,7 @@ import { ChatSidebar } from './components/ChatSidebar';
 import { ChatWindow } from './components/ChatWindow';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { GameHubModal } from './components/GameHubModal';
+import { MyPetModal } from './components/MyPetModal';
 import { ProfileDrawer } from './components/ProfileDrawer';
 import { SsmLogo } from './components/SsmLogo';
 import { StoryCreatorModal } from './components/StoryCreatorModal';
@@ -52,6 +53,7 @@ interface SsmHistoryState {
   isProfileOpen: boolean;
   isAddContactOpen: boolean;
   isGameHubOpen: boolean;
+  isMyPetOpen: boolean;
   lightboxImage: string | null;
   isStoryCreatorOpen: boolean;
   storyViewerGroupIndex: number | null;
@@ -63,6 +65,7 @@ const BASE_HISTORY_STATE: SsmHistoryState = {
   isProfileOpen: false,
   isAddContactOpen: false,
   isGameHubOpen: false,
+  isMyPetOpen: false,
   lightboxImage: null,
   isStoryCreatorOpen: false,
   storyViewerGroupIndex: null,
@@ -84,6 +87,7 @@ function MessengerApp() {
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isAddContactOpen, setIsAddContactOpen] = useState(false);
   const [isGameHubOpen, setIsGameHubOpen] = useState(false);
+  const [isMyPetOpen, setIsMyPetOpen] = useState(false);
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
   const [isStoryCreatorOpen, setIsStoryCreatorOpen] = useState(false);
   const [storyViewerGroupIndex, setStoryViewerGroupIndex] = useState<number | null>(null);
@@ -130,6 +134,7 @@ function MessengerApp() {
       isProfileOpen,
       isAddContactOpen,
       isGameHubOpen,
+      isMyPetOpen,
       lightboxImage,
       isStoryCreatorOpen,
       storyViewerGroupIndex,
@@ -138,6 +143,7 @@ function MessengerApp() {
     activeChatId,
     isAddContactOpen,
     isGameHubOpen,
+    isMyPetOpen,
     isProfileOpen,
     isStoryCreatorOpen,
     lightboxImage,
@@ -151,6 +157,7 @@ function MessengerApp() {
         setIsProfileOpen(Boolean(state.isProfileOpen));
         setIsAddContactOpen(Boolean(state.isAddContactOpen));
         setIsGameHubOpen(Boolean(state.isGameHubOpen));
+        setIsMyPetOpen(Boolean(state.isMyPetOpen));
         setLightboxImage(state.lightboxImage ?? null);
         setIsStoryCreatorOpen(Boolean(state.isStoryCreatorOpen));
         setStoryViewerGroupIndex(
@@ -163,6 +170,7 @@ function MessengerApp() {
         setIsProfileOpen(false);
         setIsAddContactOpen(false);
         setIsGameHubOpen(false);
+        setIsMyPetOpen(false);
         setLightboxImage(null);
         setIsStoryCreatorOpen(false);
         setStoryViewerGroupIndex(null);
@@ -217,6 +225,7 @@ function MessengerApp() {
         !current.isProfileOpen &&
         !current.isAddContactOpen &&
         !current.isGameHubOpen &&
+        !current.isMyPetOpen &&
         !current.lightboxImage &&
         !current.isStoryCreatorOpen &&
         current.storyViewerGroupIndex === null
@@ -229,6 +238,7 @@ function MessengerApp() {
         isProfileOpen: false,
         isAddContactOpen: false,
         isGameHubOpen: false,
+        isMyPetOpen: false,
         lightboxImage: null,
         isStoryCreatorOpen: false,
         storyViewerGroupIndex: null,
@@ -255,6 +265,7 @@ function MessengerApp() {
           isProfileOpen: false,
           isAddContactOpen: false,
           isGameHubOpen: false,
+          isMyPetOpen: false,
           lightboxImage: null,
           isStoryCreatorOpen: false,
           storyViewerGroupIndex: null,
@@ -274,6 +285,7 @@ function MessengerApp() {
       isProfileOpen: true,
       isAddContactOpen: false,
       isGameHubOpen: false,
+      isMyPetOpen: false,
       lightboxImage: null,
       isStoryCreatorOpen: false,
       storyViewerGroupIndex: null,
@@ -298,6 +310,7 @@ function MessengerApp() {
       isAddContactOpen: true,
       isProfileOpen: false,
       isGameHubOpen: false,
+      isMyPetOpen: false,
       lightboxImage: null,
       isStoryCreatorOpen: false,
       storyViewerGroupIndex: null,
@@ -321,6 +334,7 @@ function MessengerApp() {
       ...current,
       ssmNav: true,
       isGameHubOpen: true,
+      isMyPetOpen: false,
       isProfileOpen: false,
       isAddContactOpen: false,
       lightboxImage: null,
@@ -335,6 +349,31 @@ function MessengerApp() {
       window.history.back();
     } else {
       setIsGameHubOpen(false);
+    }
+  }, []);
+
+  const handleOpenMyPet = useCallback(() => {
+    const current = navStateRef.current;
+    if (current.isMyPetOpen) return;
+    commitNavState({
+      ...current,
+      ssmNav: true,
+      isMyPetOpen: true,
+      isGameHubOpen: false,
+      isProfileOpen: false,
+      isAddContactOpen: false,
+      lightboxImage: null,
+      isStoryCreatorOpen: false,
+      storyViewerGroupIndex: null,
+    });
+  }, [commitNavState]);
+
+  const handleCloseMyPet = useCallback(() => {
+    const state = window.history.state as Partial<SsmHistoryState> | null;
+    if (state?.ssmNav && state.isMyPetOpen) {
+      window.history.back();
+    } else {
+      setIsMyPetOpen(false);
     }
   }, []);
 
@@ -1237,6 +1276,7 @@ function MessengerApp() {
             onOpenProfile={handleOpenProfile}
             onOpenAddContact={handleOpenAddContact}
             onOpenGameHub={handleOpenGameHub}
+            onOpenMyPet={handleOpenMyPet}
             onOpenStoryCreator={handleOpenStoryCreator}
             onOpenStoryViewer={handleOpenStoryViewer}
             onLogout={handleLogout}
@@ -1257,6 +1297,7 @@ function MessengerApp() {
                 !isProfileOpen &&
                 !isAddContactOpen &&
                 !isGameHubOpen &&
+                !isMyPetOpen &&
                 !isStoryCreatorOpen &&
                 storyViewerGroupIndex === null &&
                 !lightboxImage
@@ -1359,6 +1400,12 @@ function MessengerApp() {
           setPinnedGameId(null);
           lastAutoStartedGameIdRef.current = null;
         }}
+      />
+
+      <MyPetModal
+        isOpen={isMyPetOpen}
+        currentUser={currentUser}
+        onClose={handleCloseMyPet}
       />
 
       <StoryCreatorModal

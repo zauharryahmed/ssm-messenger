@@ -21,6 +21,11 @@ import {
   formatContactPresence,
   isContactEffectivelyOnline,
 } from '../utils/presenceUtils';
+import {
+  applyPetDecay,
+  getPetEvolutionStage,
+  normalizePet,
+} from '../utils/petUtils';
 import { Avatar } from './Avatar';
 import { SsmLogo } from './SsmLogo';
 
@@ -35,6 +40,7 @@ interface ChatSidebarProps {
   onOpenProfile: () => void;
   onOpenAddContact: () => void;
   onOpenGameHub: () => void;
+  onOpenMyPet: () => void;
   onOpenStoryCreator: () => void;
   onOpenStoryViewer: (groupIndex: number) => void;
   onLogout: () => void;
@@ -92,6 +98,7 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
   onOpenProfile,
   onOpenAddContact,
   onOpenGameHub,
+  onOpenMyPet,
   onOpenStoryCreator,
   onOpenStoryViewer,
   onLogout,
@@ -113,6 +120,19 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
     () => new Set(currentUser.blockedUsers || []),
     [currentUser.blockedUsers]
   );
+
+  const headerPetInfo = useMemo(() => {
+    if (!currentUser.pet) {
+      return { emoji: '🐾', needsAttention: false, label: 'My Pet' };
+    }
+    const effective = applyPetDecay(normalizePet(currentUser.pet, nowMs), nowMs).pet;
+    const stage = getPetEvolutionStage(effective.species, effective.level);
+    return {
+      emoji: stage.emoji,
+      needsAttention: effective.hunger < 30 || effective.happiness < 30,
+      label: `My Pet: ${effective.name}`,
+    };
+  }, [currentUser.pet, nowMs]);
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -321,13 +341,13 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
           <button
             type="button"
             onClick={onOpenGameHub}
             aria-label="Arena Game Tic-Tac-Toe"
             title="Arena Game"
-            className="relative w-10 h-10 rounded-full flex items-center justify-center text-[#54656F] hover:text-[#008069] hover:bg-black/5 transition-colors cursor-pointer"
+            className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-[#54656F] hover:text-[#008069] hover:bg-black/5 transition-colors cursor-pointer"
           >
             <Gamepad2 className="w-5 h-5" />
             {pendingGameInvitesCount > 0 && (
@@ -341,10 +361,27 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
           </button>
           <button
             type="button"
+            onClick={onOpenMyPet}
+            aria-label={headerPetInfo.label}
+            title={headerPetInfo.label}
+            className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-[#54656F] hover:text-[#008069] hover:bg-black/5 transition-colors cursor-pointer"
+          >
+            <span className="text-[19px] leading-none select-none" aria-hidden="true">
+              {headerPetInfo.emoji}
+            </span>
+            {headerPetInfo.needsAttention && (
+              <span
+                aria-label="My Pet butuh perhatian"
+                className="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-amber-500 ring-2 ring-[#F0F2F5]"
+              />
+            )}
+          </button>
+          <button
+            type="button"
             onClick={onOpenProfile}
             aria-label={t.myPinAndQr}
             title={t.myPinAndQr}
-            className="w-10 h-10 rounded-full flex items-center justify-center text-[#54656F] hover:text-[#008069] hover:bg-black/5 transition-colors cursor-pointer"
+            className="w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-[#54656F] hover:text-[#008069] hover:bg-black/5 transition-colors cursor-pointer"
           >
             <QrCode className="w-5 h-5" />
           </button>
@@ -353,7 +390,7 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
             onClick={onOpenAddContact}
             aria-label={t.addContactOrScanQr}
             title={t.addContactOrScanQr}
-            className="w-10 h-10 rounded-full flex items-center justify-center text-[#54656F] hover:text-[#008069] hover:bg-black/5 transition-colors cursor-pointer"
+            className="w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-[#54656F] hover:text-[#008069] hover:bg-black/5 transition-colors cursor-pointer"
           >
             <UserPlus className="w-5 h-5" />
           </button>
@@ -362,7 +399,7 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
             onClick={onLogout}
             aria-label={t.logout}
             title={t.logout}
-            className="w-10 h-10 rounded-full flex items-center justify-center text-[#54656F] hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+            className="w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-[#54656F] hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
           >
             <LogOut className="w-5 h-5" />
           </button>

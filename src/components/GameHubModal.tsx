@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { doc, onSnapshot } from 'firebase/firestore';
 import {
   AlertCircle,
   ArrowLeft,
@@ -7,13 +8,12 @@ import {
   Clock,
   Gamepad2,
   RotateCcw,
-  Search,
-  Send,
   Users,
   Volume2,
   VolumeX,
   X,
 } from 'lucide-react';
+import { db, isFirebaseConfigured } from '../firebase.js';
 import type { GameInvite, PinDirectoryEntry, TicTacToeCell, UserProfile } from '../types/chat';
 import {
   acceptGameInvite,
@@ -23,9 +23,8 @@ import {
   finishGameInvite,
   makeTicTacToeMove,
   rematchTicTacToeGame,
-  searchUserByPin,
 } from '../services/ssmService';
-import { isValidPinFormat, normalizePinInput } from '../utils/pinUtils';
+import { isContactEffectivelyOnline } from '../utils/presenceUtils';
 import {
   EMPTY_TICTACTOE_BOARD,
   chooseBotMove,
@@ -109,10 +108,9 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
   const [soloScores, setSoloScores] = useState({ win: 0, draw: 0, lose: 0 });
   const soloLastScoredRef = useRef<string | null>(null);
 
-  // Lobby Invite / Search State
-  const [pinQuery, setPinQuery] = useState('');
-  const [searchingPin, setSearchingPin] = useState(false);
-  const [foundPinUser, setFoundPinUser] = useState<PinDirectoryEntry | null>(null);
+  // Lobby Invite & Presence State
+  const [presenceByPin, setPresenceByPin] = useState<Record<string, PinDirectoryEntry>>({});
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [lobbyError, setLobbyError] = useState<string | null>(null);
   const [invitingUid, setInvitingUid] = useState<string | null>(null);
   const [processingInviteId, setProcessingInviteId] = useState<string | null>(null);
@@ -131,12 +129,78 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     [activeGame]
   );
 
-  // Reset solo state cleanly when closing modal
+  const friendPinsKey = useMemo(() => {
+    const pins = (currentUser.friends || [])
+      .map((f) => f.pin)
+      .filter(Boolean);
+    return Array.from(new Set(pins)).sort().join(',');
+  }, [currentUser.friends]);
+
+  // Refresh presence freshness check every 5s while modal is open
+  useEffect(() => {
+    if (!isOpen) return;
+    setNowMs(Date.now());
+    const id = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 5_000);
+    return () => window.clearInterval(id);
+  }, [isOpen]);
+
+  // Subscribe to real-time pinDirectory/{pin} for each friend
+  useEffect(() => {
+    if (!isOpen || !isFirebaseConfigured || !friendPinsKey) {
+      setPresenceByPin({});
+      return;
+    }
+
+    const pins = friendPinsKey.split(',').filter(Boolean);
+    const unsubscribes = pins.map((pin) =>
+      onSnapshot(
+        doc(db, 'pinDirectory', pin),
+        (snap) => {
+          if (!snap.exists()) return;
+          const entry = snap.data() as PinDirectoryEntry;
+          setPresenceByPin((prev) => ({ ...prev, [pin]: entry }));
+        },
+        () => {}
+      )
+    );
+
+    return () => {
+      unsubscribes.forEach((unsub) => unsub());
+    };
+  }, [isOpen, friendPinsKey]);
+
+  const sortedFriendsWithPresence = useMemo(() => {
+    const list = (currentUser.friends || []).map((friend) => {
+      const entry = friend.pin ? presenceByPin[friend.pin] : undefined;
+      const isOnline = isContactEffectivelyOnline(
+        entry?.isOnline,
+        entry?.lastSeen,
+        nowMs
+      );
+      return { friend, isOnline };
+    });
+
+    list.sort((a, b) => {
+      if (a.isOnline === b.isOnline) {
+        return a.friend.displayName.localeCompare(b.friend.displayName);
+      }
+      return a.isOnline ? -1 : 1;
+    });
+
+    return list;
+  }, [currentUser.friends, presenceByPin, nowMs]);
+
+  const onlineFriendsCount = useMemo(
+    () => sortedFriendsWithPresence.filter((item) => item.isOnline).length,
+    [sortedFriendsWithPresence]
+  );
+
+  // Reset error cleanly when closing modal
   useEffect(() => {
     if (!isOpen) {
       setLobbyError(null);
-      setFoundPinUser(null);
-      setPinQuery('');
     }
   }, [isOpen]);
 
@@ -246,36 +310,6 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     }
   };
 
-  const handlePinSearch = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const cleaned = normalizePinInput(pinQuery);
-    setLobbyError(null);
-    setFoundPinUser(null);
-
-    if (!isValidPinFormat(cleaned)) {
-      setLobbyError('PIN harus terdiri dari 10 karakter huruf/angka yang valid.');
-      return;
-    }
-    if (cleaned === currentUser.pin) {
-      setLobbyError('Tidak bisa mengundang PIN Anda sendiri.');
-      return;
-    }
-
-    setSearchingPin(true);
-    try {
-      const res = await searchUserByPin(cleaned);
-      if (!res) {
-        setLobbyError(`Pengguna dengan PIN ${cleaned} tidak ditemukan.`);
-      } else {
-        setFoundPinUser(res);
-      }
-    } catch (err) {
-      setLobbyError(err instanceof Error ? err.message : 'Gagal mencari PIN.');
-    } finally {
-      setSearchingPin(false);
-    }
-  };
-
   const handleInviteFriend = async (target: {
     uid: string;
     displayName: string;
@@ -285,8 +319,6 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     setInvitingUid(target.uid);
     try {
       await createGameInvite(currentUser, target);
-      setFoundPinUser(null);
-      setPinQuery('');
     } catch (err) {
       setLobbyError(err instanceof Error ? err.message : 'Gagal mengirim undangan.');
     } finally {
@@ -664,8 +696,6 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
   };
 
   const renderLobby = () => {
-    const friends = currentUser.friends || [];
-
     return (
       <div className="p-5 space-y-5 max-h-[78vh] overflow-y-auto ssm-scroll">
         {lobbyError && (
@@ -816,78 +846,27 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                 Main Berdua (Undang Teman)
               </h3>
               <p className="text-xs text-[#54656F]">
-                Pilih teman tersimpan atau masukkan PIN SSM
+                Pilih teman yang sedang online untuk diajak bermain
               </p>
             </div>
           </div>
 
-          {/* Search by PIN */}
-          <form onSubmit={handlePinSearch} className="flex gap-2">
-            <input
-              type="text"
-              value={pinQuery}
-              onChange={(e) => setPinQuery(normalizePinInput(e.target.value))}
-              maxLength={10}
-              placeholder="Undang via 10-digit PIN..."
-              aria-label="Undang via PIN"
-              className="flex-1 px-3 py-2 rounded-xl border border-[#D1D7DB] font-mono-pin text-xs uppercase text-[#111B21] placeholder:text-[#8696A0] focus:outline-none focus:border-[#008069] min-h-[40px]"
-            />
-            <button
-              type="submit"
-              disabled={searchingPin || pinQuery.length < 10}
-              className="px-3.5 py-2 rounded-xl bg-[#F0F2F5] hover:bg-[#E2E6E9] disabled:opacity-50 text-[#111B21] text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap min-h-[40px]"
-            >
-              <Search className="w-3.5 h-3.5" />
-              <span>{searchingPin ? 'Cari...' : 'Cari PIN'}</span>
-            </button>
-          </form>
-
-          {foundPinUser && (
-            <div className="rounded-xl border border-[#D1E7DD] bg-[#F4FBF7] p-3 flex items-center justify-between gap-2.5">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <Avatar
-                  name={foundPinUser.displayName}
-                  color={foundPinUser.avatarColor}
-                  photoURL={foundPinUser.photoURL}
-                  size="sm"
-                />
-                <div className="min-w-0">
-                  <p className="text-xs font-bold text-[#111B21] truncate">
-                    {foundPinUser.displayName}
-                  </p>
-                  <p className="font-mono-pin text-[11px] text-[#008069] font-semibold">
-                    {foundPinUser.pin}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                disabled={Boolean(outgoingPendingInvite) || invitingUid === foundPinUser.uid}
-                onClick={() =>
-                  void handleInviteFriend({
-                    uid: foundPinUser.uid,
-                    displayName: foundPinUser.displayName,
-                    photoURL: foundPinUser.photoURL ?? null,
-                  })
-                }
-                className="px-3 py-2 rounded-xl bg-[#008069] hover:bg-[#006B57] disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <Send className="w-3.5 h-3.5" />
-                <span>{invitingUid === foundPinUser.uid ? 'Mengundang...' : 'Undang Main'}</span>
-              </button>
+          {(sortedFriendsWithPresence.length === 0 || onlineFriendsCount === 0) && (
+            <div className="rounded-xl bg-[#F8FAFB] border border-[#E6ECE9] px-3.5 py-3 text-xs text-[#54656F] leading-relaxed text-center">
+              Belum ada teman yang sedang online saat ini. Ajak temanmu online atau main Lawan Bot dulu!
             </div>
           )}
 
-          {/* Friends List */}
-          {friends.length === 0 ? (
-            <p className="text-xs text-[#667781] text-center py-3">
-              Belum ada teman tersimpan. Gunakan kolom PIN di atas untuk mengundang lawan bermain.
-            </p>
-          ) : (
+          {sortedFriendsWithPresence.length > 0 && (
             <div className="divide-y divide-[#F0F2F5] max-h-56 overflow-y-auto ssm-scroll">
-              {friends.map((friend) => {
+              {sortedFriendsWithPresence.map(({ friend, isOnline }) => {
                 const isWaitingThisFriend = outgoingPendingInvite?.toUid === friend.uid;
                 const isInviting = invitingUid === friend.uid;
+                const canInvite =
+                  isOnline &&
+                  !Boolean(outgoingPendingInvite) &&
+                  !isInviting;
+
                 return (
                   <div
                     key={friend.uid}
@@ -899,20 +878,34 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                         color={friend.avatarColor}
                         photoURL={friend.photoURL}
                         size="sm"
+                        isOnline={isOnline}
+                        showOnlineIndicator
                       />
                       <div className="min-w-0">
                         <p className="text-xs font-bold text-[#111B21] truncate">
                           {friend.displayName}
                         </p>
-                        <p className="font-mono-pin text-[11px] text-[#667781] truncate">
-                          {friend.pin}
-                        </p>
+                        <div className="flex items-center gap-1.5 mt-0.5">
+                          <span
+                            className={`w-2 h-2 rounded-full shrink-0 ${
+                              isOnline ? 'bg-[#25D366]' : 'bg-[#8696A0]'
+                            }`}
+                            aria-hidden="true"
+                          />
+                          <span
+                            className={`text-[11px] font-medium ${
+                              isOnline ? 'text-[#008069]' : 'text-[#667781]'
+                            }`}
+                          >
+                            {isOnline ? 'Online' : 'Offline'}
+                          </span>
+                        </div>
                       </div>
                     </div>
 
                     <button
                       type="button"
-                      disabled={Boolean(outgoingPendingInvite) || isInviting}
+                      disabled={!canInvite}
                       onClick={() =>
                         void handleInviteFriend({
                           uid: friend.uid,
@@ -920,13 +913,19 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                           photoURL: friend.photoURL ?? null,
                         })
                       }
-                      className="px-3 py-1.5 rounded-xl bg-[#008069] hover:bg-[#006B57] disabled:opacity-50 text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 min-h-[36px]"
+                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 min-h-[36px] ${
+                        !isOnline
+                          ? 'bg-[#F0F2F5] text-[#667781] cursor-not-allowed'
+                          : 'bg-[#008069] hover:bg-[#006B57] disabled:opacity-50 text-white cursor-pointer disabled:cursor-not-allowed'
+                      }`}
                     >
-                      {isWaitingThisFriend
-                        ? 'Menunggu...'
-                        : isInviting
-                          ? 'Mengundang...'
-                          : 'Undang Main'}
+                      {!isOnline
+                        ? 'Offline'
+                        : isWaitingThisFriend
+                          ? 'Menunggu...'
+                          : isInviting
+                            ? 'Mengundang...'
+                            : 'Undang Main'}
                     </button>
                   </div>
                 );

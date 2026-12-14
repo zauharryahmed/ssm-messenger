@@ -33,9 +33,11 @@ import type {
   PinDirectoryEntry,
   TicTacToeCell,
   TicTacToeWinner,
+  UserPet,
   UserProfile,
 } from '../types/chat';
 import { OperationType, handleFirestoreError } from '../utils/firestoreErrors';
+import { normalizePet } from '../utils/petUtils';
 import {
   generateUniquePin,
   getSortedChatId,
@@ -58,6 +60,7 @@ export async function fetchUserProfile(uid: string): Promise<UserProfile | null>
       pushTopic: data.pushTopic ?? null,
       blockedUsers: Array.isArray(data.blockedUsers) ? data.blockedUsers : [],
       friends: Array.isArray(data.friends) ? data.friends : [],
+      pet: data.pet ? normalizePet(data.pet) : null,
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, path);
@@ -121,6 +124,7 @@ export async function ensureUserProfile(
         ? existingProfile.blockedUsers
         : [],
       friends: Array.isArray(existingProfile.friends) ? existingProfile.friends : [],
+      pet: existingProfile.pet ? normalizePet(existingProfile.pet) : null,
       isOnline: true,
     };
   }
@@ -234,6 +238,17 @@ export async function saveAppMintPushRegistration(
     payload.fcmToken = fcmToken.trim();
   }
   await updateDoc(doc(db, 'users', uid), payload);
+}
+
+export async function saveUserPet(uid: string, pet: UserPet): Promise<void> {
+  if (!uid) return;
+  try {
+    await updateDoc(doc(db, 'users', uid), {
+      pet: normalizePet(pet),
+    });
+  } catch (error) {
+    console.warn('Pembaruan My Pet tertunda:', error);
+  }
 }
 
 async function dispatchPushNotification(params: {

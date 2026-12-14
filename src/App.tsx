@@ -32,6 +32,7 @@ import {
   type PushNotificationStatus,
 } from './utils/pushTokenUtils';
 import { unlockGameAudio } from './utils/ticTacToeUtils';
+import { normalizePet } from './utils/petUtils';
 import { LanguageProvider, useTranslation } from './i18n/LanguageContext';
 import { AddContactModal } from './components/AddContactModal';
 import { AuthScreen } from './components/AuthScreen';
@@ -536,6 +537,7 @@ function MessengerApp() {
           pushTopic: data.pushTopic ?? null,
           blockedUsers: Array.isArray(data.blockedUsers) ? data.blockedUsers : [],
           friends: Array.isArray(data.friends) ? data.friends : [],
+          pet: data.pet ? normalizePet(data.pet) : null,
         });
       },
       (error) => {

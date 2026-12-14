@@ -33,6 +33,19 @@ export interface FriendRequest {
   receiverEntry?: FriendEntry;
 }
 
+export type PetSpecies = 'cat' | 'dog' | 'chick' | 'dragon';
+
+export interface UserPet {
+  name: string;
+  species: PetSpecies;
+  level: number;
+  xp: number;
+  hunger: number;
+  happiness: number;
+  coins: number;
+  lastUpdated: number;
+}
+
 export interface UserProfile {
   uid: string;
   email: string;
@@ -43,6 +56,7 @@ export interface UserProfile {
   photoURL?: string | null;
   blockedUsers?: string[];
   friends?: FriendEntry[];
+  pet?: UserPet | null;
   fcmToken?: string | null;
   pushRegistered?: boolean;
   pushTopic?: string | null;

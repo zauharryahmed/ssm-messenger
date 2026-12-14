@@ -26,10 +26,13 @@ import type {
   ChatMessage,
   FriendEntry,
   FriendRequest,
+  GameInvite,
   MessageLocation,
   MessageReplyTo,
   MessageType,
   PinDirectoryEntry,
+  TicTacToeCell,
+  TicTacToeWinner,
   UserProfile,
 } from '../types/chat';
 import { OperationType, handleFirestoreError } from '../utils/firestoreErrors';
@@ -900,3 +903,119 @@ export async function clearAndHideChat(chatId: string, currentUid: string): Prom
     handleFirestoreError(error, OperationType.UPDATE, `chats/${chatId}`);
   }
 }
+
+export async function createGameInvite(
+  currentUser: UserProfile,
+  targetUser: {
+    uid: string;
+    displayName: string;
+    photoURL?: string | null;
+  }
+): Promise<string> {
+  if (!currentUser.uid || !targetUser.uid || currentUser.uid === targetUser.uid) {
+    throw new Error('Tidak dapat mengundang diri sendiri.');
+  }
+
+  const inviteId = `${currentUser.uid}_${targetUser.uid}_${Date.now()}`;
+  const inviteRef = doc(db, 'gameInvites', inviteId);
+
+  try {
+    await setDoc(inviteRef, {
+      fromUid: currentUser.uid,
+      fromName: currentUser.displayName,
+      fromPhotoURL: currentUser.photoURL ?? null,
+      toUid: targetUser.uid,
+      toName: targetUser.displayName,
+      toPhotoURL: targetUser.photoURL ?? null,
+      gameType: 'tictactoe',
+      status: 'pending',
+      board: ['', '', '', '', '', '', '', '', ''],
+      playerX: currentUser.uid,
+      playerO: targetUser.uid,
+      turn: currentUser.uid,
+      winner: null,
+      createdAt: serverTimestamp(),
+    });
+    return inviteId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `gameInvites/${inviteId}`);
+  }
+}
+
+export async function acceptGameInvite(inviteId: string): Promise<void> {
+  if (!inviteId) return;
+  try {
+    await updateDoc(doc(db, 'gameInvites', inviteId), {
+      status: 'playing',
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `gameInvites/${inviteId}`);
+  }
+}
+
+export async function declineGameInvite(inviteId: string): Promise<void> {
+  if (!inviteId) return;
+  try {
+    await updateDoc(doc(db, 'gameInvites', inviteId), {
+      status: 'declined',
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `gameInvites/${inviteId}`);
+  }
+}
+
+export async function cancelGameInvite(inviteId: string): Promise<void> {
+  if (!inviteId) return;
+  try {
+    await deleteDoc(doc(db, 'gameInvites', inviteId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `gameInvites/${inviteId}`);
+  }
+}
+
+export async function makeTicTacToeMove(
+  inviteId: string,
+  board: TicTacToeCell[],
+  nextTurnUid: string,
+  winner: TicTacToeWinner
+): Promise<void> {
+  if (!inviteId) return;
+  try {
+    await updateDoc(doc(db, 'gameInvites', inviteId), {
+      board,
+      turn: nextTurnUid,
+      winner,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `gameInvites/${inviteId}`);
+  }
+}
+
+export async function rematchTicTacToeGame(
+  invite: GameInvite,
+  startingTurnUid: string
+): Promise<void> {
+  if (!invite.id) return;
+  try {
+    await updateDoc(doc(db, 'gameInvites', invite.id), {
+      status: 'playing',
+      board: ['', '', '', '', '', '', '', '', ''],
+      winner: null,
+      turn: startingTurnUid,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `gameInvites/${invite.id}`);
+  }
+}
+
+export async function finishGameInvite(inviteId: string): Promise<void> {
+  if (!inviteId) return;
+  try {
+    await updateDoc(doc(db, 'gameInvites', inviteId), {
+      status: 'finished',
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `gameInvites/${inviteId}`);
+  }
+}
+

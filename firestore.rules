@@ -216,6 +216,46 @@ service cloud.firestore {
         (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
     }
 
+    // 1c. Mini-Game Invites & Real-Time Tic-Tac-Toe Arena
+    match /gameInvites/{inviteId} {
+      allow get: if isValidId(inviteId) && isSignedIn() && (
+        resource == null ||
+        existing().fromUid == request.auth.uid ||
+        existing().toUid == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        existing().fromUid == request.auth.uid ||
+        existing().toUid == request.auth.uid
+      );
+      allow create: if isValidId(inviteId) && isSignedIn() &&
+        incoming().fromUid == request.auth.uid &&
+        incoming().toUid != request.auth.uid &&
+        isValidId(incoming().toUid) &&
+        incoming().gameType == 'tictactoe' &&
+        incoming().status == 'pending' &&
+        incoming().playerX == request.auth.uid &&
+        incoming().playerO == incoming().toUid &&
+        incoming().turn == request.auth.uid &&
+        incoming().winner == null &&
+        incoming().board is list &&
+        incoming().board.size() == 9 &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(inviteId) && isSignedIn() &&
+        (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid) &&
+        incoming().fromUid == existing().fromUid &&
+        incoming().toUid == existing().toUid &&
+        incoming().playerX == existing().playerX &&
+        incoming().playerO == existing().playerO &&
+        incoming().gameType == existing().gameType &&
+        incoming().board is list &&
+        incoming().board.size() == 9 &&
+        incoming().status in ['pending', 'playing', 'finished', 'declined'] &&
+        (incoming().winner == null || incoming().winner in ['X', 'O', 'draw']) &&
+        (incoming().turn == incoming().playerX || incoming().turn == incoming().playerO);
+      allow delete: if isValidId(inviteId) && isSignedIn() &&
+        (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+    }
+
     // 2. Public PIN Directory (10-char PIN lookup & live status without email PII)
     match /pinDirectory/{pin} {
       allow get: if isSignedIn() && isValidPin(pin);

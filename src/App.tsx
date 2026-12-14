@@ -12,8 +12,10 @@ import {
   where,
 } from 'firebase/firestore';
 import { auth, db, isFirebaseConfigured } from './firebase.js';
-import type { ChatMessage, ChatThread, FriendRequest, StoryGroup, TextStory, UserProfile } from './types/chat';
+import type { ChatMessage, ChatThread, FriendRequest, GameInvite, StoryGroup, TextStory, UserProfile } from './types/chat';
 import {
+  acceptGameInvite,
+  declineGameInvite,
   ensureUserProfile,
   saveAppMintPushRegistration,
   updatePresence,
@@ -32,9 +34,11 @@ import {
 import { LanguageProvider, useTranslation } from './i18n/LanguageContext';
 import { AddContactModal } from './components/AddContactModal';
 import { AuthScreen } from './components/AuthScreen';
+import { Avatar } from './components/Avatar';
 import { ChatSidebar } from './components/ChatSidebar';
 import { ChatWindow } from './components/ChatWindow';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { GameHubModal } from './components/GameHubModal';
 import { ProfileDrawer } from './components/ProfileDrawer';
 import { SsmLogo } from './components/SsmLogo';
 import { StoryCreatorModal } from './components/StoryCreatorModal';
@@ -45,6 +49,7 @@ interface SsmHistoryState {
   activeChatId: string | null;
   isProfileOpen: boolean;
   isAddContactOpen: boolean;
+  isGameHubOpen: boolean;
   lightboxImage: string | null;
   isStoryCreatorOpen: boolean;
   storyViewerGroupIndex: number | null;
@@ -55,6 +60,7 @@ const BASE_HISTORY_STATE: SsmHistoryState = {
   activeChatId: null,
   isProfileOpen: false,
   isAddContactOpen: false,
+  isGameHubOpen: false,
   lightboxImage: null,
   isStoryCreatorOpen: false,
   storyViewerGroupIndex: null,
@@ -69,12 +75,17 @@ function MessengerApp() {
   const [stories, setStories] = useState<TextStory[]>([]);
   const [incomingFriendRequests, setIncomingFriendRequests] = useState<FriendRequest[]>([]);
   const [outgoingFriendRequests, setOutgoingFriendRequests] = useState<FriendRequest[]>([]);
+  const [incomingGameDocs, setIncomingGameDocs] = useState<GameInvite[]>([]);
+  const [outgoingGameDocs, setOutgoingGameDocs] = useState<GameInvite[]>([]);
+  const [pinnedGameId, setPinnedGameId] = useState<string | null>(null);
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isAddContactOpen, setIsAddContactOpen] = useState(false);
+  const [isGameHubOpen, setIsGameHubOpen] = useState(false);
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
   const [isStoryCreatorOpen, setIsStoryCreatorOpen] = useState(false);
   const [storyViewerGroupIndex, setStoryViewerGroupIndex] = useState<number | null>(null);
+  const [bannerProcessingId, setBannerProcessingId] = useState<string | null>(null);
   const [chatSelectInteraction, setChatSelectInteraction] = useState<{
     chatId: string;
     seq: number;
@@ -93,6 +104,7 @@ function MessengerApp() {
   const navStateRef = useRef<SsmHistoryState>(BASE_HISTORY_STATE);
   const selectSeqRef = useRef<number>(0);
   const chatsInitializedRef = useRef<boolean>(false);
+  const lastAutoStartedGameIdRef = useRef<string | null>(null);
   const chatBaselineRef = useRef<Map<string, { unread: number; lastTs: number }>>(
     new Map()
   );
@@ -115,6 +127,7 @@ function MessengerApp() {
       activeChatId,
       isProfileOpen,
       isAddContactOpen,
+      isGameHubOpen,
       lightboxImage,
       isStoryCreatorOpen,
       storyViewerGroupIndex,
@@ -122,6 +135,7 @@ function MessengerApp() {
   }, [
     activeChatId,
     isAddContactOpen,
+    isGameHubOpen,
     isProfileOpen,
     isStoryCreatorOpen,
     lightboxImage,
@@ -134,6 +148,7 @@ function MessengerApp() {
         setActiveChatId(state.activeChatId ?? null);
         setIsProfileOpen(Boolean(state.isProfileOpen));
         setIsAddContactOpen(Boolean(state.isAddContactOpen));
+        setIsGameHubOpen(Boolean(state.isGameHubOpen));
         setLightboxImage(state.lightboxImage ?? null);
         setIsStoryCreatorOpen(Boolean(state.isStoryCreatorOpen));
         setStoryViewerGroupIndex(
@@ -145,6 +160,7 @@ function MessengerApp() {
         setActiveChatId(null);
         setIsProfileOpen(false);
         setIsAddContactOpen(false);
+        setIsGameHubOpen(false);
         setLightboxImage(null);
         setIsStoryCreatorOpen(false);
         setStoryViewerGroupIndex(null);
@@ -198,6 +214,7 @@ function MessengerApp() {
         current.activeChatId === chatId &&
         !current.isProfileOpen &&
         !current.isAddContactOpen &&
+        !current.isGameHubOpen &&
         !current.lightboxImage &&
         !current.isStoryCreatorOpen &&
         current.storyViewerGroupIndex === null
@@ -209,6 +226,7 @@ function MessengerApp() {
         activeChatId: chatId,
         isProfileOpen: false,
         isAddContactOpen: false,
+        isGameHubOpen: false,
         lightboxImage: null,
         isStoryCreatorOpen: false,
         storyViewerGroupIndex: null,
@@ -234,6 +252,7 @@ function MessengerApp() {
           activeChatId: chatId,
           isProfileOpen: false,
           isAddContactOpen: false,
+          isGameHubOpen: false,
           lightboxImage: null,
           isStoryCreatorOpen: false,
           storyViewerGroupIndex: null,
@@ -252,6 +271,7 @@ function MessengerApp() {
       ssmNav: true,
       isProfileOpen: true,
       isAddContactOpen: false,
+      isGameHubOpen: false,
       lightboxImage: null,
       isStoryCreatorOpen: false,
       storyViewerGroupIndex: null,
@@ -275,6 +295,7 @@ function MessengerApp() {
       ssmNav: true,
       isAddContactOpen: true,
       isProfileOpen: false,
+      isGameHubOpen: false,
       lightboxImage: null,
       isStoryCreatorOpen: false,
       storyViewerGroupIndex: null,
@@ -287,6 +308,30 @@ function MessengerApp() {
       window.history.back();
     } else {
       setIsAddContactOpen(false);
+    }
+  }, []);
+
+  const handleOpenGameHub = useCallback(() => {
+    const current = navStateRef.current;
+    if (current.isGameHubOpen) return;
+    commitNavState({
+      ...current,
+      ssmNav: true,
+      isGameHubOpen: true,
+      isProfileOpen: false,
+      isAddContactOpen: false,
+      lightboxImage: null,
+      isStoryCreatorOpen: false,
+      storyViewerGroupIndex: null,
+    });
+  }, [commitNavState]);
+
+  const handleCloseGameHub = useCallback(() => {
+    const state = window.history.state as Partial<SsmHistoryState> | null;
+    if (state?.ssmNav && state.isGameHubOpen) {
+      window.history.back();
+    } else {
+      setIsGameHubOpen(false);
     }
   }, []);
 
@@ -408,6 +453,10 @@ function MessengerApp() {
     setStories([]);
     setIncomingFriendRequests([]);
     setOutgoingFriendRequests([]);
+    setIncomingGameDocs([]);
+    setOutgoingGameDocs([]);
+    setPinnedGameId(null);
+    lastAutoStartedGameIdRef.current = null;
     setChatSelectInteraction(null);
     setPushStatus({ state: 'idle' });
     chatsInitializedRef.current = false;
@@ -423,6 +472,10 @@ function MessengerApp() {
       setStories([]);
       setIncomingFriendRequests([]);
       setOutgoingFriendRequests([]);
+      setIncomingGameDocs([]);
+      setOutgoingGameDocs([]);
+      setPinnedGameId(null);
+      lastAutoStartedGameIdRef.current = null;
       commitNavState(BASE_HISTORY_STATE, true);
       setAuthReady(true);
       setProfileLoading(false);
@@ -436,6 +489,10 @@ function MessengerApp() {
         setStories([]);
         setIncomingFriendRequests([]);
         setOutgoingFriendRequests([]);
+        setIncomingGameDocs([]);
+        setOutgoingGameDocs([]);
+        setPinnedGameId(null);
+        lastAutoStartedGameIdRef.current = null;
         commitNavState(BASE_HISTORY_STATE, true);
         setAuthReady(true);
         setProfileLoading(false);
@@ -542,6 +599,96 @@ function MessengerApp() {
       unsubOutgoing();
     };
   }, [authReady, currentUser?.uid]);
+
+  // Real-time gameInvites listeners (incoming & outgoing Tic-Tac-Toe invites/games)
+  useEffect(() => {
+    if (!isFirebaseConfigured || !authReady || !currentUser?.uid) {
+      setIncomingGameDocs([]);
+      setOutgoingGameDocs([]);
+      return;
+    }
+
+    const uid = currentUser.uid;
+    const incomingGameQuery = query(
+      collection(db, 'gameInvites'),
+      where('toUid', '==', uid)
+    );
+    const outgoingGameQuery = query(
+      collection(db, 'gameInvites'),
+      where('fromUid', '==', uid)
+    );
+
+    const unsubIn = onSnapshot(
+      incomingGameQuery,
+      (snapshot) => {
+        const docs: GameInvite[] = snapshot.docs.map((d) => ({
+          id: d.id,
+          ...(d.data() as Omit<GameInvite, 'id'>),
+        }));
+        setIncomingGameDocs(docs);
+      },
+      (error) => {
+        console.warn('Incoming gameInvites listener error:', error);
+      }
+    );
+
+    const unsubOut = onSnapshot(
+      outgoingGameQuery,
+      (snapshot) => {
+        const docs: GameInvite[] = snapshot.docs.map((d) => ({
+          id: d.id,
+          ...(d.data() as Omit<GameInvite, 'id'>),
+        }));
+        setOutgoingGameDocs(docs);
+      },
+      (error) => {
+        console.warn('Outgoing gameInvites listener error:', error);
+      }
+    );
+
+    return () => {
+      unsubIn();
+      unsubOut();
+    };
+  }, [authReady, currentUser?.uid]);
+
+  const pendingIncomingGameInvites = useMemo(
+    () => incomingGameDocs.filter((g) => g.status === 'pending'),
+    [incomingGameDocs]
+  );
+
+  const pendingOutgoingGameInvite = useMemo(
+    () => outgoingGameDocs.find((g) => g.status === 'pending') || null,
+    [outgoingGameDocs]
+  );
+
+  const playingGame = useMemo(
+    () =>
+      [...incomingGameDocs, ...outgoingGameDocs].find(
+        (g) => g.status === 'playing'
+      ) || null,
+    [incomingGameDocs, outgoingGameDocs]
+  );
+
+  const activeGameForModal = useMemo(() => {
+    if (playingGame) return playingGame;
+    if (!pinnedGameId) return null;
+    return (
+      [...incomingGameDocs, ...outgoingGameDocs].find(
+        (g) => g.id === pinnedGameId && g.status === 'finished'
+      ) || null
+    );
+  }, [incomingGameDocs, outgoingGameDocs, pinnedGameId, playingGame]);
+
+  // Auto-open Arena Tic-Tac-Toe simultaneously on both players' screens once status becomes 'playing'
+  useEffect(() => {
+    if (!playingGame) return;
+    if (lastAutoStartedGameIdRef.current === playingGame.id) return;
+
+    lastAutoStartedGameIdRef.current = playingGame.id;
+    setPinnedGameId(playingGame.id);
+    handleOpenGameHub();
+  }, [playingGame, handleOpenGameHub]);
 
   // Live online/offline presence tracking with 25s foreground heartbeat
   useEffect(() => {
@@ -1080,10 +1227,12 @@ function MessengerApp() {
             chats={chats}
             storyGroups={storyGroups}
             incomingFriendRequests={incomingFriendRequests}
+            pendingGameInvitesCount={pendingIncomingGameInvites.length}
             activeChatId={activeChatId}
             onSelectChat={handleOpenChat}
             onOpenProfile={handleOpenProfile}
             onOpenAddContact={handleOpenAddContact}
+            onOpenGameHub={handleOpenGameHub}
             onOpenStoryCreator={handleOpenStoryCreator}
             onOpenStoryViewer={handleOpenStoryViewer}
             onLogout={handleLogout}
@@ -1103,6 +1252,7 @@ function MessengerApp() {
                 Boolean(activeChat) &&
                 !isProfileOpen &&
                 !isAddContactOpen &&
+                !isGameHubOpen &&
                 !isStoryCreatorOpen &&
                 storyViewerGroupIndex === null &&
                 !lightboxImage
@@ -1118,6 +1268,60 @@ function MessengerApp() {
           </div>
         )}
       </main>
+
+      {/* Home Floating Banner for Incoming Game Invites */}
+      {!isGameHubOpen && pendingIncomingGameInvites.length > 0 && (
+        <div
+          role="alert"
+          className="fixed top-3 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-24px)] max-w-md bg-white border border-[#008069]/35 rounded-2xl shadow-xl px-3.5 py-2.5 flex items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Avatar
+              name={pendingIncomingGameInvites[0].fromName}
+              color="#008069"
+              photoURL={pendingIncomingGameInvites[0].fromPhotoURL}
+              size="sm"
+            />
+            <p className="text-xs font-semibold text-[#111B21] line-clamp-2 leading-snug">
+              Undangan Bermain Tic-Tac-Toe dari {pendingIncomingGameInvites[0].fromName}
+            </p>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              disabled={bannerProcessingId === pendingIncomingGameInvites[0].id}
+              onClick={async () => {
+                const inviteId = pendingIncomingGameInvites[0].id;
+                setBannerProcessingId(inviteId);
+                try {
+                  await acceptGameInvite(inviteId);
+                } finally {
+                  setBannerProcessingId(null);
+                }
+              }}
+              className="px-3 py-1.5 rounded-xl bg-[#25D366] hover:bg-[#1FB858] disabled:opacity-60 text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap min-h-[34px]"
+            >
+              Terima
+            </button>
+            <button
+              type="button"
+              disabled={bannerProcessingId === pendingIncomingGameInvites[0].id}
+              onClick={async () => {
+                const inviteId = pendingIncomingGameInvites[0].id;
+                setBannerProcessingId(inviteId);
+                try {
+                  await declineGameInvite(inviteId);
+                } finally {
+                  setBannerProcessingId(null);
+                }
+              }}
+              className="px-2.5 py-1.5 rounded-xl border border-[#D1D7DB] bg-white hover:bg-red-50 hover:border-red-200 hover:text-red-600 disabled:opacity-60 text-[#54656F] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap min-h-[34px]"
+            >
+              Tolak
+            </button>
+          </div>
+        </div>
+      )}
 
       <ProfileDrawer
         isOpen={isProfileOpen}
@@ -1137,6 +1341,19 @@ function MessengerApp() {
         outgoingFriendRequests={outgoingFriendRequests}
         onClose={handleCloseAddContact}
         onChatStarted={handleChatStartedFromModal}
+      />
+
+      <GameHubModal
+        isOpen={isGameHubOpen}
+        currentUser={currentUser}
+        incomingGameInvites={pendingIncomingGameInvites}
+        outgoingPendingInvite={pendingOutgoingGameInvite}
+        activeGame={activeGameForModal}
+        onClose={handleCloseGameHub}
+        onClearFinishedGame={() => {
+          setPinnedGameId(null);
+          lastAutoStartedGameIdRef.current = null;
+        }}
       />
 
       <StoryCreatorModal

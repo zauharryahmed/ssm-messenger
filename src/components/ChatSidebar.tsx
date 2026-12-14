@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { doc, onSnapshot } from 'firebase/firestore';
-import { Check, LogOut, Plus, QrCode, Search, Trash2, UserPlus, Users, X } from 'lucide-react';
+import { Check, Gamepad2, LogOut, Plus, QrCode, Search, Trash2, UserPlus, Users, X } from 'lucide-react';
 import { db, isFirebaseConfigured } from '../firebase.js';
 import type {
   ChatThread,
@@ -29,10 +29,12 @@ interface ChatSidebarProps {
   chats: ChatThread[];
   storyGroups: StoryGroup[];
   incomingFriendRequests: FriendRequest[];
+  pendingGameInvitesCount: number;
   activeChatId: string | null;
   onSelectChat: (chatId: string) => void;
   onOpenProfile: () => void;
   onOpenAddContact: () => void;
+  onOpenGameHub: () => void;
   onOpenStoryCreator: () => void;
   onOpenStoryViewer: (groupIndex: number) => void;
   onLogout: () => void;
@@ -84,10 +86,12 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
   chats,
   storyGroups,
   incomingFriendRequests,
+  pendingGameInvitesCount,
   activeChatId,
   onSelectChat,
   onOpenProfile,
   onOpenAddContact,
+  onOpenGameHub,
   onOpenStoryCreator,
   onOpenStoryViewer,
   onLogout,
@@ -318,6 +322,23 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={onOpenGameHub}
+            aria-label="Arena Game Tic-Tac-Toe"
+            title="Arena Game"
+            className="relative w-10 h-10 rounded-full flex items-center justify-center text-[#54656F] hover:text-[#008069] hover:bg-black/5 transition-colors cursor-pointer"
+          >
+            <Gamepad2 className="w-5 h-5" />
+            {pendingGameInvitesCount > 0 && (
+              <span
+                aria-label={`${pendingGameInvitesCount} undangan game masuk`}
+                className="absolute top-1 right-1 min-w-[16px] h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-[#F0F2F5]"
+              >
+                {pendingGameInvitesCount}
+              </span>
+            )}
+          </button>
           <button
             type="button"
             onClick={onOpenProfile}

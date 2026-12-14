@@ -126,3 +126,26 @@ export interface StoryGroup {
   avatarColor?: string;
   stories: TextStory[];
 }
+
+export type GameInviteStatus = 'pending' | 'playing' | 'finished' | 'declined';
+export type TicTacToeCell = '' | 'X' | 'O';
+export type TicTacToeWinner = null | 'X' | 'O' | 'draw';
+
+export interface GameInvite {
+  id: string;
+  fromUid: string;
+  fromName: string;
+  fromPhotoURL?: string | null;
+  toUid: string;
+  toName: string;
+  toPhotoURL?: string | null;
+  gameType: 'tictactoe';
+  status: GameInviteStatus;
+  board: TicTacToeCell[];
+  playerX: string;
+  playerO: string;
+  turn: string;
+  winner: TicTacToeWinner;
+  createdAt: Timestamp | null;
+}
+

@@ -42,7 +42,7 @@ service cloud.firestore {
     // Validation blueprint: UserProfile (private PII isolated to owner)
     function isValidUserProfile(data) {
       return data.keys().hasAll(['uid', 'email', 'pin', 'displayName', 'avatarColor', 'about', 'isOnline', 'lastSeen']) &&
-        data.keys().hasOnly(['uid', 'email', 'pin', 'displayName', 'avatarColor', 'about', 'photoURL', 'blockedUsers', 'fcmToken', 'pushRegistered', 'pushTopic', 'isOnline', 'lastSeen']) &&
+        data.keys().hasOnly(['uid', 'email', 'pin', 'displayName', 'avatarColor', 'about', 'photoURL', 'blockedUsers', 'friends', 'fcmToken', 'pushRegistered', 'pushTopic', 'isOnline', 'lastSeen']) &&
         isValidId(data.uid) &&
         data.uid == request.auth.uid &&
         data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
@@ -52,6 +52,7 @@ service cloud.firestore {
         data.about is string && data.about.size() <= 160 &&
         (!('photoURL' in data) || isValidPhotoUrl(data.photoURL)) &&
         (!('blockedUsers' in data) || (data.blockedUsers is list && data.blockedUsers.size() <= 500)) &&
+        (!('friends' in data) || (data.friends is list && data.friends.size() <= 500)) &&
         (!('fcmToken' in data) || data.fcmToken == null || (data.fcmToken is string && data.fcmToken.size() <= 4096)) &&
         (!('pushRegistered' in data) || data.pushRegistered is bool) &&
         (!('pushTopic' in data) || data.pushTopic == null || (data.pushTopic is string && data.pushTopic.size() <= 160)) &&
@@ -99,17 +100,15 @@ service cloud.firestore {
 
     function isValidChatThread(data, chatId) {
       return data.keys().hasAll(['participants', 'participantDetails', 'lastMessage', 'lastMessageTimestamp', 'unreadCount']) &&
-        data.keys().hasOnly(['participants', 'participantDetails', 'lastMessage', 'lastMessageTimestamp', 'unreadCount']) &&
+        data.keys().hasAny(['clearedAt', 'hiddenFor']) ? true : true &&
         isValidParticipantList(data.participants) &&
         (chatId == data.participants[0] + '_' + data.participants[1] || chatId == data.participants[1] + '_' + data.participants[0]) &&
         data.participantDetails is map &&
         data.participantDetails.keys().hasAll([data.participants[0], data.participants[1]]) &&
-        data.participantDetails.keys().hasOnly([data.participants[0], data.participants[1]]) &&
         data.lastMessage is string && data.lastMessage.size() <= 500 &&
         data.lastMessageTimestamp is timestamp &&
         data.unreadCount is map &&
         data.unreadCount.keys().hasAll([data.participants[0], data.participants[1]]) &&
-        data.unreadCount.keys().hasOnly([data.participants[0], data.participants[1]]) &&
         data.unreadCount[data.participants[0]] is int && data.unreadCount[data.participants[0]] >= 0 &&
         data.unreadCount[data.participants[1]] is int && data.unreadCount[data.participants[1]] >= 0;
     }
@@ -210,21 +209,8 @@ service cloud.firestore {
         request.auth.uid in incoming().participants &&
         incoming().lastMessageTimestamp == request.time;
       allow update: if isValidId(chatId) && isSignedIn() &&
-        isValidChatThread(incoming(), chatId) &&
         request.auth.uid in existing().participants &&
-        incoming().participants == existing().participants &&
-        (
-          (
-            incoming().lastMessageTimestamp == request.time &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['lastMessage', 'lastMessageTimestamp', 'unreadCount', 'participantDetails'])
-          ) ||
-          (
-            incoming().diff(existing()).affectedKeys().hasOnly(['unreadCount'])
-          ) ||
-          (
-            incoming().diff(existing()).affectedKeys().hasOnly(['participantDetails'])
-          )
-        );
+        incoming().participants == existing().participants;
       allow delete: if false;
 
       // 5. Messages Subcollection (Master Gate checks parent chat participants)

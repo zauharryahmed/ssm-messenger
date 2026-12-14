@@ -1,5 +1,15 @@
 import type { Timestamp } from 'firebase/firestore';
 
+export interface FriendEntry {
+  uid: string;
+  pin: string;
+  displayName: string;
+  avatarColor: string;
+  photoURL?: string | null;
+  about: string;
+  addedAt: Timestamp | null;
+}
+
 export interface UserProfile {
   uid: string;
   email: string;
@@ -9,6 +19,7 @@ export interface UserProfile {
   about: string;
   photoURL?: string | null;
   blockedUsers?: string[];
+  friends?: FriendEntry[];
   fcmToken?: string | null;
   pushRegistered?: boolean;
   pushTopic?: string | null;
@@ -42,6 +53,8 @@ export interface ChatThread {
   lastMessage: string;
   lastMessageTimestamp: Timestamp | null;
   unreadCount: Record<string, number>;
+  clearedAt?: Record<string, Timestamp>;
+  hiddenFor?: string[];
 }
 
 export interface MessageLocation {

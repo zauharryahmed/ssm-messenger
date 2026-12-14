@@ -8,10 +8,11 @@ import {
   MessageSquarePlus,
   QrCode,
   Search,
+  UserPlus,
   X,
 } from 'lucide-react';
 import type { PinDirectoryEntry, UserProfile } from '../types/chat';
-import { createOrOpenChat, searchUserByPin } from '../services/ssmService';
+import { addFriend, createOrOpenChat, searchUserByPin } from '../services/ssmService';
 import { isValidPinFormat, normalizePinInput } from '../utils/pinUtils';
 import { useTranslation } from '../i18n/LanguageContext';
 import { Avatar } from './Avatar';
@@ -36,6 +37,7 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({
   const [pinInput, setPinInput] = useState('');
   const [searching, setSearching] = useState(false);
   const [startingChat, setStartingChat] = useState(false);
+  const [addingFriend, setAddingFriend] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [cameraActive, setCameraActive] = useState(false);
@@ -384,41 +386,84 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({
             </div>
           )}
 
-          {foundContact && (
-            <div className="rounded-2xl border border-[#D1E7DD] bg-[#F4FBF7] p-4 space-y-3.5">
-              <div className="flex items-center gap-3">
-                <Avatar
-                  name={foundContact.displayName}
-                  color={foundContact.avatarColor}
-                  photoURL={foundContact.photoURL}
-                  size="md"
-                  isOnline={foundContact.isOnline}
-                  showOnlineIndicator
-                />
-                <div className="min-w-0 flex-1">
-                  <h3 className="font-display text-sm font-bold text-[#111B21] truncate">
-                    {foundContact.displayName}
-                  </h3>
-                  <p className="text-xs text-[#54656F] truncate">
-                    {foundContact.about || t.defaultAbout}
-                  </p>
-                  <p className="font-mono-pin text-xs font-semibold text-[#008069] mt-0.5">
-                    PIN: {foundContact.pin}
-                  </p>
+          {foundContact && (() => {
+            const isAlreadyFriend = (currentUser.friends || []).some(
+              (f) => f.uid === foundContact.uid
+            );
+            return (
+              <div className="rounded-2xl border border-[#D1E7DD] bg-[#F4FBF7] p-4 space-y-3.5">
+                <div className="flex items-center gap-3">
+                  <Avatar
+                    name={foundContact.displayName}
+                    color={foundContact.avatarColor}
+                    photoURL={foundContact.photoURL}
+                    size="md"
+                    isOnline={foundContact.isOnline}
+                    showOnlineIndicator
+                  />
+                  <div className="min-w-0 flex-1">
+                    <h3 className="font-display text-sm font-bold text-[#111B21] truncate">
+                      {foundContact.displayName}
+                    </h3>
+                    <p className="text-xs text-[#54656F] truncate">
+                      {foundContact.about || t.defaultAbout}
+                    </p>
+                    <p className="font-mono-pin text-xs font-semibold text-[#008069] mt-0.5">
+                      PIN: {foundContact.pin}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (isAlreadyFriend) return;
+                      setAddingFriend(true);
+                      try {
+                        await addFriend(currentUser.uid, {
+                          uid: foundContact.uid,
+                          pin: foundContact.pin,
+                          displayName: foundContact.displayName,
+                          avatarColor: foundContact.avatarColor,
+                          photoURL: foundContact.photoURL ?? null,
+                          about: foundContact.about,
+                        });
+                      } catch (err) {
+                        setErrorMsg(err instanceof Error ? err.message : 'Gagal menambahkan teman.');
+                      } finally {
+                        setAddingFriend(false);
+                      }
+                    }}
+                    disabled={addingFriend || isAlreadyFriend}
+                    className={`py-2.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer min-h-[42px] ${
+                      isAlreadyFriend
+                        ? 'bg-[#D9FDD3] text-[#005C4B] border border-[#008069]/30 cursor-default'
+                        : 'bg-white border border-[#008069] text-[#008069] hover:bg-[#008069]/8'
+                    }`}
+                  >
+                    <UserPlus className="w-4 h-4" />
+                    <span>
+                      {isAlreadyFriend
+                        ? 'Sudah Berteman'
+                        : addingFriend
+                        ? 'Menambahkan...'
+                        : 'Add Friend'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleStartChat}
+                    disabled={startingChat}
+                    className="py-2.5 px-3 rounded-xl bg-[#008069] hover:bg-[#006B57] disabled:opacity-60 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer min-h-[42px]"
+                  >
+                    <MessageSquarePlus className="w-4 h-4" />
+                    <span>{startingChat ? t.openingChatBtn : t.startChatBtn}</span>
+                  </button>
                 </div>
               </div>
-
-              <button
-                type="button"
-                onClick={handleStartChat}
-                disabled={startingChat}
-                className="w-full py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] disabled:opacity-60 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer min-h-[44px]"
-              >
-                <MessageSquarePlus className="w-4 h-4" />
-                <span>{startingChat ? t.openingChatBtn : t.startChatBtn}</span>
-              </button>
-            </div>
-          )}
+            );
+          })()}
         </div>
       </div>
     </div>

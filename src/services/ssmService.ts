@@ -23,6 +23,7 @@ import {
 import { auth, db } from '../firebase.js';
 import type {
   ChatMessage,
+  FriendEntry,
   MessageLocation,
   MessageReplyTo,
   MessageType,
@@ -591,6 +592,7 @@ export async function sendChatMessage(params: SendMessageParams): Promise<void> 
     lastMessage: previewText.slice(0, 500),
     lastMessageTimestamp: serverTimestamp(),
     [`unreadCount.${recipientUid}`]: increment(1),
+    hiddenFor: arrayRemove(recipientUid),
     participantDetails: {
       [sender.uid]: {
         displayName: sender.displayName,
@@ -684,5 +686,60 @@ export async function deleteOwnMessage(
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `chats/${chatId}/messages/${messageId}`);
+  }
+}
+
+export async function addFriend(
+  currentUserUid: string,
+  friend: Omit<FriendEntry, 'addedAt'>
+): Promise<void> {
+  const userRef = doc(db, 'users', currentUserUid);
+  try {
+    const snap = await getDoc(userRef);
+    if (!snap.exists()) return;
+    const data = snap.data() as UserProfile;
+    const friends = Array.isArray(data.friends) ? data.friends : [];
+    if (friends.some((f) => f.uid === friend.uid)) return;
+
+    const newFriend: FriendEntry = {
+      ...friend,
+      photoURL: friend.photoURL ?? null,
+      addedAt: Timestamp.now(),
+    };
+
+    await updateDoc(userRef, {
+      friends: [...friends, newFriend],
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `users/${currentUserUid}`);
+  }
+}
+
+export async function removeFriend(currentUserUid: string, friendUid: string): Promise<void> {
+  const userRef = doc(db, 'users', currentUserUid);
+  try {
+    const snap = await getDoc(userRef);
+    if (!snap.exists()) return;
+    const data = snap.data() as UserProfile;
+    const friends = Array.isArray(data.friends) ? data.friends : [];
+    const filtered = friends.filter((f) => f.uid !== friendUid);
+
+    await updateDoc(userRef, {
+      friends: filtered,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `users/${currentUserUid}`);
+  }
+}
+
+export async function clearAndHideChat(chatId: string, currentUid: string): Promise<void> {
+  const chatRef = doc(db, 'chats', chatId);
+  try {
+    await updateDoc(chatRef, {
+      [`clearedAt.${currentUid}`]: serverTimestamp(),
+      hiddenFor: arrayUnion(currentUid),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `chats/${chatId}`);
   }
 }

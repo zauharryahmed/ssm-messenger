@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   collection,
   doc,
@@ -30,9 +30,11 @@ import type {
   UserProfile,
 } from '../types/chat';
 import {
+  addFriend,
   blockUser,
   deleteOwnMessage,
   markMessagesAsRead,
+  removeFriend,
   sendChatMessage,
   unblockUser,
 } from '../services/ssmService';
@@ -84,6 +86,11 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
   const locale = language === 'id' ? 'id-ID' : 'en-US';
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const clearedAtMillis = activeChat?.clearedAt?.[currentUser.uid]?.toMillis?.() ?? 0;
+  const filteredMessages = useMemo(() => {
+    if (!clearedAtMillis) return messages;
+    return messages.filter((msg) => (msg.timestamp?.toMillis?.() ?? 0) > clearedAtMillis);
+  }, [messages, clearedAtMillis]);
   const [loadedChatId, setLoadedChatId] = useState<string | null>(null);
   const [contactPresence, setContactPresence] = useState<PinDirectoryEntry | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
@@ -97,6 +104,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
   const [needsKeyboardPadding, setNeedsKeyboardPadding] = useState(false);
   const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
   const [togglingBlock, setTogglingBlock] = useState(false);
+  const [showContactProfileModal, setShowContactProfileModal] = useState(false);
 
   const chatSectionRef = useRef<HTMLElement | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
@@ -698,47 +706,52 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
             <ArrowLeft className="w-5 h-5" />
           </button>
 
-          <Avatar
-            name={displayContactName}
-            color={displayContactColor}
-            photoURL={displayContactPhoto}
-            size="md"
-            isOnline={
-              !isContactBlocked &&
-              isContactEffectivelyOnline(
-                contactPresence?.isOnline,
-                contactPresence?.lastSeen,
-                nowMs
-              )
-            }
-            showOnlineIndicator
-          />
+          <div
+            onClick={() => setShowContactProfileModal(true)}
+            className="flex items-center gap-2.5 min-w-0 cursor-pointer hover:opacity-85 transition-opacity"
+          >
+            <Avatar
+              name={displayContactName}
+              color={displayContactColor}
+              photoURL={displayContactPhoto}
+              size="md"
+              isOnline={
+                !isContactBlocked &&
+                isContactEffectivelyOnline(
+                  contactPresence?.isOnline,
+                  contactPresence?.lastSeen,
+                  nowMs
+                )
+              }
+              showOnlineIndicator
+            />
 
-          <div className="min-w-0">
-            <h2 className="font-display text-[15px] font-bold text-[#111B21] truncate">
-              {displayContactName}
-            </h2>
-            <div className="flex items-center gap-1.5 text-xs text-[#54656F] truncate">
-              <span className="font-mono-pin font-semibold text-[#008069] shrink-0">
-                PIN: {displayContactPin}
-              </span>
-              <span aria-hidden="true">·</span>
-              <span
-                className={`truncate ${
-                  !isContactBlocked &&
-                  isContactEffectivelyOnline(
-                    contactPresence?.isOnline,
-                    contactPresence?.lastSeen,
-                    nowMs
-                  )
-                    ? 'text-[#008069] font-medium'
-                    : ''
-                }`}
-              >
-                {isContactBlocked
-                  ? t.blockedBadge
-                  : formatContactPresence(contactPresence, t, locale, nowMs)}
-              </span>
+            <div className="min-w-0">
+              <h2 className="font-display text-[15px] font-bold text-[#111B21] truncate">
+                {displayContactName}
+              </h2>
+              <div className="flex items-center gap-1.5 text-xs text-[#54656F] truncate">
+                <span className="font-mono-pin font-semibold text-[#008069] shrink-0">
+                  PIN: {displayContactPin}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span
+                  className={`truncate ${
+                    !isContactBlocked &&
+                    isContactEffectivelyOnline(
+                      contactPresence?.isOnline,
+                      contactPresence?.lastSeen,
+                      nowMs
+                    )
+                      ? 'text-[#008069] font-medium'
+                      : ''
+                  }`}
+                >
+                  {isContactBlocked
+                    ? t.blockedBadge
+                    : formatContactPresence(contactPresence, t, locale, nowMs)}
+                </span>
+              </div>
             </div>
           </div>
         </div>
@@ -796,7 +809,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
         ref={messagesContainerRef}
         className="flex-1 min-h-0 overflow-y-auto ssm-scroll ssm-chat-wallpaper px-3 sm:px-6 py-4 space-y-2"
       >
-        {messages.length === 0 ? (
+        {filteredMessages.length === 0 ? (
           <div className="h-full flex items-center justify-center">
             <div className="bg-white/90 backdrop-blur-xs border border-black/5 rounded-2xl px-5 py-3.5 text-center max-w-xs shadow-2xs">
               <p className="text-xs font-semibold text-[#111B21]">
@@ -806,7 +819,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
             </div>
           </div>
         ) : (
-          messages.map((msg) => (
+          filteredMessages.map((msg) => (
             <MessageBubble
               key={msg.id}
               message={msg}
@@ -824,6 +837,95 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
         )}
         <div ref={messagesEndRef} />
       </div>
+
+      {/* Contact Profile Modal */}
+      {showContactProfileModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog">
+          <div className="fixed inset-0 bg-black/45 backdrop-blur-[1px]" onClick={() => setShowContactProfileModal(false)} />
+          <div className="relative z-10 w-full max-w-sm bg-white rounded-2xl shadow-2xl p-5 space-y-4 text-center">
+            <div className="flex justify-end -mr-2 -mt-2">
+              <button
+                type="button"
+                onClick={() => setShowContactProfileModal(false)}
+                className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-[#F0F2F5] text-[#54656F]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="flex flex-col items-center">
+              <Avatar
+                name={displayContactName}
+                color={displayContactColor}
+                photoURL={displayContactPhoto}
+                size="xl"
+                isOnline={
+                  !isContactBlocked &&
+                  isContactEffectivelyOnline(
+                    contactPresence?.isOnline,
+                    contactPresence?.lastSeen,
+                    nowMs
+                  )
+                }
+                showOnlineIndicator
+              />
+              <h3 className="font-display text-base font-bold text-[#111B21] mt-3">
+                {displayContactName}
+              </h3>
+              <p className="font-mono-pin text-xs font-semibold text-[#008069] mt-0.5">
+                PIN: {displayContactPin}
+              </p>
+              <p className="text-xs text-[#667781] mt-1.5 px-2">
+                {contactPresence?.about || displayContactAbout || t.defaultAbout}
+              </p>
+            </div>
+
+            {(() => {
+              const isFriend = (currentUser.friends || []).some((f) => f.uid === otherUid);
+              return (
+                <div className="pt-2">
+                  {isFriend ? (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          await removeFriend(currentUser.uid, otherUid);
+                        } catch (err) {
+                          console.error('Failed to remove friend:', err);
+                        }
+                      }}
+                      className="w-full py-2.5 px-4 rounded-xl border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                    >
+                      <span>Hapus dari Teman</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          await addFriend(currentUser.uid, {
+                            uid: otherUid,
+                            pin: displayContactPin,
+                            displayName: displayContactName,
+                            avatarColor: displayContactColor,
+                            photoURL: displayContactPhoto ?? null,
+                            about: contactPresence?.about || displayContactAbout || '',
+                          });
+                        } catch (err) {
+                          console.error('Failed to add friend:', err);
+                        }
+                      }}
+                      className="w-full py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                    >
+                      <UserPlus className="w-4 h-4" />
+                      <span>Tambahkan Teman</span>
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
+          </div>
+        </div>
+      )}
 
       {/* Inline Error Banner */}
       {actionError && (

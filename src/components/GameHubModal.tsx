@@ -180,6 +180,8 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
   );
   const petStateRef = useRef<UserPet>(petState);
   petStateRef.current = petState;
+  const currentUserPetRef = useRef<UserPet | null | undefined>(currentUser.pet);
+  currentUserPetRef.current = currentUser.pet;
   const [rewardToast, setRewardToast] = useState<string | null>(null);
   const rewardToastTimerRef = useRef<number | null>(null);
 
@@ -282,7 +284,8 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
   };
 
   const awardPetCoins = (coinsDelta: number) => {
-    const fromUser = currentUser.pet ? normalizePet(currentUser.pet) : null;
+    const rawUserPet = currentUserPetRef.current;
+    const fromUser = rawUserPet ? normalizePet(rawUserPet) : null;
     const prev =
       fromUser && fromUser.lastUpdated > petStateRef.current.lastUpdated
         ? fromUser
@@ -314,7 +317,8 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
   };
 
   const recordMemoryWin = (wonLevel: number, coinsGain: number) => {
-    const fromUser = currentUser.pet ? normalizePet(currentUser.pet) : null;
+    const rawUserPet = currentUserPetRef.current;
+    const fromUser = rawUserPet ? normalizePet(rawUserPet) : null;
     const prev =
       fromUser && fromUser.lastUpdated > petStateRef.current.lastUpdated
         ? fromUser
@@ -348,15 +352,18 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     }, 3000);
   };
 
-  // Sync pet state with Firestore snapshot when modal is open or user profile updates
+  // Sync pet state with Firestore snapshot when modal opens or user profile updates
   useEffect(() => {
     if (!currentUser.pet) return;
     const incoming = normalizePet(currentUser.pet);
-    if (incoming.lastUpdated > petStateRef.current.lastUpdated) {
+    if (
+      incoming.lastUpdated > petStateRef.current.lastUpdated ||
+      (isOpen && incoming.lastUpdated >= petStateRef.current.lastUpdated)
+    ) {
       petStateRef.current = incoming;
       setPetState(incoming);
     }
-  }, [currentUser.pet]);
+  }, [isOpen, currentUser.pet]);
 
   // Keep selected memory level within unlocked range
   useEffect(() => {
@@ -550,7 +557,8 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
   };
 
   const consumeSnakesBotPlay = (): boolean => {
-    const fromUser = currentUser.pet ? normalizePet(currentUser.pet) : null;
+    const rawUserPet = currentUserPetRef.current;
+    const fromUser = rawUserPet ? normalizePet(rawUserPet) : null;
     const latestPet =
       fromUser && fromUser.lastUpdated > petStateRef.current.lastUpdated
         ? fromUser
@@ -611,7 +619,8 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
 
   const startMemoryLevel = (targetLevel: number) => {
     const safeLevel = Math.min(5, Math.max(1, targetLevel));
-    const fromUser = currentUser.pet ? normalizePet(currentUser.pet) : null;
+    const rawUserPet = currentUserPetRef.current;
+    const fromUser = rawUserPet ? normalizePet(rawUserPet) : null;
     const latestPet =
       fromUser && fromUser.lastUpdated > petStateRef.current.lastUpdated
         ? fromUser

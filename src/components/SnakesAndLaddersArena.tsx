@@ -651,6 +651,8 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
   const localAnimatedSeqRef = useRef<number | null>(null);
   const isSoundEnabledRef = useRef(isSoundEnabled);
   isSoundEnabledRef.current = isSoundEnabled;
+  const onAwardCoinsRef = useRef(onAwardCoins);
+  onAwardCoinsRef.current = onAwardCoins;
 
   // Clean timer tracking & cancellation session
   const animSessionRef = useRef(0);
@@ -745,7 +747,7 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
         playGameTone('mismatch');
       }
     }
-    onAwardCoins(item.coinsDelta);
+    onAwardCoinsRef.current(item.coinsDelta);
 
     const ok = await waitStep(950, session);
     setBoardEventFx(null);
@@ -1092,7 +1094,7 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
         if (isSoundEnabledRef.current) playGameTone('win');
         if (!soloAwardedRef.current) {
           soloAwardedRef.current = true;
-          onAwardCoins(SL_BOT_WIN_REWARD);
+          onAwardCoinsRef.current(SL_BOT_WIN_REWARD);
         }
       } else {
         setSoloTurn('bot');

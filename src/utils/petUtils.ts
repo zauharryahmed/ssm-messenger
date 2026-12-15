@@ -691,7 +691,7 @@ export function normalizePet(raw: Partial<UserPet> | null | undefined, now: numb
     expeditionClaimed: rawExpeditionClaimed,
     visitedFriendsDate: todayStr,
     visitedFriendsToday,
-    bossRaidDate: isDateStr(raw.bossRaidDate) ? raw.bossRaidDate : undefined,
+    ...(isDateStr(raw.bossRaidDate) ? { bossRaidDate: raw.bossRaidDate } : {}),
     memoryUnlockedLevel,
     memoryDailyDate: todayStr,
     memoryDailyCount,

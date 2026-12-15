@@ -514,7 +514,7 @@ function MessengerApp() {
     setChatSelectInteraction(null);
     setPushStatus({ state: 'idle' });
     chatsInitializedRef.current = false;
-    chatBaselineRef.current.clear();
+   chatBaselineRef.current?.clear();
     commitNavState(BASE_HISTORY_STATE, true);
   }, [commitNavState]);
 
@@ -1006,7 +1006,7 @@ function MessengerApp() {
   useEffect(() => {
     if (!currentUser?.uid) {
       chatsInitializedRef.current = false;
-      chatBaselineRef.current.clear();
+     chatBaselineRef.current?.clear();
       setPushStatus({ state: 'idle' });
       return;
     }
@@ -1082,7 +1082,7 @@ function MessengerApp() {
 
     const uid = currentUser.uid;
     chatsInitializedRef.current = false;
-    chatBaselineRef.current.clear();
+   chatBaselineRef.current?.clear();
 
     const processChatThreads = (list: ChatThread[]) => {
       if (!chatsInitializedRef.current) {

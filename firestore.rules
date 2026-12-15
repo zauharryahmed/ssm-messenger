@@ -345,5 +345,149 @@ service cloud.firestore {
         allow delete: if false;
       }
     }
+
+    // 6. Daily Boss Monster Raid (18:00-20:00 WIB, max 5 participants)
+    function isValidBossRaid(data) {
+      return data.keys().hasAll([
+          'dateStr',
+          'bossLevel',
+          'bossHp',
+          'bossMaxHp',
+          'bossSpecies',
+          'bossRoster',
+          'status',
+          'participantUids',
+          'participants',
+          'claimedUids',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'dateStr',
+          'bossLevel',
+          'bossHp',
+          'bossMaxHp',
+          'bossSpecies',
+          'bossRoster',
+          'status',
+          'participantUids',
+          'participants',
+          'claimedUids',
+          'lastHitBy',
+          'lastHitPetName',
+          'lastHitDamage',
+          'lastHitCrit',
+          'lastHitSpecial',
+          'lastHitAt',
+          'clearedAt',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.dateStr) &&
+        data.dateStr.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.bossLevel is int && data.bossLevel >= 1 && data.bossLevel <= 3 &&
+        data.bossMaxHp is int && (
+          (data.bossLevel == 1 && data.bossMaxHp == 10000) ||
+          (data.bossLevel == 2 && data.bossMaxHp == 30000) ||
+          (data.bossLevel == 3 && data.bossMaxHp == 50000)
+        ) &&
+        data.bossHp is int && data.bossHp >= 0 && data.bossHp <= data.bossMaxHp &&
+        data.bossSpecies in ['wolf', 'scorpion', 'bat', 'croc', 'gorilla'] &&
+        data.bossRoster is list &&
+        data.bossRoster.size() == 3 &&
+        data.bossRoster.hasOnly(['wolf', 'scorpion', 'bat', 'croc', 'gorilla']) &&
+        data.status in ['active', 'cleared'] &&
+        data.participantUids is list &&
+        data.participantUids.size() <= 5 &&
+        (data.participantUids.size() == 0 || isValidId(data.participantUids[0])) &&
+        data.participants is map &&
+        data.participants.keys().hasAll(data.participantUids) &&
+        data.claimedUids is list &&
+        data.claimedUids.size() <= 5 &&
+        (data.claimedUids.size() == 0 || isValidId(data.claimedUids[0])) &&
+        (!('lastHitBy' in data) || data.lastHitBy == null || isValidId(data.lastHitBy)) &&
+        (!('lastHitPetName' in data) || data.lastHitPetName == null || (data.lastHitPetName is string && data.lastHitPetName.size() <= 40)) &&
+        (!('lastHitDamage' in data) || data.lastHitDamage == null || (data.lastHitDamage is int && data.lastHitDamage >= 0 && data.lastHitDamage <= 50000)) &&
+        (!('lastHitCrit' in data) || data.lastHitCrit is bool) &&
+        (!('lastHitSpecial' in data) || data.lastHitSpecial is bool) &&
+        (!('lastHitAt' in data) || data.lastHitAt == null || data.lastHitAt is int) &&
+        (!('clearedAt' in data) || data.clearedAt == null || data.clearedAt is int) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    match /bossRaids/{raidId} {
+      allow get: if isValidId(raidId) && isSignedIn();
+      allow list: if false;
+      allow create: if isValidId(raidId) &&
+        raidId.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        isSignedIn() &&
+        isValidBossRaid(incoming()) &&
+        incoming().dateStr == raidId &&
+        incoming().bossLevel == 1 &&
+        incoming().status == 'active' &&
+        incoming().claimedUids.size() == 0 &&
+        (
+          incoming().participantUids.size() == 0 ||
+          (incoming().participantUids.size() == 1 && incoming().participantUids[0] == request.auth.uid)
+        ) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(raidId) &&
+        isSignedIn() &&
+        isValidBossRaid(incoming()) &&
+        incoming().dateStr == existing().dateStr &&
+        incoming().bossRoster == existing().bossRoster &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          // Action 1: Attack Boss (join if < 5 participants, or attack if already joined)
+          (
+            existing().status == 'active' &&
+            incoming().bossLevel >= existing().bossLevel &&
+            incoming().claimedUids == existing().claimedUids &&
+            (
+              (
+                request.auth.uid in existing().participantUids &&
+                incoming().participantUids == existing().participantUids
+              ) ||
+              (
+                !(request.auth.uid in existing().participantUids) &&
+                existing().participantUids.size() < 5 &&
+                incoming().participantUids.size() == existing().participantUids.size() + 1 &&
+                incoming().participantUids.hasAll(existing().participantUids) &&
+                request.auth.uid in incoming().participantUids
+              )
+            ) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'bossLevel',
+              'bossHp',
+              'bossMaxHp',
+              'bossSpecies',
+              'status',
+              'participantUids',
+              'participants',
+              'lastHitBy',
+              'lastHitPetName',
+              'lastHitDamage',
+              'lastHitCrit',
+              'lastHitSpecial',
+              'lastHitAt',
+              'clearedAt',
+              'updatedAt'
+            ])
+          ) ||
+          // Action 2: Claim rank-based Coins & XP reward once
+          (
+            request.auth.uid in existing().participantUids &&
+            !(request.auth.uid in existing().claimedUids) &&
+            request.auth.uid in incoming().claimedUids &&
+            incoming().claimedUids.size() == existing().claimedUids.size() + 1 &&
+            incoming().claimedUids.hasAll(existing().claimedUids) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['claimedUids', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
   }
 }

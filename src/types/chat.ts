@@ -74,6 +74,7 @@ export interface UserPet {
   expeditionClaimed?: boolean;
   visitedFriendsDate?: string;
   visitedFriendsToday?: string[];
+  bossRaidDate?: string;
   type?: string;
 }
 
@@ -272,4 +273,48 @@ export interface ChatRequest {
   status: ChatRequestStatus;
   createdAt: Timestamp | null;
   acceptedAt?: number;
+}
+
+export type BossRaidStatus = 'active' | 'cleared';
+export type BossMonsterSpecies = 'wolf' | 'scorpion' | 'bat' | 'croc' | 'gorilla';
+
+export interface BossRaidParticipant {
+  uid: string;
+  ownerName: string;
+  petName: string;
+  petSpecies: PetSpecies;
+  petLevel: number;
+  petAccessory?: PetAccessoryId | null;
+  damage: number;
+  attacks: number;
+  lastAttackAt: number;
+}
+
+export interface BossRaidLeaderboardEntry extends BossRaidParticipant {
+  rank: number;
+  damageSharePct: number;
+  rewardCoins: number;
+  rewardXp: number;
+}
+
+export interface DailyBossRaid {
+  dateStr: string;
+  bossLevel: 1 | 2 | 3;
+  bossHp: number;
+  bossMaxHp: number;
+  bossSpecies: BossMonsterSpecies;
+  bossRoster: BossMonsterSpecies[];
+  status: BossRaidStatus;
+  participantUids: string[];
+  participants: Record<string, BossRaidParticipant>;
+  claimedUids: string[];
+  lastHitBy?: string | null;
+  lastHitPetName?: string | null;
+  lastHitDamage?: number | null;
+  lastHitCrit?: boolean;
+  lastHitSpecial?: boolean;
+  lastHitAt?: number | null;
+  clearedAt?: number | null;
+  createdAt: Timestamp | null;
+  updatedAt: Timestamp | null;
 }

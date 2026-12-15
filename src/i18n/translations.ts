@@ -712,6 +712,55 @@ export interface Translations {
   petBattleLostBanner: string;
   petBattleSpecialCooldown: string;
   runnerStageAria: string;
+
+  // Daily Boss Raid
+  bossRaidCardTitle: string;
+  bossRaidScheduleLabel: string;
+  bossRaidLiveBadge: string;
+  bossRaidClearedBadge: string;
+  bossRaidClosedBadge: string;
+  bossRaidSlotsLabel: string;
+  bossRaidOpenArenaBtn: string;
+  bossRaidViewLeaderboardBtn: string;
+  bossRaidClaimReadyBtn: string;
+  bossRaidArenaTitle: string;
+  bossRaidBackBtn: string;
+  bossRaidLevelTag: string;
+  bossRaidMaxLevelCleared: string;
+  bossRaidHpScaleHint: string;
+  bossRaidOpensIn: string;
+  bossRaidEndsIn: string;
+  bossRaidEndedNotice: string;
+  bossRaidNotOpenYetNotice: string;
+  bossRaidWaitingFirstHit: string;
+  bossRaidMysteryBossTitle: string;
+  bossRaidMysteryBossDesc: string;
+  bossRaidFullNotice: string;
+  bossRaidAttackBtn: string;
+  bossRaidSpecialBtn: string;
+  bossRaidCooldownSec: string;
+  bossRaidLastHitLog: string;
+  bossRaidDefeatedNextLevelToast: string;
+  bossRaidClearedAllToast: string;
+  bossRaidLeaderboardTitle: string;
+  bossRaidLeaderboardEmpty: string;
+  bossRaidDamageLabel: string;
+  bossRaidAttacksCount: string;
+  bossRaidRewardTierHint: string;
+  bossRaidRewardPair: string;
+  bossRaidClaimTitle: string;
+  bossRaidClaimDesc: string;
+  bossRaidClaimBtn: string;
+  bossRaidClaimingBtn: string;
+  bossRaidClaimedDone: string;
+  bossRaidClaimToast: string;
+  bossRaidClaimLevelUpToast: string;
+  bossRaidErrClosed: string;
+  bossRaidErrFull: string;
+  bossRaidErrCleared: string;
+  bossRaidErrGeneric: string;
+  bossRaidPendingYesterdayNotice: string;
+  bossRaidViewYesterdayBtn: string;
 }
 
 const id: Translations = {
@@ -1441,6 +1490,54 @@ const id: Translations = {
   petBattleLostBanner: 'Yah, {name} kalah kali ini. Coba lagi!',
   petBattleSpecialCooldown: 'Cooldown ({n})',
   runnerStageAria: 'Arena Lari Rintangan, ketuk untuk melompat',
+
+  bossRaidCardTitle: 'Boss Monster Harian',
+  bossRaidScheduleLabel: 'Muncul setiap hari pukul 18:00–20:00 WIB · Maks. 5 Pet',
+  bossRaidLiveBadge: 'LIVE SEKARANG',
+  bossRaidClearedBadge: 'BOSS KALAH',
+  bossRaidClosedBadge: '18:00–20:00 WIB',
+  bossRaidSlotsLabel: '{n}/5 Pemain',
+  bossRaidOpenArenaBtn: '⚔️ Masuki Boss Raid ({n}/5)',
+  bossRaidViewLeaderboardBtn: '🏆 Lihat Peringkat & Jadwal',
+  bossRaidClaimReadyBtn: '🎁 Klaim Hadiah Raid Sekarang!',
+  bossRaidArenaTitle: 'Raid Boss Harian',
+  bossRaidBackBtn: 'Kembali',
+  bossRaidLevelTag: 'BOSS LV. {level}',
+  bossRaidMaxLevelCleared: 'Semua Boss (Lv.1–3) Dikalahkan!',
+  bossRaidHpScaleHint: 'Lv.1: 10.000 HP → Lv.2: 30.000 HP → Lv.3: 50.000 HP',
+  bossRaidOpensIn: 'Mulai dalam {time}',
+  bossRaidEndsIn: 'Sisa waktu {time}',
+  bossRaidEndedNotice: 'Periode Raid hari ini (18:00–20:00 WIB) telah berakhir.',
+  bossRaidNotOpenYetNotice: 'Boss Monster muncul pukul 18:00–20:00 WIB. Siapkan pet terbaikmu!',
+  bossRaidWaitingFirstHit: 'Boss Lv.1 (10.000 HP) siap diserang! Jadilah penyerang pertama.',
+  bossRaidMysteryBossTitle: 'Boss Monster Acak Menanti',
+  bossRaidMysteryBossDesc: 'Monster acak muncul otomatis saat raid dibuka pukul 18:00 WIB (maks. 5 penyerang).',
+  bossRaidFullNotice: 'Kuota Raid hari ini sudah penuh (5/5 pemain). Kamu tetap bisa memantau peringkat langsung.',
+  bossRaidAttackBtn: '⚔️ Serang Boss',
+  bossRaidSpecialBtn: '🔥 {skill}',
+  bossRaidCooldownSec: 'Tunggu {s}d',
+  bossRaidLastHitLog: '{pet} melancarkan {move}: -{dmg} DMG{crit}',
+  bossRaidDefeatedNextLevelToast: '💥 Boss Lv.{prev} tumbang! Boss Lv.{next} ({hp} HP) muncul!',
+  bossRaidClearedAllToast: '🏆 Luar biasa! Boss Lv.3 berhasil dikalahkan!',
+  bossRaidLeaderboardTitle: 'Leaderboard Damage Raid',
+  bossRaidLeaderboardEmpty: 'Belum ada pet yang menyerang Boss hari ini.',
+  bossRaidDamageLabel: '{dmg} DMG',
+  bossRaidAttacksCount: '{n}x serang',
+  bossRaidRewardTierHint: 'Semua pet yang ikut mendapat Koin & XP sesuai peringkat damage.',
+  bossRaidRewardPair: '+{coins} Koin · +{xp} XP',
+  bossRaidClaimTitle: 'Hadiah Raid Tersedia (Peringkat #{rank})',
+  bossRaidClaimDesc: 'Berdasarkan total damage kamu di Boss Raid ini:',
+  bossRaidClaimBtn: '🎁 Klaim +{coins} Koin & +{xp} XP',
+  bossRaidClaimingBtn: 'Mengklaim...',
+  bossRaidClaimedDone: '✓ Hadiah Raid sudah diklaim (+{coins} Koin & +{xp} XP)',
+  bossRaidClaimToast: 'Hadiah Boss Raid (#{rank}): +{coins} Koin & +{xp} XP!',
+  bossRaidClaimLevelUpToast: 'Hadiah Boss Raid (#{rank}): +{coins} Koin & +{xp} XP · {name} Naik ke Lv.{level}! 🎉',
+  bossRaidErrClosed: 'Raid hanya dibuka pukul 18:00–20:00 WIB.',
+  bossRaidErrFull: 'Raid hari ini sudah penuh (maksimal 5 pemain).',
+  bossRaidErrCleared: 'Semua Boss Monster hari ini sudah dikalahkan!',
+  bossRaidErrGeneric: 'Gagal memproses aksi Boss Raid.',
+  bossRaidPendingYesterdayNotice: 'Kamu punya hadiah Boss Raid ({date}) yang belum diklaim!',
+  bossRaidViewYesterdayBtn: 'Klaim Hadiah',
 };
 
 const en: Translations = {
@@ -2169,6 +2266,54 @@ const en: Translations = {
   petBattleLostBanner: 'Aww, {name} lost this time. Try again!',
   petBattleSpecialCooldown: 'Cooldown ({n})',
   runnerStageAria: 'Obstacle Run Arena, tap to jump',
+
+  bossRaidCardTitle: 'Daily Boss Monster',
+  bossRaidScheduleLabel: 'Spawns daily 18:00–20:00 WIB · Max 5 Pets',
+  bossRaidLiveBadge: 'LIVE NOW',
+  bossRaidClearedBadge: 'BOSS DEFEATED',
+  bossRaidClosedBadge: '18:00–20:00 WIB',
+  bossRaidSlotsLabel: '{n}/5 Players',
+  bossRaidOpenArenaBtn: '⚔️ Enter Boss Raid ({n}/5)',
+  bossRaidViewLeaderboardBtn: '🏆 View Leaderboard & Schedule',
+  bossRaidClaimReadyBtn: '🎁 Claim Raid Reward Now!',
+  bossRaidArenaTitle: 'Daily Boss Raid',
+  bossRaidBackBtn: 'Back',
+  bossRaidLevelTag: 'BOSS LV. {level}',
+  bossRaidMaxLevelCleared: 'All Bosses (Lv.1–3) Defeated!',
+  bossRaidHpScaleHint: 'Lv.1: 10,000 HP → Lv.2: 30,000 HP → Lv.3: 50,000 HP',
+  bossRaidOpensIn: 'Starts in {time}',
+  bossRaidEndsIn: 'Ends in {time}',
+  bossRaidEndedNotice: 'Today’s Raid period (18:00–20:00 WIB) has ended.',
+  bossRaidNotOpenYetNotice: 'Boss Monster spawns daily from 18:00–20:00 WIB. Prepare your pet!',
+  bossRaidWaitingFirstHit: 'Boss Lv.1 (10,000 HP) is ready! Be the first attacker.',
+  bossRaidMysteryBossTitle: 'Random Boss Monster Awaits',
+  bossRaidMysteryBossDesc: 'A random boss spawns when the raid opens at 18:00 WIB (max 5 attackers).',
+  bossRaidFullNotice: 'Today’s Raid is full (5/5 players). You can still watch the live leaderboard.',
+  bossRaidAttackBtn: '⚔️ Attack Boss',
+  bossRaidSpecialBtn: '🔥 {skill}',
+  bossRaidCooldownSec: 'Wait {s}s',
+  bossRaidLastHitLog: '{pet} used {move}: -{dmg} DMG{crit}',
+  bossRaidDefeatedNextLevelToast: '💥 Boss Lv.{prev} defeated! Boss Lv.{next} ({hp} HP) appeared!',
+  bossRaidClearedAllToast: '🏆 Amazing! Boss Lv.3 has been defeated!',
+  bossRaidLeaderboardTitle: 'Raid Damage Leaderboard',
+  bossRaidLeaderboardEmpty: 'No pets have attacked the Boss today yet.',
+  bossRaidDamageLabel: '{dmg} DMG',
+  bossRaidAttacksCount: '{n} hits',
+  bossRaidRewardTierHint: 'Every participating pet earns Coins & XP scaled by damage rank.',
+  bossRaidRewardPair: '+{coins} Coins · +{xp} XP',
+  bossRaidClaimTitle: 'Raid Reward Ready (Rank #{rank})',
+  bossRaidClaimDesc: 'Based on your total damage in this Boss Raid:',
+  bossRaidClaimBtn: '🎁 Claim +{coins} Coins & +{xp} XP',
+  bossRaidClaimingBtn: 'Claiming...',
+  bossRaidClaimedDone: '✓ Raid Reward claimed (+{coins} Coins & +{xp} XP)',
+  bossRaidClaimToast: 'Boss Raid Reward (#{rank}): +{coins} Coins & +{xp} XP!',
+  bossRaidClaimLevelUpToast: 'Boss Raid Reward (#{rank}): +{coins} Coins & +{xp} XP · {name} Leveled up to Lv.{level}! 🎉',
+  bossRaidErrClosed: 'Raid is only open from 18:00–20:00 WIB.',
+  bossRaidErrFull: 'Today’s Raid is full (maximum 5 players).',
+  bossRaidErrCleared: 'All Boss Monsters today have been defeated!',
+  bossRaidErrGeneric: 'Failed to process Boss Raid action.',
+  bossRaidPendingYesterdayNotice: 'You have an unclaimed Boss Raid reward ({date})!',
+  bossRaidViewYesterdayBtn: 'Claim Reward',
 };
 
 export const TRANSLATIONS: Record<AppLanguage, Translations> = { id, en };

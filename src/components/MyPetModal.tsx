@@ -7,6 +7,7 @@ import {
   Clock,
   Coins,
   Compass,
+  Crown,
   Dumbbell,
   Gift,
   Heart,
@@ -15,6 +16,7 @@ import {
   ShoppingBag,
   Swords,
   Target,
+  Trophy,
   Users,
   Utensils,
   Volume2,
@@ -27,6 +29,7 @@ import { useTranslation } from '../i18n/LanguageContext';
 import type {
   BattlePetSnapshot,
   BattlePetSpecies,
+  DailyBossRaid,
   FriendEntry,
   GameInvite,
   PetAccessoryId,
@@ -93,11 +96,19 @@ import {
   stopGameBgm,
   unlockGameAudio,
 } from '../utils/ticTacToeUtils';
+import {
+  BOSS_RAID_MAX_PARTICIPANTS,
+  canClaimBossRaidReward,
+  formatDurationHhMmSs,
+  getBossDisplayName,
+  getBossRaidTimeStatus,
+} from '../utils/petBossRaidUtils';
 import { Avatar } from './Avatar';
 import { PetBattleArena } from './PetBattleArena';
+import { PetBossRaidArena } from './PetBossRaidArena';
 import { PetRunnerGame } from './PetRunnerGame';
 import { PetTimingTraining } from './PetTimingTraining';
-import { PetHabitatBackground, PetVectorCharacter } from './PetVectorArt';
+import { PetHabitatBackground, PetVectorCharacter, WildMonsterVector } from './PetVectorArt';
 
 // --- Relaxing Lo-Fi Music Box BGM (Web Audio API, zero external MP3 needed) ---
 let cozyBgmCtx: AudioContext | null = null;
@@ -253,6 +264,10 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
   const [isSoundEnabled, setIsSoundEnabled] = useState(true);
 
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  const [bossRaidViewDate, setBossRaidViewDate] = useState<string | null>(null);
+  const [todayBossRaid, setTodayBossRaid] = useState<DailyBossRaid | null>(null);
+  const [pendingBossRaid, setPendingBossRaid] = useState<DailyBossRaid | null>(null);
 
   const [petBattleSoloActive, setPetBattleSoloActive] = useState(false);
   const [soloBattle, setSoloBattle] = useState<SoloPetBattleState | null>(null);
@@ -414,6 +429,9 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
     return Array.from(new Set(uids)).sort().join(',');
   }, [currentUser.friends]);
 
+  const bossRaidTimeStatus = useMemo(() => getBossRaidTimeStatus(nowMs), [nowMs]);
+  const todayBossDateStr = bossRaidTimeStatus.dateStr;
+
   useEffect(() => {
     if (!isOpen) return;
     setNowMs(Date.now());
@@ -422,6 +440,47 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
     }, 1000);
     return () => window.clearInterval(id);
   }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen || !isFirebaseConfigured || !todayBossDateStr) {
+      setTodayBossRaid(null);
+      return;
+    }
+
+    const unsub = onSnapshot(
+      doc(db, 'bossRaids', todayBossDateStr),
+      (snap) => {
+        if (!snap.exists()) {
+          setTodayBossRaid(null);
+          return;
+        }
+        setTodayBossRaid(snap.data() as DailyBossRaid);
+      },
+      () => {}
+    );
+    return unsub;
+  }, [isOpen, todayBossDateStr]);
+
+  useEffect(() => {
+    const prevDate = petState.bossRaidDate;
+    if (!isOpen || !isFirebaseConfigured || !prevDate || prevDate === todayBossDateStr) {
+      setPendingBossRaid(null);
+      return;
+    }
+
+    const unsub = onSnapshot(
+      doc(db, 'bossRaids', prevDate),
+      (snap) => {
+        if (!snap.exists()) {
+          setPendingBossRaid(null);
+          return;
+        }
+        setPendingBossRaid(snap.data() as DailyBossRaid);
+      },
+      () => {}
+    );
+    return unsub;
+  }, [isOpen, petState.bossRaidDate, todayBossDateStr]);
 
   useEffect(() => {
     if (!isOpen || activeTab !== 'battle' || !isFirebaseConfigured || !friendPinsKey) {
@@ -506,6 +565,7 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
       setRewardToast(null);
       setVisitOverlay(null);
       setBattleError(null);
+      setBossRaidViewDate(null);
       setPetBattleSoloActive(false);
       setSoloBattle(null);
       setActiveTrainingGame('none');
@@ -594,6 +654,7 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
 
   useEffect(() => {
     if (activePetBattle) {
+      setBossRaidViewDate(null);
       setPetBattleSoloActive(false);
       setSoloBattle(null);
       setActiveTrainingGame('none');
@@ -604,9 +665,16 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
     }
   }, [activePetBattle]);
 
+  const isInBossRaidBattle =
+    Boolean(bossRaidViewDate) &&
+    bossRaidViewDate === todayBossDateStr &&
+    bossRaidTimeStatus.isOpen &&
+    todayBossRaid?.status !== 'cleared';
+
   const isInPetBattleArena =
     isOpen &&
     ((petBattleSoloActive && !activePetBattle) ||
+      isInBossRaidBattle ||
       Boolean(activePetBattle && activePetBattle.status !== 'finished'));
 
   useEffect(() => {
@@ -1446,6 +1514,7 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
       }
       onClearFinishedPetBattle();
     }
+    setBossRaidViewDate(null);
     setPetBattleSoloActive(false);
     setSoloBattle(null);
     setActiveTrainingGame('none');
@@ -2020,6 +2089,15 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
   // TAB 3: ADU PET
   const renderBattleHubTab = () => {
     const myBattlePreview = buildBattlePetSnapshot(petState);
+    const canClaimTodayRaid = canClaimBossRaidReward(todayBossRaid, currentUser.uid, nowMs);
+    const canClaimYesterdayRaid = canClaimBossRaidReward(pendingBossRaid, currentUser.uid, nowMs);
+    const raidParticipantsCount = todayBossRaid?.participantUids?.length ?? 0;
+    const isTodayBossCleared = todayBossRaid?.status === 'cleared';
+    const bossHpPct =
+      todayBossRaid && todayBossRaid.bossMaxHp > 0
+        ? Math.max(0, Math.min(100, (todayBossRaid.bossHp / todayBossRaid.bossMaxHp) * 100))
+        : 100;
+    const bossNumberLocale = language === 'en' ? 'en-US' : 'id-ID';
 
     return (
       <div className="p-4 sm:p-5 space-y-4">
@@ -2040,6 +2118,135 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
             <span>{battleError}</span>
           </div>
         )}
+
+        {canClaimYesterdayRaid && pendingBossRaid && (
+          <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 flex items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2 min-w-0">
+              <Trophy className="w-4 h-4 text-amber-600 shrink-0" />
+              <p className="text-xs font-bold text-amber-950 truncate">
+                {t.bossRaidPendingYesterdayNotice.replace('{date}', pendingBossRaid.dateStr)}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setBossRaidViewDate(pendingBossRaid.dateStr)}
+              className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shrink-0 whitespace-nowrap transition-colors cursor-pointer"
+            >
+              {t.bossRaidViewYesterdayBtn}
+            </button>
+          </div>
+        )}
+
+        {/* Daily Boss Monster Raid Card */}
+        <section
+          className={`rounded-2xl border p-4 space-y-3 ${
+            bossRaidTimeStatus.isOpen && !isTodayBossCleared
+              ? 'border-red-300 bg-gradient-to-b from-red-50/70 to-white'
+              : canClaimTodayRaid
+                ? 'border-[#008069]/40 bg-[#F4FBF7]'
+                : 'border-[#E6ECE9] bg-[#F8FAFB]'
+          }`}
+        >
+          <div className="flex items-start justify-between gap-2.5">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="relative w-11 h-11 rounded-xl bg-slate-900/90 border border-black/10 flex items-center justify-center shrink-0 overflow-hidden">
+                <Crown className="w-3 h-3 text-amber-400 fill-amber-400 absolute top-0.5 right-0.5 z-10" />
+                <WildMonsterVector
+                  species={todayBossRaid?.bossSpecies ?? 'wolf'}
+                  size={38}
+                />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <h3 className="font-display text-sm font-bold text-[#111B21]">
+                    {t.bossRaidCardTitle}
+                  </h3>
+                  {bossRaidTimeStatus.isOpen && !isTodayBossCleared ? (
+                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-red-600 text-white text-[10px] font-extrabold">
+                      <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+                      {t.bossRaidLiveBadge}
+                    </span>
+                  ) : isTodayBossCleared ? (
+                    <span className="px-1.5 py-0.5 rounded-md bg-[#D9FDD3] text-[#005C4B] text-[10px] font-bold">
+                      {t.bossRaidClearedBadge}
+                    </span>
+                  ) : (
+                    <span className="px-1.5 py-0.5 rounded-md bg-[#E6ECE9] text-[#54656F] text-[10px] font-bold">
+                      {t.bossRaidClosedBadge}
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-[#54656F] truncate">
+                  {t.bossRaidScheduleLabel}
+                </p>
+              </div>
+            </div>
+
+            <span className="text-[11px] font-bold text-[#008069] shrink-0 tabular-nums">
+              {t.bossRaidSlotsLabel.replace('{n}', String(raidParticipantsCount))}
+            </span>
+          </div>
+
+          {todayBossRaid ? (
+            <div className="rounded-xl bg-white border border-[#E6ECE9] p-2.5 space-y-1.5">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="font-bold text-[#111B21] truncate">
+                  {t.bossRaidLevelTag.replace('{level}', String(todayBossRaid.bossLevel))} ·{' '}
+                  {getBossDisplayName(todayBossRaid.bossSpecies, language)}
+                </span>
+                <span className="text-[11px] font-bold text-red-700 shrink-0 tabular-nums">
+                  {todayBossRaid.bossHp.toLocaleString(bossNumberLocale)} /{' '}
+                  {todayBossRaid.bossMaxHp.toLocaleString(bossNumberLocale)} HP
+                </span>
+              </div>
+              <div className="h-2 rounded-full bg-[#E6ECE9] overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-red-600 transition-all duration-300"
+                  style={{ width: `${bossHpPct}%` }}
+                />
+              </div>
+            </div>
+          ) : (
+            <p className="text-[11px] text-[#54656F] leading-relaxed">
+              {t.bossRaidMysteryBossDesc} · {t.bossRaidHpScaleHint}
+            </p>
+          )}
+
+          <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-[#54656F] tabular-nums">
+            <span>
+              {bossRaidTimeStatus.isOpen
+                ? t.bossRaidEndsIn.replace(
+                    '{time}',
+                    formatDurationHhMmSs(bossRaidTimeStatus.msUntilClose)
+                  )
+                : t.bossRaidOpensIn.replace(
+                    '{time}',
+                    formatDurationHhMmSs(bossRaidTimeStatus.msUntilOpen)
+                  )}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              unlockGameAudio();
+              setBossRaidViewDate(todayBossDateStr);
+            }}
+            className={`w-full min-h-[44px] px-4 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+              canClaimTodayRaid
+                ? 'bg-[#25D366] hover:bg-[#1FB858] text-white'
+                : bossRaidTimeStatus.isOpen && !isTodayBossCleared
+                  ? 'bg-red-600 hover:bg-red-700 text-white'
+                  : 'bg-white border border-[#008069]/35 hover:bg-[#E7F8F2] text-[#005C4B]'
+            }`}
+          >
+            {canClaimTodayRaid
+              ? t.bossRaidClaimReadyBtn
+              : bossRaidTimeStatus.isOpen && !isTodayBossCleared
+                ? t.bossRaidOpenArenaBtn.replace('{n}', String(raidParticipantsCount))
+                : t.bossRaidViewLeaderboardBtn}
+          </button>
+        </section>
 
         {incomingPetInvites.length > 0 && (
           <section className="space-y-2">
@@ -2439,23 +2646,26 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
 
   const isInActiveSubView =
     Boolean(activePetBattle) ||
+    Boolean(bossRaidViewDate) ||
     (petBattleSoloActive && Boolean(soloBattle)) ||
     activeTrainingGame !== 'none';
 
   const modalWidthClass =
-    activePetBattle || petBattleSoloActive || activeTrainingGame !== 'none'
+    activePetBattle || bossRaidViewDate || petBattleSoloActive || activeTrainingGame !== 'none'
       ? 'max-w-lg'
       : 'max-w-md';
 
   const headerTitle = activePetBattle
     ? t.petBattleTab
-    : petBattleSoloActive
-      ? t.wildMonsterArena
-      : activeTrainingGame === 'runner'
-        ? t.runnerGameTitle
-        : activeTrainingGame === 'timing'
-          ? t.timingGameTitle
-          : t.myPetTitle;
+    : bossRaidViewDate
+      ? t.bossRaidArenaTitle
+      : petBattleSoloActive
+        ? t.wildMonsterArena
+        : activeTrainingGame === 'runner'
+          ? t.runnerGameTitle
+          : activeTrainingGame === 'timing'
+            ? t.timingGameTitle
+            : t.myPetTitle;
 
   return (
     <div
@@ -2561,7 +2771,13 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
                   id: 'battle',
                   label: `⚔️ ${t.petBattleTab}`,
                   badge:
-                    incomingPetInvites.length > 0 ? String(incomingPetInvites.length) : null,
+                    incomingPetInvites.length > 0
+                      ? String(incomingPetInvites.length)
+                      : canClaimBossRaidReward(todayBossRaid, currentUser.uid, nowMs) ||
+                          canClaimBossRaidReward(pendingBossRaid, currentUser.uid, nowMs) ||
+                          (bossRaidTimeStatus.isOpen && todayBossRaid?.status !== 'cleared')
+                        ? '!'
+                        : null,
                 },
                 { id: 'friends', label: `👋 ${t.petFriendsTab}`, badge: null },
               ] as const
@@ -2597,7 +2813,40 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
         <div className="flex-1 overflow-y-auto ssm-scroll">
           {activePetBattle
             ? renderMultiplayerPetBattle(activePetBattle)
-            : petBattleSoloActive && soloBattle
+            : bossRaidViewDate
+              ? (
+                <PetBossRaidArena
+                  currentUser={currentUser}
+                  petState={petState}
+                  raid={
+                    bossRaidViewDate === todayBossDateStr
+                      ? todayBossRaid
+                      : pendingBossRaid
+                  }
+                  targetDateStr={bossRaidViewDate}
+                  timeStatus={bossRaidTimeStatus}
+                  nowMs={nowMs}
+                  isSoundEnabled={isSoundEnabled}
+                  onPetUpdated={(nextPet) => {
+                    const normalized = normalizePet(nextPet, Date.now());
+                    petStateRef.current = normalized;
+                    setPetState(normalized);
+                  }}
+                  onParticipatedDate={(dateStr) => {
+                    commitPetUpdate((prev, now) => ({
+                      ...prev,
+                      bossRaidDate: dateStr,
+                      lastUpdated: now,
+                    }));
+                  }}
+                  onShowToast={(msg) => showToast(msg)}
+                  onBack={() => {
+                    setBossRaidViewDate(null);
+                    setActiveTab('battle');
+                  }}
+                />
+              )
+              : petBattleSoloActive && soloBattle
               ? (
                 <PetBattleArena
                   mode="bot"

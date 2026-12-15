@@ -168,6 +168,68 @@
         }
       },
       "required": ["senderId", "type", "text", "isDeleted", "timestamp", "status"]
+    },
+    "DailyBossRaid": {
+      "title": "DailyBossRaid",
+      "description": "Daily shared Boss Monster Raid active 18:00-20:00 WIB for up to 5 participants with 3 escalating boss levels (10k, 30k, 50k HP), live damage leaderboard, and rank-based Coins & XP rewards.",
+      "type": "object",
+      "properties": {
+        "dateStr": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "bossLevel": {
+          "type": "integer"
+        },
+        "bossHp": {
+          "type": "integer"
+        },
+        "bossMaxHp": {
+          "type": "integer"
+        },
+        "bossSpecies": {
+          "type": "string",
+          "enum": ["wolf", "scorpion", "bat", "croc", "gorilla"]
+        },
+        "bossRoster": {
+          "type": "array"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "cleared"]
+        },
+        "participantUids": {
+          "type": "array"
+        },
+        "participants": {
+          "type": "object"
+        },
+        "claimedUids": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "dateStr",
+        "bossLevel",
+        "bossHp",
+        "bossMaxHp",
+        "bossSpecies",
+        "bossRoster",
+        "status",
+        "participantUids",
+        "participants",
+        "claimedUids",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -186,6 +248,10 @@
     "/chats/{chatId}/messages/{messageId}": {
       "schema": { "$ref": "#/entities/ChatMessage" },
       "description": "Subcollection of real-time messages belonging to a chat thread."
+    },
+    "/bossRaids/{raidId}": {
+      "schema": { "$ref": "#/entities/DailyBossRaid" },
+      "description": "Daily shared Boss Monster Raid state keyed by WIB date YYYY-MM-DD."
     }
   }
 }

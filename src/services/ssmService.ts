@@ -9,6 +9,7 @@ import {
   getDocs,
   increment,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -37,7 +38,18 @@ import type {
   UserProfile,
 } from '../types/chat';
 import { OperationType, handleFirestoreError } from '../utils/firestoreErrors';
-import { normalizePet } from '../utils/petUtils';
+import { applyPetDecay, applyPetXpAndCoins, normalizePet } from '../utils/petUtils';
+import {
+  BOSS_RAID_HP_BY_LEVEL,
+  BOSS_RAID_MAX_LEVEL,
+  BOSS_RAID_MAX_PARTICIPANTS,
+  calculateBossRaidHit,
+  canClaimBossRaidReward,
+  getBossRaidTimeStatus,
+  getSortedBossRaidLeaderboard,
+  pickRandomDailyBossRoster,
+} from '../utils/petBossRaidUtils';
+import { buildBattlePetSnapshot } from '../utils/petBattleUtils';
 import {
   generateUniquePin,
   getSortedChatId,
@@ -1468,5 +1480,343 @@ export async function declineChatRequest(requestId: string): Promise<void> {
     await deleteDoc(doc(db, 'chatRequests', requestId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `chatRequests/${requestId}`);
+  }
+}
+
+export async function fetchDailyBossRaid(
+  dateStr: string
+): Promise<import('../types/chat').DailyBossRaid | null> {
+  if (!dateStr) return null;
+  const path = `bossRaids/${dateStr}`;
+  try {
+    const snap = await getDoc(doc(db, 'bossRaids', dateStr));
+    if (!snap.exists()) return null;
+    return snap.data() as import('../types/chat').DailyBossRaid;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function initializeDailyBossRaidIfNeeded(dateStr: string): Promise<void> {
+  if (!dateStr || !auth.currentUser?.uid) return;
+  const timeStatus = getBossRaidTimeStatus(Date.now());
+  if (!timeStatus.isOpen || timeStatus.dateStr !== dateStr) return;
+
+  const raidRef = doc(db, 'bossRaids', dateStr);
+  try {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(raidRef);
+      if (snap.exists()) return;
+      const roster = pickRandomDailyBossRoster();
+      tx.set(raidRef, {
+        dateStr,
+        bossLevel: 1,
+        bossHp: BOSS_RAID_HP_BY_LEVEL[1],
+        bossMaxHp: BOSS_RAID_HP_BY_LEVEL[1],
+        bossSpecies: roster[0],
+        bossRoster: roster,
+        status: 'active',
+        participantUids: [],
+        participants: {},
+        claimedUids: [],
+        lastHitBy: null,
+        lastHitPetName: null,
+        lastHitDamage: null,
+        lastHitCrit: false,
+        lastHitSpecial: false,
+        lastHitAt: null,
+        clearedAt: null,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `bossRaids/${dateStr}`);
+  }
+}
+
+export interface BossRaidAttackResult {
+  actualDamage: number;
+  isCritical: boolean;
+  defeatedLevel: 1 | 2 | 3 | null;
+  clearedAll: boolean;
+  newBossLevel: 1 | 2 | 3;
+}
+
+export async function attackDailyBossRaid(params: {
+  dateStr: string;
+  currentUser: UserProfile;
+  pet: UserPet;
+  actionType: 'attack' | 'special';
+}): Promise<BossRaidAttackResult> {
+  const { dateStr, currentUser, pet, actionType } = params;
+  const timeStatus = getBossRaidTimeStatus(Date.now());
+  if (!timeStatus.isOpen || timeStatus.dateStr !== dateStr) {
+    throw new Error('RAID_CLOSED');
+  }
+
+  const raidRef = doc(db, 'bossRaids', dateStr);
+  const now = Date.now();
+  const normalizedPet = applyPetDecay(normalizePet(pet, now), now).pet;
+  const battleSnap = buildBattlePetSnapshot(normalizedPet, now);
+  const hit = calculateBossRaidHit(battleSnap, actionType);
+
+  let result: BossRaidAttackResult = {
+    actualDamage: 0,
+    isCritical: hit.isCritical,
+    defeatedLevel: null,
+    clearedAll: false,
+    newBossLevel: 1,
+  };
+
+  try {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(raidRef);
+
+      if (!snap.exists()) {
+        const roster = pickRandomDailyBossRoster();
+        const lv1Max = BOSS_RAID_HP_BY_LEVEL[1];
+        const actualDamage = Math.min(hit.damage, lv1Max);
+        const remaining = lv1Max - actualDamage;
+        const defeatedLv1 = remaining <= 0;
+        const nextLevel: 1 | 2 | 3 = defeatedLv1 ? 2 : 1;
+        const nextMaxHp = BOSS_RAID_HP_BY_LEVEL[nextLevel];
+        const nextHp = defeatedLv1 ? nextMaxHp : remaining;
+        const nextSpecies = roster[nextLevel - 1];
+
+        const participantEntry: import('../types/chat').BossRaidParticipant = {
+          uid: currentUser.uid,
+          ownerName: currentUser.displayName.slice(0, 60),
+          petName: normalizedPet.name.slice(0, 30),
+          petSpecies: normalizedPet.species,
+          petLevel: normalizedPet.level,
+          petAccessory: normalizedPet.equippedAccessory ?? null,
+          damage: actualDamage,
+          attacks: 1,
+          lastAttackAt: now,
+        };
+
+        tx.set(raidRef, {
+          dateStr,
+          bossLevel: nextLevel,
+          bossHp: nextHp,
+          bossMaxHp: nextMaxHp,
+          bossSpecies: nextSpecies,
+          bossRoster: roster,
+          status: 'active',
+          participantUids: [currentUser.uid],
+          participants: { [currentUser.uid]: participantEntry },
+          claimedUids: [],
+          lastHitBy: currentUser.uid,
+          lastHitPetName: normalizedPet.name.slice(0, 30),
+          lastHitDamage: actualDamage,
+          lastHitCrit: hit.isCritical,
+          lastHitSpecial: actionType === 'special',
+          lastHitAt: now,
+          clearedAt: null,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+
+        result = {
+          actualDamage,
+          isCritical: hit.isCritical,
+          defeatedLevel: defeatedLv1 ? 1 : null,
+          clearedAll: false,
+          newBossLevel: nextLevel,
+        };
+        return;
+      }
+
+      const raid = snap.data() as import('../types/chat').DailyBossRaid;
+      if (raid.status === 'cleared' || raid.bossHp <= 0) {
+        throw new Error('RAID_ALREADY_CLEARED');
+      }
+
+      const existingUids = Array.isArray(raid.participantUids) ? raid.participantUids : [];
+      const alreadyJoined = existingUids.includes(currentUser.uid);
+      if (!alreadyJoined && existingUids.length >= BOSS_RAID_MAX_PARTICIPANTS) {
+        throw new Error('RAID_FULL');
+      }
+
+      const nextParticipantUids = alreadyJoined
+        ? existingUids
+        : [...existingUids, currentUser.uid];
+
+      const prevEntry = raid.participants?.[currentUser.uid];
+      const actualDamage = Math.min(hit.damage, Math.max(1, raid.bossHp));
+      const remainingHp = Math.max(0, raid.bossHp - actualDamage);
+
+      let nextLevel: 1 | 2 | 3 = raid.bossLevel;
+      let nextHp = remainingHp;
+      let nextMaxHp = raid.bossMaxHp;
+      let nextSpecies = raid.bossSpecies;
+      let nextStatus: import('../types/chat').BossRaidStatus = raid.status;
+      let clearedAt = raid.clearedAt ?? null;
+      let defeatedLevel: 1 | 2 | 3 | null = null;
+      let clearedAll = false;
+
+      if (remainingHp <= 0) {
+        defeatedLevel = raid.bossLevel;
+        if (raid.bossLevel < BOSS_RAID_MAX_LEVEL) {
+          nextLevel = (raid.bossLevel + 1) as 2 | 3;
+          nextMaxHp = BOSS_RAID_HP_BY_LEVEL[nextLevel];
+          nextHp = nextMaxHp;
+          const roster = Array.isArray(raid.bossRoster) ? raid.bossRoster : [];
+          nextSpecies = roster[nextLevel - 1] || raid.bossSpecies;
+        } else {
+          nextHp = 0;
+          nextStatus = 'cleared';
+          clearedAt = now;
+          clearedAll = true;
+        }
+      }
+
+      const updatedEntry: import('../types/chat').BossRaidParticipant = {
+        uid: currentUser.uid,
+        ownerName: currentUser.displayName.slice(0, 60),
+        petName: normalizedPet.name.slice(0, 30),
+        petSpecies: normalizedPet.species,
+        petLevel: normalizedPet.level,
+        petAccessory: normalizedPet.equippedAccessory ?? null,
+        damage: (prevEntry?.damage ?? 0) + actualDamage,
+        attacks: (prevEntry?.attacks ?? 0) + 1,
+        lastAttackAt: now,
+      };
+
+      const nextParticipants = {
+        ...(raid.participants || {}),
+        [currentUser.uid]: updatedEntry,
+      };
+
+      tx.update(raidRef, {
+        bossLevel: nextLevel,
+        bossHp: nextHp,
+        bossMaxHp: nextMaxHp,
+        bossSpecies: nextSpecies,
+        status: nextStatus,
+        participantUids: nextParticipantUids,
+        participants: nextParticipants,
+        lastHitBy: currentUser.uid,
+        lastHitPetName: normalizedPet.name.slice(0, 30),
+        lastHitDamage: actualDamage,
+        lastHitCrit: hit.isCritical,
+        lastHitSpecial: actionType === 'special',
+        lastHitAt: now,
+        clearedAt,
+        updatedAt: serverTimestamp(),
+      });
+
+      result = {
+        actualDamage,
+        isCritical: hit.isCritical,
+        defeatedLevel,
+        clearedAll,
+        newBossLevel: nextLevel,
+      };
+    });
+    return result;
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      (error.message === 'RAID_FULL' ||
+        error.message === 'RAID_ALREADY_CLEARED' ||
+        error.message === 'RAID_CLOSED')
+    ) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.WRITE, `bossRaids/${dateStr}`);
+  }
+}
+
+export interface ClaimBossRaidRewardResult {
+  rank: number;
+  coins: number;
+  xp: number;
+  leveledUp: boolean;
+  updatedPet: UserPet;
+}
+
+export async function claimDailyBossRaidReward(params: {
+  dateStr: string;
+  uid: string;
+  fallbackPet: UserPet;
+}): Promise<ClaimBossRaidRewardResult> {
+  const { dateStr, uid, fallbackPet } = params;
+  if (!dateStr || !uid) {
+    throw new Error('INVALID_CLAIM');
+  }
+
+  const raidRef = doc(db, 'bossRaids', dateStr);
+  const userRef = doc(db, 'users', uid);
+  const now = Date.now();
+
+  try {
+    let outcome: ClaimBossRaidRewardResult | null = null;
+    await runTransaction(db, async (tx) => {
+      const [raidSnap, userSnap] = await Promise.all([tx.get(raidRef), tx.get(userRef)]);
+      if (!raidSnap.exists()) {
+        throw new Error('RAID_NOT_FOUND');
+      }
+
+      const raid = raidSnap.data() as import('../types/chat').DailyBossRaid;
+      if (!canClaimBossRaidReward(raid, uid, now)) {
+        throw new Error('REWARD_NOT_READY_OR_CLAIMED');
+      }
+
+      const leaderboard = getSortedBossRaidLeaderboard(raid);
+      const myEntry = leaderboard.find((item) => item.uid === uid);
+      if (!myEntry) {
+        throw new Error('NOT_PARTICIPANT');
+      }
+
+      const userData = userSnap.exists() ? (userSnap.data() as UserProfile) : null;
+      const basePet = normalizePet(userData?.pet ?? fallbackPet, now);
+      const decayedPet = applyPetDecay(basePet, now).pet;
+      const rewardRes = applyPetXpAndCoins(decayedPet, myEntry.rewardXp, myEntry.rewardCoins, now);
+      const finalPet = normalizePet(
+        {
+          ...rewardRes.pet,
+          bossRaidDate: rewardRes.pet.bossRaidDate === dateStr ? undefined : rewardRes.pet.bossRaidDate,
+        },
+        now
+      );
+      if (!finalPet.bossRaidDate) {
+        delete finalPet.bossRaidDate;
+      }
+
+      const existingClaimed = Array.isArray(raid.claimedUids) ? raid.claimedUids : [];
+      tx.update(raidRef, {
+        claimedUids: Array.from(new Set([...existingClaimed, uid])),
+        updatedAt: serverTimestamp(),
+      });
+      tx.update(userRef, {
+        pet: finalPet,
+      });
+
+      outcome = {
+        rank: myEntry.rank,
+        coins: myEntry.rewardCoins,
+        xp: myEntry.rewardXp,
+        leveledUp: rewardRes.leveledUp,
+        updatedPet: finalPet,
+      };
+    });
+
+    if (!outcome) {
+      throw new Error('CLAIM_FAILED');
+    }
+    return outcome;
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      (error.message === 'RAID_NOT_FOUND' ||
+        error.message === 'REWARD_NOT_READY_OR_CLAIMED' ||
+        error.message === 'NOT_PARTICIPANT' ||
+        error.message === 'INVALID_CLAIM')
+    ) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.WRITE, `bossRaids/${dateStr}`);
   }
 }

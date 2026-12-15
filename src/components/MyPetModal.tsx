@@ -94,6 +94,93 @@ import { PetRunnerGame } from './PetRunnerGame';
 import { PetTimingTraining } from './PetTimingTraining';
 import { PetHabitatBackground, PetVectorCharacter } from './PetVectorArt';
 
+// --- Relaxing Lo-Fi Music Box BGM (Web Audio API, zero external MP3 needed) ---
+let cozyBgmCtx: AudioContext | null = null;
+let cozyBgmTimer: number | null = null;
+let cozyBgmStep = 0;
+
+// Gentle 16-step Cmaj7 -> Am7 -> Fmaj7 -> G6 music box melody
+const COZY_MELODY_HZ = [
+  523.25, 659.25, 783.99, 987.77, // Cmaj7 (C5 E5 G5 B5)
+  880.0, 659.25, 523.25, 493.88,  // Am7 (A5 E5 C5 B4)
+  349.23, 440.0, 523.25, 659.25,  // Fmaj7 (F4 A4 C5 E5)
+  587.33, 493.88, 392.0, 440.0,   // G6 (D5 B4 G4 A4)
+];
+
+const COZY_BASS_HZ = [
+  130.81, 0, 196.0, 0, // C3 - G3
+  110.0, 0, 164.81, 0, // A2 - E3
+  87.31, 0, 130.81, 0, // F2 - C3
+  98.0, 0, 146.83, 0,  // G2 - D3
+];
+
+function startCozyPetBgm() {
+  if (typeof window === 'undefined' || cozyBgmTimer !== null) return;
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    if (!cozyBgmCtx) {
+      cozyBgmCtx = new AudioCtx();
+    }
+    if (cozyBgmCtx.state === 'suspended') {
+      void cozyBgmCtx.resume();
+    }
+
+    const playStep = () => {
+      if (!cozyBgmCtx || cozyBgmCtx.state !== 'running') return;
+      const idx = cozyBgmStep % COZY_MELODY_HZ.length;
+      cozyBgmStep += 1;
+      const now = cozyBgmCtx.currentTime;
+
+      // Soft music-box bell note
+      const melFreq = COZY_MELODY_HZ[idx];
+      if (melFreq > 0) {
+        const osc = cozyBgmCtx.createOscillator();
+        const gain = cozyBgmCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(melFreq, now);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(0.028, now + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.55);
+        osc.connect(gain);
+        gain.connect(cozyBgmCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.58);
+      }
+
+      // Warm soft bass pulse
+      const bassFreq = COZY_BASS_HZ[idx];
+      if (bassFreq > 0) {
+        const bassOsc = cozyBgmCtx.createOscillator();
+        const bassGain = cozyBgmCtx.createGain();
+        bassOsc.type = 'triangle';
+        bassOsc.frequency.setValueAtTime(bassFreq, now);
+        bassGain.gain.setValueAtTime(0.0001, now);
+        bassGain.gain.exponentialRampToValueAtTime(0.022, now + 0.05);
+        bassGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.85);
+        bassOsc.connect(bassGain);
+        bassGain.connect(cozyBgmCtx.destination);
+        bassOsc.start(now);
+        bassOsc.stop(now + 0.9);
+      }
+    };
+
+    playStep();
+    cozyBgmTimer = window.setInterval(playStep, 520);
+  } catch {
+    // Ignore autoplay restrictions until first user tap
+  }
+}
+
+function stopCozyPetBgm() {
+  if (cozyBgmTimer !== null) {
+    window.clearInterval(cozyBgmTimer);
+    cozyBgmTimer = null;
+  }
+}
+
 interface MyPetModalProps {
   isOpen: boolean;
   currentUser: UserProfile;
@@ -419,6 +506,7 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
       setActiveTrainingGame('none');
       setActiveTab('care');
       stopGameBgm();
+      stopCozyPetBgm();
       return;
     }
     if (decayInitializedRef.current) return;
@@ -514,33 +602,56 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
     }
   }, [activePetBattle]);
 
-  // Manage Battle BGM during Adu Pet combat
+  // Manage Battle BGM during Adu Pet combat & Relaxing Cozy BGM during normal care/training
   const isInPetBattleArena =
     isOpen &&
     ((petBattleSoloActive && !activePetBattle) ||
       Boolean(activePetBattle && activePetBattle.status !== 'finished'));
 
   useEffect(() => {
-    if (isSoundEnabled && document.visibilityState === 'visible' && isInPetBattleArena) {
+    if (!isOpen || !isSoundEnabled || document.visibilityState !== 'visible') {
+      stopGameBgm();
+      stopCozyPetBgm();
+    } else if (isInPetBattleArena) {
+      stopCozyPetBgm();
       startBattleBgm();
     } else {
       stopGameBgm();
+      startCozyPetBgm();
     }
 
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'hidden') {
         stopGameBgm();
-      } else if (isSoundEnabled && isInPetBattleArena) {
+        stopCozyPetBgm();
+      } else if (isOpen && isSoundEnabled) {
         unlockGameAudio();
-        startBattleBgm();
+        if (isInPetBattleArena) {
+          stopCozyPetBgm();
+          startBattleBgm();
+        } else {
+          stopGameBgm();
+          startCozyPetBgm();
+        }
+      }
+    };
+
+    const handleFirstGesture = () => {
+      if (isOpen && isSoundEnabled && document.visibilityState === 'visible') {
+        unlockGameAudio();
+        if (!isInPetBattleArena) {
+          startCozyPetBgm();
+        }
       }
     };
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pointerdown', handleFirstGesture, { once: true });
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pointerdown', handleFirstGesture);
     };
-  }, [isInPetBattleArena, isSoundEnabled]);
+  }, [isOpen, isInPetBattleArena, isSoundEnabled]);
 
   // Solo Pet Battle Monster Bot turn timer (~750ms delay)
   useEffect(() => {
@@ -647,6 +758,7 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
       clearRewardToastTimer();
       clearVisitOverlayTimer();
       stopGameBgm();
+      stopCozyPetBgm();
     };
   }, []);
 
@@ -1044,6 +1156,7 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
     setPetBattleSoloActive(true);
     setBattleError(null);
     if (isSoundEnabled) {
+      stopCozyPetBgm();
       startBattleBgm();
     }
   };
@@ -1055,6 +1168,7 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
 
     unlockGameAudio();
     if (isSoundEnabled) {
+      stopCozyPetBgm();
       startBattleBgm();
     }
 
@@ -1126,6 +1240,7 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
       const player2Pet = getLatestPetSnapshot();
       await acceptPetBattleInvite(invite.id, player2Pet);
       if (isSoundEnabled) {
+        stopCozyPetBgm();
         startBattleBgm();
       }
     } catch (err) {
@@ -1161,6 +1276,7 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
 
     unlockGameAudio();
     if (isSoundEnabled) {
+      stopCozyPetBgm();
       startBattleBgm();
     }
 
@@ -1256,6 +1372,7 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
     clearRewardToastTimer();
     clearVisitOverlayTimer();
     stopGameBgm();
+    stopCozyPetBgm();
     if (activePetBattle) {
       if (activePetBattle.status === 'playing') {
         void finishGameInvite(activePetBattle.id);
@@ -2310,8 +2427,14 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
                   const next = !prev;
                   if (next) {
                     unlockGameAudio();
+                    if (isInPetBattleArena) {
+                      startBattleBgm();
+                    } else {
+                      startCozyPetBgm();
+                    }
                   } else {
                     stopGameBgm();
+                    stopCozyPetBgm();
                   }
                   return next;
                 });

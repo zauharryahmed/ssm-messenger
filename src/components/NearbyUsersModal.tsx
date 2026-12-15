@@ -66,66 +66,93 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
   onClose,
   onChatStarted,
 }) => {
+  const isHiddenByPrivacy = currentUser.lat == null || currentUser.lng == null;
+
   const [loading, setLoading] = useState(false);
   const [hidingLocation, setHidingLocation] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [myCoords, setMyCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [myCoords, setMyCoords] = useState<{ lat: number; lng: number } | null>(
+    currentUser.lat != null && currentUser.lng != null
+      ? { lat: currentUser.lat, lng: currentUser.lng }
+      : null
+  );
   const [nearbyUsers, setNearbyUsers] = useState<NearbyUserEntry[]>([]);
   const [busyUid, setBusyUid] = useState<string | null>(null);
-  const [isVisibleOnRadar, setIsVisibleOnRadar] = useState(true);
+  const [isVisibleOnRadar, setIsVisibleOnRadar] = useState<boolean>(!isHiddenByPrivacy);
   const [requestTarget, setRequestTarget] = useState<NearbyUserEntry | null>(null);
   const [requestNote, setRequestNote] = useState('');
 
-  const scanNearby = useCallback(() => {
-    if (!navigator.geolocation) {
-      setErrorMsg('Perangkat ini tidak mendukung GPS / Geolokasi.');
-      return;
+  useEffect(() => {
+    const hidden = currentUser.lat == null || currentUser.lng == null;
+    setIsVisibleOnRadar(!hidden);
+    if (hidden) {
+      setMyCoords(null);
+    } else if (typeof currentUser.lat === 'number' && typeof currentUser.lng === 'number') {
+      setMyCoords({ lat: currentUser.lat, lng: currentUser.lng });
     }
+  }, [currentUser.lat, currentUser.lng]);
 
-    setLoading(true);
-    setErrorMsg(null);
+  const scanNearby = useCallback(
+    (publishOwnLocation = false) => {
+      if (!navigator.geolocation) {
+        setErrorMsg('Perangkat ini tidak mendukung GPS / Geolokasi.');
+        return;
+      }
 
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        const coords = {
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude,
-        };
-        setMyCoords(coords);
-        setIsVisibleOnRadar(true);
+      setLoading(true);
+      setErrorMsg(null);
 
-        try {
-          await updateMyNearbyLocation(currentUser.pin, coords);
-          const list = await fetchNearbyUsersWithinRadius({
-            currentUid: currentUser.uid,
-            myLat: coords.lat,
-            myLng: coords.lng,
-            radiusKm: 25,
-          });
-          setNearbyUsers(list);
-        } catch (err) {
-          setErrorMsg(
-            err instanceof Error ? err.message : 'Gagal memuat daftar user sekitar.'
-          );
-        } finally {
+      navigator.geolocation.getCurrentPosition(
+        async (pos) => {
+          const coords = {
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude,
+          };
+          setMyCoords(coords);
+
+          const shouldBroadcastLocation =
+            publishOwnLocation || !(currentUser.lat == null || currentUser.lng == null);
+
+          try {
+            if (shouldBroadcastLocation) {
+              await updateMyNearbyLocation(currentUser.pin, coords);
+              setIsVisibleOnRadar(true);
+            } else {
+              setIsVisibleOnRadar(false);
+            }
+
+            const list = await fetchNearbyUsersWithinRadius({
+              currentUid: currentUser.uid,
+              myLat: coords.lat,
+              myLng: coords.lng,
+              radiusKm: 25,
+            });
+            setNearbyUsers(list);
+          } catch (err) {
+            setErrorMsg(
+              err instanceof Error ? err.message : 'Gagal memuat daftar user sekitar.'
+            );
+          } finally {
+            setLoading(false);
+          }
+        },
+        (geoErr) => {
           setLoading(false);
-        }
-      },
-      (geoErr) => {
-        setLoading(false);
-        if (geoErr.code === geoErr.PERMISSION_DENIED) {
-          setErrorMsg('Izin lokasi ditolak. Aktifkan GPS & izin lokasi aplikasi.');
-        } else {
-          setErrorMsg('Gagal mendapatkan lokasi GPS. Pastikan GPS HP aktif.');
-        }
-      },
-      { enableHighAccuracy: true, timeout: 12000, maximumAge: 15000 }
-    );
-  }, [currentUser.pin, currentUser.uid]);
+          if (geoErr.code === geoErr.PERMISSION_DENIED) {
+            setErrorMsg('Izin lokasi ditolak. Aktifkan GPS & izin lokasi aplikasi.');
+          } else {
+            setErrorMsg('Gagal mendapatkan lokasi GPS. Pastikan GPS HP aktif.');
+          }
+        },
+        { enableHighAccuracy: true, timeout: 12000, maximumAge: 15000 }
+      );
+    },
+    [currentUser.lat, currentUser.lng, currentUser.pin, currentUser.uid]
+  );
 
   useEffect(() => {
     if (isOpen) {
-      scanNearby();
+      void scanNearby(false);
     }
   }, [isOpen, scanNearby]);
 
@@ -145,11 +172,14 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
     }
   };
 
+  const handleShowMyLocation = async () => {
+    await scanNearby(true);
+  };
+
   const handleOpenChatWithUser = async (target: NearbyUserEntry) => {
     if (busyUid) return;
     const isFriend = (currentUser.friends || []).some((f) => f.uid === target.uid);
 
-    // Jika ada permintaan chat masuk dari user ini, terima dan langsung buka chat
     const incomingChatReq = incomingChatRequests.find(
       (r) => r.fromUid === target.uid && r.status === 'pending'
     );
@@ -167,7 +197,6 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
       return;
     }
 
-    // Jika sudah berteman, langsung buka chat
     if (isFriend) {
       setBusyUid(target.uid);
       setErrorMsg(null);
@@ -182,7 +211,6 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
       return;
     }
 
-    // Jika belum berteman: buka dialog kirim Request Chat dulu (seperti IG)
     const alreadySent = outgoingChatRequests.some(
       (r) => r.toUid === target.uid && r.status === 'pending'
     );
@@ -288,11 +316,11 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
         <div className="bg-[#F0F2F5] px-4 py-2.5 border-b border-[#E2E6E9] flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-1.5 text-xs text-[#3B4A54] min-w-0">
             <Navigation className="w-3.5 h-3.5 text-[#008069] shrink-0" />
-            {myCoords ? (
+            {!isVisibleOnRadar ? (
+              <span className="truncate">Lokasi disembunyikan dari radar</span>
+            ) : myCoords ? (
               <span className="truncate">
-                {isVisibleOnRadar
-                  ? `Radar aktif (${myCoords.lat.toFixed(3)}, ${myCoords.lng.toFixed(3)})`
-                  : 'Lokasi disembunyikan dari radar'}
+                Radar aktif ({myCoords.lat.toFixed(3)}, {myCoords.lng.toFixed(3)})
               </span>
             ) : (
               <span className="truncate">Mendeteksi lokasi GPS...</span>
@@ -300,7 +328,7 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            {isVisibleOnRadar && myCoords && (
+            {isVisibleOnRadar ? (
               <button
                 type="button"
                 onClick={handleHideMyLocation}
@@ -311,11 +339,22 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
                 <EyeOff className="w-3.5 h-3.5" />
                 <span>Sembunyikan</span>
               </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => void handleShowMyLocation()}
+                disabled={hidingLocation || loading}
+                title="Tampilkan lokasi saya di radar"
+                className="px-2.5 py-1.5 rounded-lg border border-[#008069]/30 bg-white hover:bg-[#E7F6F2] text-[#008069] text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+              >
+                <Radar className="w-3.5 h-3.5" />
+                <span>Tampilkan</span>
+              </button>
             )}
 
             <button
               type="button"
-              onClick={scanNearby}
+              onClick={() => void scanNearby(false)}
               disabled={loading}
               className="px-2.5 py-1.5 rounded-lg bg-[#008069] hover:bg-[#006B57] disabled:opacity-60 text-white text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
             >
@@ -491,67 +530,68 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
             })
           )}
         </div>
-      {/* Modal Kirim Permintaan Chat (sebelum berteman) */}
-      {requestTarget && (
-        <div
-          className="fixed inset-0 z-[60] flex items-center justify-center p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Kirim Permintaan Chat"
-        >
+
+        {/* Modal Kirim Permintaan Chat (sebelum berteman) */}
+        {requestTarget && (
           <div
-            className="fixed inset-0 bg-black/55"
-            onClick={() => !busyUid && setRequestTarget(null)}
-          />
-          <form
-            onSubmit={handleConfirmSendChatRequest}
-            className="relative z-10 w-full max-w-sm bg-white rounded-2xl shadow-2xl border border-black/10 p-4 space-y-3"
+            className="fixed inset-0 z-[60] flex items-center justify-center p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Kirim Permintaan Chat"
           >
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="font-display text-sm font-bold text-[#111B21]">
-                Permintaan Chat ke {requestTarget.displayName}
-              </h3>
-              <button
-                type="button"
-                onClick={() => !busyUid && setRequestTarget(null)}
-                className="w-8 h-8 rounded-full flex items-center justify-center text-[#54656F] hover:bg-[#F0F2F5] cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <p className="text-xs text-[#54656F] leading-relaxed">
-              Karena belum berteman, kirim permintaan chat dulu. Obrolan akan terbuka setelah{' '}
-              <span className="font-semibold text-[#111B21]">{requestTarget.displayName}</span>{' '}
-              menyetujuinya.
-            </p>
-            <textarea
-              rows={2}
-              maxLength={180}
-              value={requestNote}
-              onChange={(e) => setRequestNote(e.target.value)}
-              placeholder="Tulis pesan sapaan singkat..."
-              className="w-full px-3 py-2 rounded-xl border border-[#D1D7DB] text-xs text-[#111B21] focus:outline-none focus:ring-2 focus:ring-[#008069]/30"
+            <div
+              className="fixed inset-0 bg-black/55"
+              onClick={() => !busyUid && setRequestTarget(null)}
             />
-            <div className="flex items-center justify-end gap-2 pt-1">
-              <button
-                type="button"
-                disabled={Boolean(busyUid)}
-                onClick={() => setRequestTarget(null)}
-                className="px-3.5 py-2 rounded-xl border border-[#D1D7DB] text-xs font-semibold text-[#54656F] hover:bg-[#F0F2F5] cursor-pointer"
-              >
-                Batal
-              </button>
-              <button
-                type="submit"
-                disabled={Boolean(busyUid)}
-                className="px-4 py-2 rounded-xl bg-[#008069] hover:bg-[#006B57] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
-              >
-                {busyUid ? 'Mengirim...' : 'Kirim Request'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+            <form
+              onSubmit={handleConfirmSendChatRequest}
+              className="relative z-10 w-full max-w-sm bg-white rounded-2xl shadow-2xl border border-black/10 p-4 space-y-3"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="font-display text-sm font-bold text-[#111B21]">
+                  Permintaan Chat ke {requestTarget.displayName}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => !busyUid && setRequestTarget(null)}
+                  className="w-8 h-8 rounded-full flex items-center justify-center text-[#54656F] hover:bg-[#F0F2F5] cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <p className="text-xs text-[#54656F] leading-relaxed">
+                Karena belum berteman, kirim permintaan chat dulu. Obrolan akan terbuka setelah{' '}
+                <span className="font-semibold text-[#111B21]">{requestTarget.displayName}</span>{' '}
+                menyetujuinya.
+              </p>
+              <textarea
+                rows={2}
+                maxLength={180}
+                value={requestNote}
+                onChange={(e) => setRequestNote(e.target.value)}
+                placeholder="Tulis pesan sapaan singkat..."
+                className="w-full px-3 py-2 rounded-xl border border-[#D1D7DB] text-xs text-[#111B21] focus:outline-none focus:ring-2 focus:ring-[#008069]/30"
+              />
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={Boolean(busyUid)}
+                  onClick={() => setRequestTarget(null)}
+                  className="px-3.5 py-2 rounded-xl border border-[#D1D7DB] text-xs font-semibold text-[#54656F] hover:bg-[#F0F2F5] cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={Boolean(busyUid)}
+                  className="px-4 py-2 rounded-xl bg-[#008069] hover:bg-[#006B57] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
+                >
+                  {busyUid ? 'Mengirim...' : 'Kirim Request'}
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
       </div>
     </div>
   );

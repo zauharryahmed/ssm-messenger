@@ -276,6 +276,58 @@ export interface Translations {
   dailyMissionsTitle: string;
   wildMonsterArena: string;
   inviteFriendBattle: string;
+  petCareHeaderDesc: string;
+  petExpeditionDesc: string;
+  petStartExpedition: string;
+  petClaimExpedition: string;
+  petExpeditionRunning: string;
+  petExpeditionReady: string;
+  petTrainHeaderTitle: string;
+  petTrainHeaderDesc: string;
+  runnerGameDesc: string;
+  runnerPlayBtn: string;
+  timingGameDesc: string;
+  timingPlayBtn: string;
+  dailyMissionsHeader: string;
+  claimBtn: string;
+  claimedBtn: string;
+  bonusMissionTitle: string;
+  petBattleHeaderTitle: string;
+  petBattleHeaderDesc: string;
+  wildMonsterDesc: string;
+  wildMonsterBtn: string;
+  friendBattleInvites: string;
+  visitFriendsHeaderTitle: string;
+  visitFriendsHeaderDesc: string;
+  noFriendsYetPet: string;
+  shopModalTitle: string;
+  buyAndEquip: string;
+  equipped: string;
+  owned: string;
+  customizeModalTitle: string;
+  petNameLabel: string;
+  petSpeciesLabel: string;
+  runnerBack: string;
+  runnerSurviving: string;
+  runnerFinished: string;
+  runnerWonTitle: string;
+  runnerWonDesc: string;
+  runnerCrashedTitle: string;
+  runnerRetry: string;
+  runnerJumpBtn: string;
+  runnerBackToMission: string;
+  timingBack: string;
+  timingAttempt: string;
+  timingInstruction: string;
+  timingSuccessMsg: string;
+  timingFailedMsg: string;
+  timingHit: string;
+  timingMiss: string;
+  timingActive: string;
+  timingReady: string;
+  timingFocusBtn: string;
+  timingRetry: string;
+  timingBackToMission: string;
 
   // Add Contact Modal
   closeModal: string;
@@ -695,6 +747,58 @@ const id: Translations = {
   dailyMissionsTitle: 'Misi Harian Pet',
   wildMonsterArena: 'Lawan Monster Liar',
   inviteFriendBattle: 'Tantang Teman',
+  petCareHeaderDesc: 'Beri makan, elus, dan temani pet kesayanganmu.',
+  petExpeditionDesc: 'Kirim pet berpetualang ke alam bebas untuk kumpulkan XP & Koin.',
+  petStartExpedition: 'Mulai Jelajah (30 Menit)',
+  petClaimExpedition: 'Klaim Hasil Jelajah (+25 XP)',
+  petExpeditionRunning: 'Sedang menjelajah alam...',
+  petExpeditionReady: 'Hasil jelajah siap diklaim!',
+  petTrainHeaderTitle: 'Latihan & Misi Harian',
+  petTrainHeaderDesc: 'Tingkatkan kemampuan pet melalui mini-game dan misi setiap hari.',
+  runnerGameDesc: 'Lari lincah menghindari rintangan batu & pohon.',
+  runnerPlayBtn: 'Mainkan Latihan Lari',
+  timingGameDesc: 'Hentikan jarum di zona hijau untuk buff Crit.',
+  timingPlayBtn: 'Mainkan Jurus Refleks',
+  dailyMissionsHeader: 'Misi Harian',
+  claimBtn: 'Klaim',
+  claimedBtn: '✓ Diklaim',
+  bonusMissionTitle: 'Bonus Selesai Semua Misi (+30 XP)',
+  petBattleHeaderTitle: 'Adu Pet Real-Time',
+  petBattleHeaderDesc: 'Lawan monster liar atau tantang pet teman online.',
+  wildMonsterDesc: 'Lawan monster liar berlevel untuk uji kekuatan pet.',
+  wildMonsterBtn: 'Lawan Monster Liar (5/hari)',
+  friendBattleInvites: 'Undangan Adu Pet Masuk',
+  visitFriendsHeaderTitle: 'Kunjungi Pet Teman',
+  visitFriendsHeaderDesc: 'Elus pet teman untuk mendapatkan XP bonus harian.',
+  noFriendsYetPet: 'Belum Ada Teman',
+  shopModalTitle: 'Toko Aksesoris Pet',
+  buyAndEquip: 'Beli & Pakai',
+  equipped: '✓ Dipakai',
+  owned: 'Dimiliki',
+  customizeModalTitle: 'Ubah Karakter & Nama Pet',
+  petNameLabel: 'Nama Pet',
+  petSpeciesLabel: 'Spesies Pet',
+  runnerBack: 'Kembali',
+  runnerSurviving: 'Bertahan',
+  runnerFinished: 'Selesai!',
+  runnerWonTitle: 'Latihan Lari Berhasil!',
+  runnerWonDesc: '{name} bertahan 20 detik · +10 XP & +5 Koin',
+  runnerCrashedTitle: 'Ups, Menabrak Rintangan!',
+  runnerRetry: 'Coba Lagi',
+  runnerJumpBtn: 'Lompat! (Ketuk atau Tekan Spasi)',
+  runnerBackToMission: 'Kembali ke Latihan & Misi',
+  timingBack: 'Kembali',
+  timingAttempt: 'Percobaan',
+  timingInstruction: 'Hentikan jarum tepat di zona hijau!',
+  timingSuccessMsg: 'Tepat sasaran! {name} mendapat +10 XP & +5% Crit Chance!',
+  timingFailedMsg: 'Semua 3 percobaan meleset. Yuk coba ulang!',
+  timingHit: 'Tepat!',
+  timingMiss: 'Meleset',
+  timingActive: 'Aktif',
+  timingReady: 'Siap',
+  timingFocusBtn: 'Fokus Jurus! (Ketuk / Spasi)',
+  timingRetry: 'Coba Lagi',
+  timingBackToMission: 'Kembali ke Latihan & Misi',
 };
 
 const en: Translations = {
@@ -1049,6 +1153,58 @@ const en: Translations = {
   dailyMissionsTitle: 'Daily Missions',
   wildMonsterArena: 'Battle Wild Monster',
   inviteFriendBattle: 'Challenge Friend',
+  petCareHeaderDesc: 'Feed, pet, and care for your beloved pet.',
+  petExpeditionDesc: 'Send your pet on wilderness expeditions to collect XP & Coins.',
+  petStartExpedition: 'Start Expedition (30 Mins)',
+  petClaimExpedition: 'Claim Expedition Rewards (+25 XP)',
+  petExpeditionRunning: 'Expedition in progress...',
+  petExpeditionReady: 'Expedition rewards ready to claim!',
+  petTrainHeaderTitle: 'Training & Daily Missions',
+  petTrainHeaderDesc: 'Improve your pet abilities through mini-games and daily tasks.',
+  runnerGameDesc: 'Run agilely avoiding rocks and obstacles.',
+  runnerPlayBtn: 'Play Running Training',
+  timingGameDesc: 'Stop the needle in the green zone for Crit buff.',
+  timingPlayBtn: 'Play Reflex Training',
+  dailyMissionsHeader: 'Daily Missions',
+  claimBtn: 'Claim',
+  claimedBtn: '✓ Claimed',
+  bonusMissionTitle: 'All Missions Bonus (+30 XP)',
+  petBattleHeaderTitle: 'Real-Time Pet Battle',
+  petBattleHeaderDesc: 'Battle wild monsters or challenge online friends.',
+  wildMonsterDesc: 'Battle leveled wild monsters to test your pet strength.',
+  wildMonsterBtn: 'Battle Wild Monster (5/day)',
+  friendBattleInvites: 'Incoming Pet Battle Invites',
+  visitFriendsHeaderTitle: 'Visit Friend Pets',
+  visitFriendsHeaderDesc: 'Pet your friends’ pets to earn daily bonus XP.',
+  noFriendsYetPet: 'No Friends Yet',
+  shopModalTitle: 'Pet Accessory Shop',
+  buyAndEquip: 'Buy & Equip',
+  equipped: '✓ Equipped',
+  owned: 'Owned',
+  customizeModalTitle: 'Customize Pet & Name',
+  petNameLabel: 'Pet Name',
+  petSpeciesLabel: 'Pet Species',
+  runnerBack: 'Back',
+  runnerSurviving: 'Surviving',
+  runnerFinished: 'Finished!',
+  runnerWonTitle: 'Running Training Successful!',
+  runnerWonDesc: '{name} survived 20s · +10 XP & +5 Coins',
+  runnerCrashedTitle: 'Oops, Hit an Obstacle!',
+  runnerRetry: 'Try Again',
+  runnerJumpBtn: 'Jump! (Tap or Press Space)',
+  runnerBackToMission: 'Back to Training & Missions',
+  timingBack: 'Back',
+  timingAttempt: 'Attempt',
+  timingInstruction: 'Stop the needle right in the green zone!',
+  timingSuccessMsg: 'Bullseye! {name} gained +10 XP & +5% Crit Chance!',
+  timingFailedMsg: 'All 3 attempts missed. Let’s try again!',
+  timingHit: 'Hit!',
+  timingMiss: 'Miss',
+  timingActive: 'Active',
+  timingReady: 'Ready',
+  timingFocusBtn: 'Focus Move! (Tap / Space)',
+  timingRetry: 'Try Again',
+  timingBackToMission: 'Back to Training & Missions',
 };
 
 export const TRANSLATIONS: Record<AppLanguage, Translations> = { id, en };

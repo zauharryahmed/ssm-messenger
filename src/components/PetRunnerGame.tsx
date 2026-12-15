@@ -3,6 +3,7 @@ import { ArrowLeft, Play, RotateCcw, Trophy } from 'lucide-react';
 import type { PetSpecies } from '../types/chat';
 import { playGameTone } from '../utils/ticTacToeUtils';
 import { PetVectorCharacter } from './PetVectorArt';
+import { useTranslation } from '../i18n/LanguageContext';
 
 interface PetRunnerGameProps {
   petName: string;
@@ -233,6 +234,8 @@ export const PetRunnerGame: React.FC<PetRunnerGameProps> = ({
     };
   }, [phase, isSoundEnabled, onSuccess]);
 
+  const { t } = useTranslation();
+
   const progressPct = Math.min(100, Math.round((elapsedSec / TARGET_DURATION_SEC) * 100));
   const remainingSec = Math.max(0, Math.ceil(TARGET_DURATION_SEC - elapsedSec));
 
@@ -290,18 +293,18 @@ export const PetRunnerGame: React.FC<PetRunnerGameProps> = ({
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#54656F] hover:text-[#111B21] cursor-pointer whitespace-nowrap min-h-[34px]"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Kembali</span>
+          <span>{t.runnerBack}</span>
         </button>
 
         <span className="text-xs font-bold text-[#008069] tabular-nums">
-          {phase === 'won' ? 'Selesai! 20/20 dtk' : `Bertahan: ${remainingSec} dtk`}
+          {phase === 'won' ? `${t.runnerFinished} 20/20s` : `${t.runnerSurviving}: ${remainingSec}s`}
         </span>
       </div>
 
       {/* Survival Progress Bar */}
       <div className="space-y-1">
         <div className="flex items-center justify-between text-[11px] font-semibold text-[#54656F] tabular-nums">
-          <span>Lari Rintangan · {petName}</span>
+          <span>{t.runnerGameTitle} · {petName}</span>
           <span>{progressPct}%</span>
         </div>
         <div className="h-2 rounded-full bg-[#E6ECE9] overflow-hidden">
@@ -387,18 +390,18 @@ export const PetRunnerGame: React.FC<PetRunnerGameProps> = ({
         {phase === 'won' && (
           <div className="absolute inset-0 bg-[#008069]/85 backdrop-blur-[1px] flex flex-col items-center justify-center p-4 text-center text-white">
             <Trophy className="w-9 h-9 text-amber-300 mb-1.5" />
-            <p className="font-display text-base font-bold">Latihan Lari Berhasil!</p>
+            <p className="font-display text-base font-bold">{t.runnerWonTitle}</p>
             <p className="text-xs text-white/90 mt-1">
-              {petName} bertahan 20 detik · +10 XP &amp; +5 Koin
+              {t.runnerWonDesc.replace('{name}', petName)}
             </p>
           </div>
         )}
 
         {phase === 'crashed' && (
           <div className="absolute inset-0 bg-[#111B21]/78 backdrop-blur-[1px] flex flex-col items-center justify-center p-4 text-center text-white">
-            <p className="font-display text-base font-bold">Ups, Menabrak Rintangan!</p>
+            <p className="font-display text-base font-bold">{t.runnerCrashedTitle}</p>
             <p className="text-xs text-white/85 mt-1 tabular-nums">
-              Bertahan {elapsedSec.toFixed(1)} dari {TARGET_DURATION_SEC} detik
+              {t.runnerSurviving} {elapsedSec.toFixed(1)} / {TARGET_DURATION_SEC}s
             </p>
             <button
               type="button"
@@ -409,7 +412,7 @@ export const PetRunnerGame: React.FC<PetRunnerGameProps> = ({
               className="mt-3 px-4 py-2 rounded-xl bg-[#25D366] hover:bg-[#1FB858] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer min-h-[40px]"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              <span>Coba Lagi</span>
+              <span>{t.runnerRetry}</span>
             </button>
           </div>
         )}
@@ -423,7 +426,7 @@ export const PetRunnerGame: React.FC<PetRunnerGameProps> = ({
           className="w-full min-h-[50px] py-3 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] active:scale-[0.99] text-white text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer shadow-xs"
         >
           <Play className="w-4 h-4 -rotate-90" />
-          <span>Lompat! (Ketuk atau Tekan Spasi)</span>
+          <span>{t.runnerJumpBtn}</span>
         </button>
       ) : (
         <button
@@ -431,7 +434,7 @@ export const PetRunnerGame: React.FC<PetRunnerGameProps> = ({
           onClick={onBack}
           className="w-full min-h-[46px] py-2.5 px-4 rounded-xl border border-[#D1D7DB] bg-white hover:bg-[#F0F2F5] text-[#111B21] text-sm font-semibold transition-colors cursor-pointer"
         >
-          Kembali ke Latihan &amp; Misi
+          {t.runnerBackToMission}
         </button>
       )}
     </div>

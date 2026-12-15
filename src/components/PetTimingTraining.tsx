@@ -3,6 +3,7 @@ import { ArrowLeft, RotateCcw, Target, Zap } from 'lucide-react';
 import type { PetSpecies } from '../types/chat';
 import { playGameTone } from '../utils/ticTacToeUtils';
 import { PetVectorCharacter } from './PetVectorArt';
+import { useTranslation } from '../i18n/LanguageContext';
 
 interface PetTimingTrainingProps {
   petName: string;
@@ -25,6 +26,7 @@ export const PetTimingTraining: React.FC<PetTimingTrainingProps> = ({
   onSuccess,
   onBack,
 }) => {
+  const { t } = useTranslation();
   const [needlePos, setNeedlePos] = useState(50);
   const [attemptIndex, setAttemptIndex] = useState(0); // 0, 1, 2
   const [attemptResults, setAttemptResults] = useState<('pending' | 'miss' | 'hit')[]>([
@@ -33,7 +35,7 @@ export const PetTimingTraining: React.FC<PetTimingTrainingProps> = ({
     'pending',
   ]);
   const [phase, setPhase] = useState<'moving' | 'pause_miss' | 'won' | 'failed'>('moving');
-  const [feedback, setFeedback] = useState<string>('Hentikan jarum tepat di zona hijau!');
+  const [feedback, setFeedback] = useState<string>(() => t.timingInstruction);
 
   const animRef = useRef({
     pos: 10,
@@ -54,9 +56,9 @@ export const PetTimingTraining: React.FC<PetTimingTrainingProps> = ({
     setNeedlePos(12);
     setAttemptIndex(0);
     setAttemptResults(['pending', 'pending', 'pending']);
-    setFeedback('Hentikan jarum tepat di zona hijau!');
+    setFeedback(t.timingInstruction);
     setPhase('moving');
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     if (phase !== 'moving') {
@@ -117,7 +119,7 @@ export const PetTimingTraining: React.FC<PetTimingTrainingProps> = ({
 
     if (isHit) {
       setPhase('won');
-      setFeedback(`Tepat sasaran! ${petName} mendapat +10 XP & +5% Crit Chance!`);
+      setFeedback(t.timingSuccessMsg.replace('{name}', petName));
       if (!completedRef.current) {
         completedRef.current = true;
         if (isSoundEnabled) {
@@ -134,20 +136,20 @@ export const PetTimingTraining: React.FC<PetTimingTrainingProps> = ({
 
     if (attemptIndex + 1 >= MAX_ATTEMPTS) {
       setPhase('failed');
-      setFeedback('Semua 3 percobaan meleset. Yuk coba ulang!');
+      setFeedback(t.timingFailedMsg);
       return;
     }
 
     setPhase('pause_miss');
-    setFeedback('Sedikit meleset! Bersiap untuk percobaan berikutnya...');
+    setFeedback(t.timingInstruction);
     pauseTimerRef.current = window.setTimeout(() => {
       animRef.current.lastTs = 0;
       setAttemptIndex((prev) => prev + 1);
-      setFeedback('Hentikan jarum tepat di zona hijau!');
+      setFeedback(t.timingInstruction);
       setPhase('moving');
       pauseTimerRef.current = null;
     }, 650);
-  }, [phase, attemptResults, attemptIndex, petName, isSoundEnabled, onSuccess]);
+  }, [phase, attemptResults, attemptIndex, petName, isSoundEnabled, onSuccess, t]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -169,11 +171,11 @@ export const PetTimingTraining: React.FC<PetTimingTrainingProps> = ({
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#54656F] hover:text-[#111B21] cursor-pointer whitespace-nowrap min-h-[34px]"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Kembali</span>
+          <span>{t.timingBack}</span>
         </button>
 
         <span className="text-xs font-bold text-[#008069] tabular-nums">
-          Percobaan {Math.min(MAX_ATTEMPTS, attemptIndex + 1)}/{MAX_ATTEMPTS}
+          {t.timingAttempt} {Math.min(MAX_ATTEMPTS, attemptIndex + 1)}/{MAX_ATTEMPTS}
         </span>
       </div>
 
@@ -190,7 +192,7 @@ export const PetTimingTraining: React.FC<PetTimingTrainingProps> = ({
         </div>
         <div>
           <h3 className="font-display text-sm font-bold text-[#111B21]">
-            Latihan Jurus {petName}
+            {t.timingGameTitle} · {petName}
           </h3>
           <p className="text-xs text-[#54656F] mt-0.5">{feedback}</p>
         </div>
@@ -211,7 +213,7 @@ export const PetTimingTraining: React.FC<PetTimingTrainingProps> = ({
               }`}
             >
               #{idx + 1}{' '}
-              {res === 'hit' ? 'Tepat!' : res === 'miss' ? 'Meleset' : idx === attemptIndex ? 'Aktif' : 'Siap'}
+              {res === 'hit' ? t.timingHit : res === 'miss' ? t.timingMiss : idx === attemptIndex ? t.timingActive : t.timingReady}
             </span>
           ))}
         </div>
@@ -238,8 +240,7 @@ export const PetTimingTraining: React.FC<PetTimingTrainingProps> = ({
           />
         </div>
         <p className="text-[11px] text-center text-[#54656F]">
-          Berhasil memberi <strong className="text-[#008069]">+10 XP</strong> &amp; buff{' '}
-          <strong className="text-amber-700">+5% Crit Chance</strong> untuk Adu Pet berikutnya.
+          {t.timingGameDesc}
         </p>
       </div>
 
@@ -252,7 +253,7 @@ export const PetTimingTraining: React.FC<PetTimingTrainingProps> = ({
           className="w-full min-h-[50px] py-3 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] disabled:bg-[#E2E8F0] disabled:text-[#667781] text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:cursor-not-allowed shadow-xs"
         >
           <Zap className="w-4 h-4" />
-          <span>Fokus Jurus! (Ketuk / Spasi)</span>
+          <span>{t.timingFocusBtn}</span>
         </button>
       ) : phase === 'failed' ? (
         <div className="flex items-center gap-2.5">
@@ -262,14 +263,14 @@ export const PetTimingTraining: React.FC<PetTimingTrainingProps> = ({
             className="flex-1 min-h-[46px] py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-sm font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
           >
             <RotateCcw className="w-4 h-4" />
-            <span>Coba Lagi</span>
+            <span>{t.timingRetry}</span>
           </button>
           <button
             type="button"
             onClick={onBack}
             className="flex-1 min-h-[46px] py-2.5 px-4 rounded-xl border border-[#D1D7DB] bg-white hover:bg-[#F0F2F5] text-[#111B21] text-sm font-semibold transition-colors cursor-pointer"
           >
-            Kembali
+            {t.timingBack}
           </button>
         </div>
       ) : (
@@ -278,7 +279,7 @@ export const PetTimingTraining: React.FC<PetTimingTrainingProps> = ({
           onClick={onBack}
           className="w-full min-h-[46px] py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-sm font-semibold transition-colors cursor-pointer"
         >
-          Kembali ke Latihan &amp; Misi
+          {t.timingBackToMission}
         </button>
       )}
     </div>

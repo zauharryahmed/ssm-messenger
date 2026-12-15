@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { doc, onSnapshot } from 'firebase/firestore';
-import { Check, Gamepad2, LogOut, Plus, QrCode, Search, Trash2, UserPlus, Users, X } from 'lucide-react';
+import { Check, Gamepad2, LogOut, Plus, QrCode, Radar, Search, Trash2, UserPlus, Users, X } from 'lucide-react';
 import { db, isFirebaseConfigured } from '../firebase.js';
 import type {
   ChatThread,
@@ -42,6 +42,7 @@ interface ChatSidebarProps {
   onOpenAddContact: () => void;
   onOpenGameHub: () => void;
   onOpenMyPet: () => void;
+  onOpenNearby: () => void;
   onOpenStoryCreator: () => void;
   onOpenStoryViewer: (groupIndex: number) => void;
   onLogout: () => void;
@@ -101,6 +102,7 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
   onOpenAddContact,
   onOpenGameHub,
   onOpenMyPet,
+  onOpenNearby,
   onOpenStoryCreator,
   onOpenStoryViewer,
   onLogout,
@@ -381,6 +383,15 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
                 className="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-amber-500 ring-2 ring-[#F0F2F5]"
               />
             ) : null}
+          </button>
+          <button
+            type="button"
+            onClick={onOpenNearby}
+            aria-label="User Sekitar (Radius 25 KM)"
+            title="User Sekitar (25 KM)"
+            className="w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-[#54656F] hover:text-[#008069] hover:bg-black/5 transition-colors cursor-pointer"
+          >
+            <Radar className="w-5 h-5" />
           </button>
           <button
             type="button"

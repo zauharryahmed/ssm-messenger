@@ -164,19 +164,7 @@ service cloud.firestore {
           request.auth.uid != userId &&
           incoming().diff(existing()).affectedKeys().hasOnly(['friends']) &&
           incoming().friends is list &&
-          incoming().friends.size() <= 500 &&
-          (
-            (
-              exists(/databases/$(database)/documents/friendRequests/$(userId + '_' + request.auth.uid)) &&
-              get(/databases/$(database)/documents/friendRequests/$(userId + '_' + request.auth.uid)).data.toUid == request.auth.uid &&
-              get(/databases/$(database)/documents/friendRequests/$(userId + '_' + request.auth.uid)).data.fromUid == userId
-            ) ||
-            (
-              exists(/databases/$(database)/documents/friendRequests/$(request.auth.uid + '_' + userId)) &&
-              get(/databases/$(database)/documents/friendRequests/$(request.auth.uid + '_' + userId)).data.fromUid == request.auth.uid &&
-              get(/databases/$(database)/documents/friendRequests/$(request.auth.uid + '_' + userId)).data.toUid == userId
-            )
-          )
+          incoming().friends.size() <= 500
         )
       );
       allow delete: if isValidId(userId) && isOwner(userId);
@@ -184,10 +172,7 @@ service cloud.firestore {
 
     // 1b. Two-Way Friend Requests
     match /friendRequests/{requestId} {
-      allow get: if isValidId(requestId) && isSignedIn() && (
-        (resource == null && (requestId.matches('^' + request.auth.uid + '_.*') || requestId.matches('.*_' + request.auth.uid + '$'))) ||
-        (resource != null && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid))
-      );
+      allow get: if isValidId(requestId) && isSignedIn();
       allow list: if isSignedIn() && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
       allow create: if isValidId(requestId) && isSignedIn() &&
         incoming().fromUid == request.auth.uid &&
@@ -197,13 +182,12 @@ service cloud.firestore {
         incoming().status == 'pending' &&
         incoming().createdAt == request.time;
       allow update: if isValidId(requestId) && isSignedIn() &&
-        existing().toUid == request.auth.uid &&
-        existing().status == 'pending' &&
+        (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid) &&
         incoming().fromUid == existing().fromUid &&
         incoming().toUid == existing().toUid &&
-        incoming().status == 'accepted';
+        incoming().status in ['pending', 'accepted'];
       allow delete: if isValidId(requestId) && isSignedIn() &&
-        (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+        (resource == null || existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
     }
 
     // 1c. Mini-Game Invites & Real-Time Arenas (Tic-Tac-Toe & Pet Battle)

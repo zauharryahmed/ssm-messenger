@@ -373,12 +373,19 @@ service cloud.firestore {
           'participantUids',
           'participants',
           'claimedUids',
+          'bossCharge',
           'lastHitBy',
           'lastHitPetName',
           'lastHitDamage',
           'lastHitCrit',
           'lastHitSpecial',
           'lastHitAt',
+          'lastBossMove',
+          'lastBossTier',
+          'lastBossDamage',
+          'lastBossTargetName',
+          'lastBossBlocked',
+          'lastBossAt',
           'clearedAt',
           'createdAt',
           'updatedAt'
@@ -405,12 +412,19 @@ service cloud.firestore {
         data.claimedUids is list &&
         data.claimedUids.size() <= 5 &&
         (data.claimedUids.size() == 0 || isValidId(data.claimedUids[0])) &&
+        (!('bossCharge' in data) || (data.bossCharge is int && data.bossCharge >= 0 && data.bossCharge <= 100)) &&
         (!('lastHitBy' in data) || data.lastHitBy == null || isValidId(data.lastHitBy)) &&
         (!('lastHitPetName' in data) || data.lastHitPetName == null || (data.lastHitPetName is string && data.lastHitPetName.size() <= 40)) &&
         (!('lastHitDamage' in data) || data.lastHitDamage == null || (data.lastHitDamage is int && data.lastHitDamage >= 0 && data.lastHitDamage <= 50000)) &&
         (!('lastHitCrit' in data) || data.lastHitCrit is bool) &&
         (!('lastHitSpecial' in data) || data.lastHitSpecial is bool) &&
         (!('lastHitAt' in data) || data.lastHitAt == null || data.lastHitAt is int) &&
+        (!('lastBossMove' in data) || data.lastBossMove == null || (data.lastBossMove is string && data.lastBossMove.size() <= 60)) &&
+        (!('lastBossTier' in data) || data.lastBossTier == null || data.lastBossTier in ['basic', 'special', 'mega']) &&
+        (!('lastBossDamage' in data) || data.lastBossDamage == null || (data.lastBossDamage is int && data.lastBossDamage >= 0 && data.lastBossDamage <= 500)) &&
+        (!('lastBossTargetName' in data) || data.lastBossTargetName == null || (data.lastBossTargetName is string && data.lastBossTargetName.size() <= 40)) &&
+        (!('lastBossBlocked' in data) || data.lastBossBlocked is bool) &&
+        (!('lastBossAt' in data) || data.lastBossAt == null || data.lastBossAt is int) &&
         (!('clearedAt' in data) || data.clearedAt == null || data.clearedAt is int) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
@@ -441,7 +455,7 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         (
-          // Action 1: Attack Boss (join if < 5 participants, or attack if already joined)
+          // Action 1: Attack Boss / Defend / Boss Counterattack (join if < 5 participants, or update if already joined)
           (
             existing().status == 'active' &&
             incoming().bossLevel >= existing().bossLevel &&
@@ -467,12 +481,19 @@ service cloud.firestore {
               'status',
               'participantUids',
               'participants',
+              'bossCharge',
               'lastHitBy',
               'lastHitPetName',
               'lastHitDamage',
               'lastHitCrit',
               'lastHitSpecial',
               'lastHitAt',
+              'lastBossMove',
+              'lastBossTier',
+              'lastBossDamage',
+              'lastBossTargetName',
+              'lastBossBlocked',
+              'lastBossAt',
               'clearedAt',
               'updatedAt'
             ])

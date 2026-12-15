@@ -43,10 +43,13 @@ import {
   BOSS_RAID_HP_BY_LEVEL,
   BOSS_RAID_MAX_LEVEL,
   BOSS_RAID_MAX_PARTICIPANTS,
+  calculateBossCounterAttack,
   calculateBossRaidHit,
   canClaimBossRaidReward,
   getBossRaidTimeStatus,
+  getPetRaidMaxHp,
   getSortedBossRaidLeaderboard,
+  isParticipantDefeated,
   pickRandomDailyBossRoster,
 } from '../utils/petBossRaidUtils';
 import { buildBattlePetSnapshot } from '../utils/petBattleUtils';
@@ -1519,12 +1522,19 @@ export async function initializeDailyBossRaidIfNeeded(dateStr: string): Promise<
         participantUids: [],
         participants: {},
         claimedUids: [],
+        bossCharge: 0,
         lastHitBy: null,
         lastHitPetName: null,
         lastHitDamage: null,
         lastHitCrit: false,
         lastHitSpecial: false,
         lastHitAt: null,
+        lastBossMove: null,
+        lastBossTier: null,
+        lastBossDamage: null,
+        lastBossTargetName: null,
+        lastBossBlocked: false,
+        lastBossAt: null,
         clearedAt: null,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -1541,17 +1551,41 @@ export interface BossRaidAttackResult {
   defeatedLevel: 1 | 2 | 3 | null;
   clearedAll: boolean;
   newBossLevel: 1 | 2 | 3;
+  bossCounterTier: import('../types/chat').BossAttackTier | null;
+  bossCounterMove: string | null;
+  bossCounterDamage: number;
+  bossWasBlocked: boolean;
+  petKo: boolean;
+  petHpAfter: number;
+  petMaxHp: number;
 }
 
 export async function attackDailyBossRaid(params: {
   dateStr: string;
   currentUser: UserProfile;
   pet: UserPet;
-  actionType: 'attack' | 'special';
+  actionType: 'attack' | 'special' | 'defend' | 'boss_tick';
 }): Promise<BossRaidAttackResult> {
   const { dateStr, currentUser, pet, actionType } = params;
   const timeStatus = getBossRaidTimeStatus(Date.now());
   if (!timeStatus.isOpen || timeStatus.dateStr !== dateStr) {
+    if (actionType === 'boss_tick') {
+      const petMaxHp = getPetRaidMaxHp(pet.level);
+      return {
+        actualDamage: 0,
+        isCritical: false,
+        defeatedLevel: null,
+        clearedAll: false,
+        newBossLevel: 1,
+        bossCounterTier: null,
+        bossCounterMove: null,
+        bossCounterDamage: 0,
+        bossWasBlocked: false,
+        petKo: false,
+        petHpAfter: petMaxHp,
+        petMaxHp,
+      };
+    }
     throw new Error('RAID_CLOSED');
   }
 
@@ -1559,7 +1593,11 @@ export async function attackDailyBossRaid(params: {
   const now = Date.now();
   const normalizedPet = applyPetDecay(normalizePet(pet, now), now).pet;
   const battleSnap = buildBattlePetSnapshot(normalizedPet, now);
-  const hit = calculateBossRaidHit(battleSnap, actionType);
+  const petMaxHp = getPetRaidMaxHp(normalizedPet.level);
+  const hit =
+    actionType === 'attack' || actionType === 'special'
+      ? calculateBossRaidHit(battleSnap, actionType)
+      : { damage: 0, isCritical: false };
 
   let result: BossRaidAttackResult = {
     actualDamage: 0,
@@ -1567,6 +1605,13 @@ export async function attackDailyBossRaid(params: {
     defeatedLevel: null,
     clearedAll: false,
     newBossLevel: 1,
+    bossCounterTier: null,
+    bossCounterMove: null,
+    bossCounterDamage: 0,
+    bossWasBlocked: false,
+    petKo: false,
+    petHpAfter: petMaxHp,
+    petMaxHp,
   };
 
   try {
@@ -1574,8 +1619,77 @@ export async function attackDailyBossRaid(params: {
       const snap = await tx.get(raidRef);
 
       if (!snap.exists()) {
+        if (actionType === 'boss_tick') {
+          return;
+        }
+
         const roster = pickRandomDailyBossRoster();
         const lv1Max = BOSS_RAID_HP_BY_LEVEL[1];
+
+        if (actionType === 'defend') {
+          const participantEntry: import('../types/chat').BossRaidParticipant = {
+            uid: currentUser.uid,
+            ownerName: currentUser.displayName.slice(0, 60),
+            petName: normalizedPet.name.slice(0, 30),
+            petSpecies: normalizedPet.species,
+            petLevel: normalizedPet.level,
+            petAccessory: normalizedPet.equippedAccessory ?? null,
+            damage: 0,
+            attacks: 0,
+            lastAttackAt: now,
+            hp: petMaxHp,
+            maxHp: petMaxHp,
+            defending: true,
+            isDead: false,
+            koUntil: 0,
+          };
+
+          tx.set(raidRef, {
+            dateStr,
+            bossLevel: 1,
+            bossHp: lv1Max,
+            bossMaxHp: lv1Max,
+            bossSpecies: roster[0],
+            bossRoster: roster,
+            status: 'active',
+            participantUids: [currentUser.uid],
+            participants: { [currentUser.uid]: participantEntry },
+            claimedUids: [],
+            bossCharge: 0,
+            lastHitBy: null,
+            lastHitPetName: null,
+            lastHitDamage: null,
+            lastHitCrit: false,
+            lastHitSpecial: false,
+            lastHitAt: null,
+            lastBossMove: null,
+            lastBossTier: null,
+            lastBossDamage: null,
+            lastBossTargetName: null,
+            lastBossBlocked: false,
+            lastBossAt: null,
+            clearedAt: null,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+
+          result = {
+            actualDamage: 0,
+            isCritical: false,
+            defeatedLevel: null,
+            clearedAll: false,
+            newBossLevel: 1,
+            bossCounterTier: null,
+            bossCounterMove: null,
+            bossCounterDamage: 0,
+            bossWasBlocked: false,
+            petKo: false,
+            petHpAfter: petMaxHp,
+            petMaxHp,
+          };
+          return;
+        }
+
         const actualDamage = Math.min(hit.damage, lv1Max);
         const remaining = lv1Max - actualDamage;
         const defeatedLv1 = remaining <= 0;
@@ -1583,6 +1697,19 @@ export async function attackDailyBossRaid(params: {
         const nextMaxHp = BOSS_RAID_HP_BY_LEVEL[nextLevel];
         const nextHp = defeatedLv1 ? nextMaxHp : remaining;
         const nextSpecies = roster[nextLevel - 1];
+
+        const counter = defeatedLv1
+          ? null
+          : calculateBossCounterAttack({
+              bossSpecies: nextSpecies,
+              bossLevel: nextLevel,
+              bossCharge: 0,
+              targetDefending: false,
+            });
+        const petHpAfter = counter
+          ? Math.max(0, petMaxHp - counter.finalDamage)
+          : petMaxHp;
+        const petKo = petHpAfter <= 0;
 
         const participantEntry: import('../types/chat').BossRaidParticipant = {
           uid: currentUser.uid,
@@ -1594,6 +1721,11 @@ export async function attackDailyBossRaid(params: {
           damage: actualDamage,
           attacks: 1,
           lastAttackAt: now,
+          hp: petHpAfter,
+          maxHp: petMaxHp,
+          defending: false,
+          isDead: petKo,
+          koUntil: 0,
         };
 
         tx.set(raidRef, {
@@ -1607,12 +1739,19 @@ export async function attackDailyBossRaid(params: {
           participantUids: [currentUser.uid],
           participants: { [currentUser.uid]: participantEntry },
           claimedUids: [],
+          bossCharge: counter ? counter.nextBossCharge : 0,
           lastHitBy: currentUser.uid,
           lastHitPetName: normalizedPet.name.slice(0, 30),
           lastHitDamage: actualDamage,
           lastHitCrit: hit.isCritical,
           lastHitSpecial: actionType === 'special',
           lastHitAt: now,
+          lastBossMove: counter ? counter.moveNameId : null,
+          lastBossTier: counter ? counter.tier : null,
+          lastBossDamage: counter ? counter.finalDamage : null,
+          lastBossTargetName: counter ? normalizedPet.name.slice(0, 30) : null,
+          lastBossBlocked: counter ? counter.wasBlocked : false,
+          lastBossAt: counter ? now : null,
           clearedAt: null,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
@@ -1624,19 +1763,39 @@ export async function attackDailyBossRaid(params: {
           defeatedLevel: defeatedLv1 ? 1 : null,
           clearedAll: false,
           newBossLevel: nextLevel,
+          bossCounterTier: counter ? counter.tier : null,
+          bossCounterMove: counter ? counter.moveNameId : null,
+          bossCounterDamage: counter ? counter.finalDamage : 0,
+          bossWasBlocked: counter ? counter.wasBlocked : false,
+          petKo,
+          petHpAfter,
+          petMaxHp,
         };
         return;
       }
 
       const raid = snap.data() as import('../types/chat').DailyBossRaid;
       if (raid.status === 'cleared' || raid.bossHp <= 0) {
+        if (actionType === 'boss_tick') {
+          result = {
+            ...result,
+            clearedAll: true,
+            newBossLevel: raid.bossLevel,
+          };
+          return;
+        }
         throw new Error('RAID_ALREADY_CLEARED');
       }
 
       const existingUids = Array.isArray(raid.participantUids) ? raid.participantUids : [];
       const alreadyJoined = existingUids.includes(currentUser.uid);
       if (!alreadyJoined && existingUids.length >= BOSS_RAID_MAX_PARTICIPANTS) {
+        if (actionType === 'boss_tick') return;
         throw new Error('RAID_FULL');
+      }
+
+      if (actionType === 'boss_tick' && !alreadyJoined) {
+        return;
       }
 
       const nextParticipantUids = alreadyJoined
@@ -1644,6 +1803,139 @@ export async function attackDailyBossRaid(params: {
         : [...existingUids, currentUser.uid];
 
       const prevEntry = raid.participants?.[currentUser.uid];
+      if (isParticipantDefeated(prevEntry)) {
+        if (actionType === 'boss_tick') {
+          result = {
+            ...result,
+            newBossLevel: raid.bossLevel,
+            petKo: true,
+            petHpAfter: 0,
+          };
+          return;
+        }
+        throw new Error('PET_KO');
+      }
+
+      const curPetHp =
+        typeof prevEntry?.hp === 'number' && prevEntry.hp > 0
+          ? Math.min(petMaxHp, prevEntry.hp)
+          : petMaxHp;
+
+      if (actionType === 'boss_tick') {
+        if (raid.lastBossAt && now - raid.lastBossAt < 5000) {
+          result = {
+            ...result,
+            newBossLevel: raid.bossLevel,
+            petHpAfter: curPetHp,
+          };
+          return;
+        }
+
+        const counter = calculateBossCounterAttack({
+          bossSpecies: raid.bossSpecies,
+          bossLevel: raid.bossLevel,
+          bossCharge: raid.bossCharge ?? 0,
+          targetDefending: Boolean(prevEntry?.defending),
+        });
+        const nextPetHp = Math.max(0, curPetHp - counter.finalDamage);
+        const petKo = nextPetHp <= 0;
+
+        const updatedEntry: import('../types/chat').BossRaidParticipant = {
+          uid: currentUser.uid,
+          ownerName: currentUser.displayName.slice(0, 60),
+          petName: normalizedPet.name.slice(0, 30),
+          petSpecies: normalizedPet.species,
+          petLevel: normalizedPet.level,
+          petAccessory: normalizedPet.equippedAccessory ?? null,
+          damage: prevEntry?.damage ?? 0,
+          attacks: prevEntry?.attacks ?? 0,
+          lastAttackAt: prevEntry?.lastAttackAt ?? now,
+          hp: nextPetHp,
+          maxHp: petMaxHp,
+          defending: false,
+          isDead: petKo,
+          koUntil: 0,
+        };
+
+        tx.update(raidRef, {
+          participants: {
+            ...(raid.participants || {}),
+            [currentUser.uid]: updatedEntry,
+          },
+          bossCharge: counter.nextBossCharge,
+          lastBossMove: counter.moveNameId,
+          lastBossTier: counter.tier,
+          lastBossDamage: counter.finalDamage,
+          lastBossTargetName: normalizedPet.name.slice(0, 30),
+          lastBossBlocked: counter.wasBlocked,
+          lastBossAt: now,
+          updatedAt: serverTimestamp(),
+        });
+
+        result = {
+          actualDamage: 0,
+          isCritical: false,
+          defeatedLevel: null,
+          clearedAll: false,
+          newBossLevel: raid.bossLevel,
+          bossCounterTier: counter.tier,
+          bossCounterMove: counter.moveNameId,
+          bossCounterDamage: counter.finalDamage,
+          bossWasBlocked: counter.wasBlocked,
+          petKo,
+          petHpAfter: nextPetHp,
+          petMaxHp,
+        };
+        return;
+      }
+
+      if (actionType === 'defend') {
+        const healAmount = Math.max(10, Math.round(petMaxHp * 0.35));
+        const nextPetHp = Math.min(petMaxHp, curPetHp + healAmount);
+
+        const updatedEntry: import('../types/chat').BossRaidParticipant = {
+          uid: currentUser.uid,
+          ownerName: currentUser.displayName.slice(0, 60),
+          petName: normalizedPet.name.slice(0, 30),
+          petSpecies: normalizedPet.species,
+          petLevel: normalizedPet.level,
+          petAccessory: normalizedPet.equippedAccessory ?? null,
+          damage: prevEntry?.damage ?? 0,
+          attacks: prevEntry?.attacks ?? 0,
+          lastAttackAt: prevEntry?.lastAttackAt ?? now,
+          hp: nextPetHp,
+          maxHp: petMaxHp,
+          defending: true,
+          isDead: false,
+          koUntil: 0,
+        };
+
+        tx.update(raidRef, {
+          participantUids: nextParticipantUids,
+          participants: {
+            ...(raid.participants || {}),
+            [currentUser.uid]: updatedEntry,
+          },
+          updatedAt: serverTimestamp(),
+        });
+
+        result = {
+          actualDamage: 0,
+          isCritical: false,
+          defeatedLevel: null,
+          clearedAll: false,
+          newBossLevel: raid.bossLevel,
+          bossCounterTier: null,
+          bossCounterMove: null,
+          bossCounterDamage: 0,
+          bossWasBlocked: false,
+          petKo: false,
+          petHpAfter: nextPetHp,
+          petMaxHp,
+        };
+        return;
+      }
+
       const actualDamage = Math.min(hit.damage, Math.max(1, raid.bossHp));
       const remainingHp = Math.max(0, raid.bossHp - actualDamage);
 
@@ -1672,6 +1964,21 @@ export async function attackDailyBossRaid(params: {
         }
       }
 
+      const counter =
+        remainingHp > 0 && nextStatus === 'active'
+          ? calculateBossCounterAttack({
+              bossSpecies: nextSpecies,
+              bossLevel: nextLevel,
+              bossCharge: raid.bossCharge ?? 0,
+              targetDefending: Boolean(prevEntry?.defending),
+            })
+          : null;
+
+      const nextPetHp = counter
+        ? Math.max(0, curPetHp - counter.finalDamage)
+        : curPetHp;
+      const petKo = Boolean(counter && nextPetHp <= 0);
+
       const updatedEntry: import('../types/chat').BossRaidParticipant = {
         uid: currentUser.uid,
         ownerName: currentUser.displayName.slice(0, 60),
@@ -1682,6 +1989,11 @@ export async function attackDailyBossRaid(params: {
         damage: (prevEntry?.damage ?? 0) + actualDamage,
         attacks: (prevEntry?.attacks ?? 0) + 1,
         lastAttackAt: now,
+        hp: nextPetHp,
+        maxHp: petMaxHp,
+        defending: counter ? false : Boolean(prevEntry?.defending),
+        isDead: petKo,
+        koUntil: 0,
       };
 
       const nextParticipants = {
@@ -1697,12 +2009,19 @@ export async function attackDailyBossRaid(params: {
         status: nextStatus,
         participantUids: nextParticipantUids,
         participants: nextParticipants,
+        bossCharge: counter ? counter.nextBossCharge : 0,
         lastHitBy: currentUser.uid,
         lastHitPetName: normalizedPet.name.slice(0, 30),
         lastHitDamage: actualDamage,
         lastHitCrit: hit.isCritical,
         lastHitSpecial: actionType === 'special',
         lastHitAt: now,
+        lastBossMove: counter ? counter.moveNameId : null,
+        lastBossTier: counter ? counter.tier : null,
+        lastBossDamage: counter ? counter.finalDamage : null,
+        lastBossTargetName: counter ? normalizedPet.name.slice(0, 30) : null,
+        lastBossBlocked: counter ? counter.wasBlocked : false,
+        lastBossAt: counter ? now : raid.lastBossAt ?? null,
         clearedAt,
         updatedAt: serverTimestamp(),
       });
@@ -1713,6 +2032,13 @@ export async function attackDailyBossRaid(params: {
         defeatedLevel,
         clearedAll,
         newBossLevel: nextLevel,
+        bossCounterTier: counter ? counter.tier : null,
+        bossCounterMove: counter ? counter.moveNameId : null,
+        bossCounterDamage: counter ? counter.finalDamage : 0,
+        bossWasBlocked: counter ? counter.wasBlocked : false,
+        petKo,
+        petHpAfter: nextPetHp,
+        petMaxHp,
       };
     });
     return result;
@@ -1721,7 +2047,8 @@ export async function attackDailyBossRaid(params: {
       error instanceof Error &&
       (error.message === 'RAID_FULL' ||
         error.message === 'RAID_ALREADY_CLEARED' ||
-        error.message === 'RAID_CLOSED')
+        error.message === 'RAID_CLOSED' ||
+        error.message === 'PET_KO')
     ) {
       throw error;
     }

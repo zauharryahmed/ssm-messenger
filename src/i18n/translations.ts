@@ -759,8 +759,24 @@ export interface Translations {
   bossRaidErrFull: string;
   bossRaidErrCleared: string;
   bossRaidErrGeneric: string;
+  bossRaidErrPetKo: string;
   bossRaidPendingYesterdayNotice: string;
   bossRaidViewYesterdayBtn: string;
+  bossRaidDefendBtn: string;
+  bossRaidRageLabel: string;
+  bossRaidMegaReadyAlert: string;
+  bossRaidShieldActive: string;
+  bossRaidPetKoStatus: string;
+  bossRaidPetKoToast: string;
+  bossRaidDeadBadge: string;
+  bossRaidDefendToast: string;
+  bossRaidBossAttackLogBasic: string;
+  bossRaidBossAttackLogSpecial: string;
+  bossRaidBossAttackLogMega: string;
+  bossRaidBlockedTag: string;
+  bossRaidTierBasicBadge: string;
+  bossRaidTierSpecialBadge: string;
+  bossRaidTierMegaBadge: string;
 }
 
 const id: Translations = {
@@ -1536,8 +1552,24 @@ const id: Translations = {
   bossRaidErrFull: 'Raid hari ini sudah penuh (maksimal 5 pemain).',
   bossRaidErrCleared: 'Semua Boss Monster hari ini sudah dikalahkan!',
   bossRaidErrGeneric: 'Gagal memproses aksi Boss Raid.',
+  bossRaidErrPetKo: 'Pet Anda sudah gugur di periode raid ini (maks. 1x kesempatan per periode).',
   bossRaidPendingYesterdayNotice: 'Kamu punya hadiah Boss Raid ({date}) yang belum diklaim!',
   bossRaidViewYesterdayBtn: 'Klaim Hadiah',
+  bossRaidDefendBtn: '🛡️ Bertahan & Pulih',
+  bossRaidRageLabel: 'Amarah Boss',
+  bossRaidMegaReadyAlert: '⚠️ SERANGAN BESAR SIAP!',
+  bossRaidShieldActive: '🛡️ Perisai (-65% DMG)',
+  bossRaidPetKoStatus: '💀 Pet gugur di periode ini — Akumulasi {dmg} DMG tetap tercatat untuk klaim hadiah.',
+  bossRaidPetKoToast: '💀 {pet} gugur terkena serangan Boss! Akumulasi serangannya tetap tercatat di peringkat.',
+  bossRaidDeadBadge: '💀 Gugur',
+  bossRaidDefendToast: '🛡️ {pet} memasang perisai & memulihkan HP ({hp}/{maxHp})!',
+  bossRaidBossAttackLogBasic: '💥 Boss membalas ke {target} dengan {move}: -{dmg} HP{blocked}',
+  bossRaidBossAttackLogSpecial: '🔥 Serangan Spesial Boss ke {target} ({move}): -{dmg} HP{blocked}',
+  bossRaidBossAttackLogMega: '☄️ SERANGAN BESAR Boss ke {target} ({move}): -{dmg} HP{blocked}',
+  bossRaidBlockedTag: ' (ditahan perisai)',
+  bossRaidTierBasicBadge: 'Serangan Dasar',
+  bossRaidTierSpecialBadge: 'Serangan Spesial',
+  bossRaidTierMegaBadge: 'SERANGAN BESAR',
 };
 
 const en: Translations = {
@@ -2312,8 +2344,24 @@ const en: Translations = {
   bossRaidErrFull: 'Today’s Raid is full (maximum 5 players).',
   bossRaidErrCleared: 'All Boss Monsters today have been defeated!',
   bossRaidErrGeneric: 'Failed to process Boss Raid action.',
+  bossRaidErrPetKo: 'Your pet has already fallen in this raid period (1x chance per period).',
   bossRaidPendingYesterdayNotice: 'You have an unclaimed Boss Raid reward ({date})!',
   bossRaidViewYesterdayBtn: 'Claim Reward',
+  bossRaidDefendBtn: '🛡️ Defend & Heal',
+  bossRaidRageLabel: 'Boss Rage',
+  bossRaidMegaReadyAlert: '⚠️ MEGA ATTACK READY!',
+  bossRaidShieldActive: '🛡️ Shield (-65% DMG)',
+  bossRaidPetKoStatus: '💀 Pet fell this period — Accumulated {dmg} DMG stays recorded for your reward.',
+  bossRaidPetKoToast: '💀 {pet} fell to the Boss! Accumulated attack damage remains on the leaderboard.',
+  bossRaidDeadBadge: '💀 Fallen',
+  bossRaidDefendToast: '🛡️ {pet} raised a shield & healed ({hp}/{maxHp} HP)!',
+  bossRaidBossAttackLogBasic: '💥 Boss countered {target} with {move}: -{dmg} HP{blocked}',
+  bossRaidBossAttackLogSpecial: '🔥 Boss Special Attack on {target} ({move}): -{dmg} HP{blocked}',
+  bossRaidBossAttackLogMega: '☄️ Boss MEGA ATTACK on {target} ({move}): -{dmg} HP{blocked}',
+  bossRaidBlockedTag: ' (shielded)',
+  bossRaidTierBasicBadge: 'Basic Attack',
+  bossRaidTierSpecialBadge: 'Special Attack',
+  bossRaidTierMegaBadge: 'MEGA ATTACK',
 };
 
 export const TRANSLATIONS: Record<AppLanguage, Translations> = { id, en };

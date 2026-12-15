@@ -277,6 +277,7 @@ export interface ChatRequest {
 
 export type BossRaidStatus = 'active' | 'cleared';
 export type BossMonsterSpecies = 'wolf' | 'scorpion' | 'bat' | 'croc' | 'gorilla';
+export type BossAttackTier = 'basic' | 'special' | 'mega';
 
 export interface BossRaidParticipant {
   uid: string;
@@ -288,6 +289,11 @@ export interface BossRaidParticipant {
   damage: number;
   attacks: number;
   lastAttackAt: number;
+  hp?: number;
+  maxHp?: number;
+  defending?: boolean;
+  isDead?: boolean;
+  koUntil?: number;
 }
 
 export interface BossRaidLeaderboardEntry extends BossRaidParticipant {
@@ -308,6 +314,13 @@ export interface DailyBossRaid {
   participantUids: string[];
   participants: Record<string, BossRaidParticipant>;
   claimedUids: string[];
+  bossCharge?: number;
+  lastBossMove?: string | null;
+  lastBossTier?: BossAttackTier | null;
+  lastBossDamage?: number | null;
+  lastBossTargetName?: string | null;
+  lastBossBlocked?: boolean;
+  lastBossAt?: number | null;
   lastHitBy?: string | null;
   lastHitPetName?: string | null;
   lastHitDamage?: number | null;

@@ -1,7 +1,9 @@
 import type {
   BattlePetSnapshot,
+  BossAttackTier,
   BossMonsterSpecies,
   BossRaidLeaderboardEntry,
+  BossRaidParticipant,
   BossRaidStatus,
   DailyBossRaid,
 } from '../types/chat';
@@ -21,6 +23,23 @@ export const BOSS_RAID_HP_BY_LEVEL: Record<1 | 2 | 3, number> = {
 
 export const BOSS_RAID_ATTACK_COOLDOWN_MS = 1400;
 export const BOSS_RAID_SPECIAL_COOLDOWN_MS = 6000;
+export const BOSS_RAID_DEFEND_COOLDOWN_MS = 2500;
+export const BOSS_RAID_AUTONOMOUS_STRIKE_MS = 8500;
+
+export function getPetRaidMaxHp(petLevel: number): number {
+  const safeLevel = Math.max(1, Math.floor(Number.isFinite(petLevel) ? petLevel : 1));
+  return 120 + safeLevel * 25;
+}
+
+export function isParticipantDefeated(
+  entry?: Pick<BossRaidParticipant, 'isDead' | 'hp' | 'koUntil'> | null
+): boolean {
+  if (!entry) return false;
+  if (entry.isDead) return true;
+  if (typeof entry.hp === 'number' && entry.hp <= 0) return true;
+  if (typeof entry.koUntil === 'number' && entry.koUntil > 0) return true;
+  return false;
+}
 
 export interface BossMonsterArchetype {
   species: BossMonsterSpecies;
@@ -218,6 +237,130 @@ export function calculateBossRaidHit(
     damage: Math.max(25, Math.round(raw)),
     isCritical,
   };
+}
+
+export interface BossMoveMeta {
+  nameId: string;
+  nameEn: string;
+  emoji: string;
+}
+
+const BOSS_MOVES_BY_SPECIES: Record<
+  BossMonsterSpecies,
+  Record<BossAttackTier, BossMoveMeta>
+> = {
+  wolf: {
+    basic: { nameId: 'Cakaran Rimba', nameEn: 'Forest Claw', emoji: '🐾' },
+    special: { nameId: 'Taring Angin', nameEn: 'Wind Fang', emoji: '💨' },
+    mega: { nameId: 'Amukan Badai Bayangan', nameEn: 'Shadow Storm Rampage', emoji: '🌪️' },
+  },
+  scorpion: {
+    basic: { nameId: 'Capit Gurun', nameEn: 'Desert Pincer', emoji: '🦀' },
+    special: { nameId: 'Sengatan Racun', nameEn: 'Venom Sting', emoji: '☠️' },
+    mega: { nameId: 'Hujan Bisa Mematikan', nameEn: 'Lethal Venom Storm', emoji: '☣️' },
+  },
+  bat: {
+    basic: { nameId: 'Sayap Malam', nameEn: 'Night Wing', emoji: '🦇' },
+    special: { nameId: 'Gelombang Sonik', nameEn: 'Sonic Wave', emoji: '🌙' },
+    mega: { nameId: 'Gerhana Darah Abadi', nameEn: 'Eternal Blood Eclipse', emoji: '🌑' },
+  },
+  croc: {
+    basic: { nameId: 'Hantaman Ekor', nameEn: 'Tail Smash', emoji: '🐊' },
+    special: { nameId: 'Rahang Lumpur', nameEn: 'Mud Jaws', emoji: '🌊' },
+    mega: { nameId: 'Tsunami Rawa Purba', nameEn: 'Primeval Swamp Tsunami', emoji: '🌀' },
+  },
+  gorilla: {
+    basic: { nameId: 'Tinju Batu', nameEn: 'Stone Punch', emoji: '✊' },
+    special: { nameId: 'Hantaman Gempa', nameEn: 'Quake Slam', emoji: '🪨' },
+    mega: { nameId: 'Kehancuran Meteor Titan', nameEn: 'Titan Meteor Crush', emoji: '☄️' },
+  },
+};
+
+const BOSS_DAMAGE_BY_LEVEL: Record<
+  1 | 2 | 3,
+  Record<BossAttackTier, [number, number]>
+> = {
+  1: {
+    basic: [18, 26],
+    special: [32, 44],
+    mega: [54, 70],
+  },
+  2: {
+    basic: [28, 38],
+    special: [48, 64],
+    mega: [78, 100],
+  },
+  3: {
+    basic: [40, 54],
+    special: [68, 88],
+    mega: [108, 138],
+  },
+};
+
+export function calculateBossCounterAttack(params: {
+  bossSpecies: BossMonsterSpecies;
+  bossLevel: 1 | 2 | 3;
+  bossCharge: number;
+  targetDefending: boolean;
+}): {
+  tier: BossAttackTier;
+  moveNameId: string;
+  moveNameEn: string;
+  emoji: string;
+  rawDamage: number;
+  finalDamage: number;
+  wasBlocked: boolean;
+  nextBossCharge: number;
+} {
+  const { bossSpecies, bossLevel, bossCharge, targetDefending } = params;
+  const clampedCharge = Math.max(0, Math.min(100, Math.round(bossCharge)));
+
+  let tier: BossAttackTier = 'basic';
+  let nextBossCharge = clampedCharge;
+
+  if (clampedCharge >= 100) {
+    tier = 'mega';
+    nextBossCharge = 0;
+  } else if (clampedCharge >= 50) {
+    tier = Math.random() < 0.7 ? 'special' : 'basic';
+    nextBossCharge = Math.min(100, clampedCharge + 30);
+  } else {
+    tier = Math.random() < 0.25 ? 'special' : 'basic';
+    nextBossCharge = Math.min(100, clampedCharge + 30);
+  }
+
+  const [minDmg, maxDmg] = BOSS_DAMAGE_BY_LEVEL[bossLevel][tier];
+  const rawDamage = Math.round(minDmg + Math.random() * (maxDmg - minDmg));
+  const finalDamage = targetDefending
+    ? Math.max(4, Math.round(rawDamage * 0.35))
+    : rawDamage;
+
+  const moveMeta =
+    BOSS_MOVES_BY_SPECIES[bossSpecies]?.[tier] ||
+    BOSS_MOVES_BY_SPECIES.wolf[tier];
+
+  return {
+    tier,
+    moveNameId: `${moveMeta.nameId} ${moveMeta.emoji}`,
+    moveNameEn: `${moveMeta.nameEn} ${moveMeta.emoji}`,
+    emoji: moveMeta.emoji,
+    rawDamage,
+    finalDamage,
+    wasBlocked: targetDefending,
+    nextBossCharge,
+  };
+}
+
+export function getBossMoveDisplayName(
+  species: BossMonsterSpecies,
+  tier: BossAttackTier,
+  lang: AppLanguage = 'id'
+): string {
+  const moveMeta =
+    BOSS_MOVES_BY_SPECIES[species]?.[tier] ||
+    BOSS_MOVES_BY_SPECIES.wolf[tier];
+  const label = lang === 'en' ? moveMeta.nameEn : moveMeta.nameId;
+  return `${label} ${moveMeta.emoji}`;
 }
 
 const RANK_BASE_REWARDS: readonly { coins: number; xp: number }[] = [

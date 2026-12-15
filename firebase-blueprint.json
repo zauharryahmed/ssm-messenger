@@ -207,6 +207,28 @@
         "claimedUids": {
           "type": "array"
         },
+        "bossCharge": {
+          "type": "integer"
+        },
+        "lastBossMove": {
+          "type": "string"
+        },
+        "lastBossTier": {
+          "type": "string",
+          "enum": ["basic", "special", "mega"]
+        },
+        "lastBossDamage": {
+          "type": "integer"
+        },
+        "lastBossTargetName": {
+          "type": "string"
+        },
+        "lastBossBlocked": {
+          "type": "boolean"
+        },
+        "lastBossAt": {
+          "type": "integer"
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"

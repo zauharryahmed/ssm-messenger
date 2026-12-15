@@ -73,10 +73,19 @@ const BASE_HISTORY_STATE: SsmHistoryState = {
   storyViewerGroupIndex: null,
 };
 
+interface LiveFriendMeta {
+  displayName?: string;
+  about?: string;
+  photoURL?: string | null;
+  avatarColor?: string;
+  isOnline?: boolean;
+}
+
 function MessengerApp() {
   const { t } = useTranslation();
   const [authReady, setAuthReady] = useState<boolean>(() => !isFirebaseConfigured);
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
+  const [liveFriendProfiles, setLiveFriendProfiles] = useState<Record<string, LiveFriendMeta>>({});
   const [profileLoading, setProfileLoading] = useState(false);
   const [chats, setChats] = useState<ChatThread[]>([]);
   const [stories, setStories] = useState<TextStory[]>([]);
@@ -113,7 +122,7 @@ function MessengerApp() {
   const selectSeqRef = useRef<number>(0);
   const chatsInitializedRef = useRef<boolean>(false);
   const lastAutoStartedGameIdRef = useRef<string | null>(null);
-  const chatBaselineRef = useRef<Map<string, { unread: number; lastTs: number }>>(
+  const chatBaselineRef = useRef>(
     new Map()
   );
 
@@ -493,6 +502,7 @@ function MessengerApp() {
 
   const handleAccountDeleted = useCallback(() => {
     setCurrentUser(null);
+    setLiveFriendProfiles({});
     setChats([]);
     setStories([]);
     setIncomingFriendRequests([]);
@@ -512,6 +522,7 @@ function MessengerApp() {
   useEffect(() => {
     if (!isFirebaseConfigured) {
       setCurrentUser(null);
+      setLiveFriendProfiles({});
       setChats([]);
       setStories([]);
       setIncomingFriendRequests([]);
@@ -529,6 +540,7 @@ function MessengerApp() {
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       if (!firebaseUser) {
         setCurrentUser(null);
+        setLiveFriendProfiles({});
         setChats([]);
         setStories([]);
         setIncomingFriendRequests([]);
@@ -588,6 +600,102 @@ function MessengerApp() {
 
     return unsubscribe;
   }, [authReady, currentUser?.uid]);
+
+  // Real-time listeners for friends' live profiles (about/status, displayName, photoURL, isOnline)
+  const friendUidsKey = useMemo(() => {
+    const uidSet = new Set<string>();
+    (currentUser?.friends || []).forEach((f) => {
+      if (f?.uid && f.uid !== currentUser?.uid) uidSet.add(f.uid);
+    });
+    chats.forEach((c) => {
+      c.participants.forEach((pUid) => {
+        if (pUid && pUid !== currentUser?.uid) uidSet.add(pUid);
+      });
+    });
+    return Array.from(uidSet).sort().join(',');
+  }, [chats, currentUser?.friends, currentUser?.uid]);
+
+  useEffect(() => {
+    if (!isFirebaseConfigured || !authReady || !currentUser?.uid || !friendUidsKey) {
+      setLiveFriendProfiles({});
+      return;
+    }
+
+    const uids = friendUidsKey.split(',').filter(Boolean);
+    const unsubscribers = uids.map((fUid) =>
+      onSnapshot(
+        doc(db, 'users', fUid),
+        (snap) => {
+          if (!snap.exists()) return;
+          const data = snap.data() as UserProfile;
+          setLiveFriendProfiles((prev) => ({
+            ...prev,
+            [fUid]: {
+              displayName: data.displayName,
+              about: data.about,
+              photoURL: data.photoURL ?? null,
+              avatarColor: data.avatarColor,
+              isOnline: Boolean(data.isOnline),
+            },
+          }));
+        },
+        () => {
+          // Abaikan error per-dokumen jika teman belum ada
+        }
+      )
+    );
+
+    return () => {
+      unsubscribers.forEach((unsub) => unsub());
+    };
+  }, [authReady, currentUser?.uid, friendUidsKey]);
+
+  // Merge live friend profile fields into currentUser.friends
+  const effectiveCurrentUser = useMemo<UserProfile | null>(() => {
+    if (!currentUser) return null;
+    if (!Array.isArray(currentUser.friends) || currentUser.friends.length === 0) {
+      return currentUser;
+    }
+    return {
+      ...currentUser,
+      friends: currentUser.friends.map((friend) => {
+        const live = liveFriendProfiles[friend.uid];
+        if (!live) return friend;
+        return {
+          ...friend,
+          displayName: live.displayName ?? friend.displayName,
+          about: live.about ?? friend.about,
+          photoURL: live.photoURL !== undefined ? live.photoURL : friend.photoURL,
+          avatarColor: live.avatarColor ?? friend.avatarColor,
+        };
+      }),
+    };
+  }, [currentUser, liveFriendProfiles]);
+
+  // Merge live friend profile fields into chat participantDetails
+  const effectiveChats = useMemo<ChatThread[]>(() => {
+    if (!currentUser) return chats;
+    return chats.map((chat) => {
+      const otherUid = chat.participants.find((p) => p !== currentUser.uid);
+      if (!otherUid) return chat;
+      const live = liveFriendProfiles[otherUid];
+      const existingDetail = chat.participantDetails?.[otherUid];
+      if (!live || !existingDetail) return chat;
+      return {
+        ...chat,
+        participantDetails: {
+          ...chat.participantDetails,
+          [otherUid]: {
+            ...existingDetail,
+            displayName: live.displayName ?? existingDetail.displayName,
+            about: live.about ?? existingDetail.about,
+            photoURL: live.photoURL !== undefined ? live.photoURL : existingDetail.photoURL,
+            avatarColor: live.avatarColor ?? existingDetail.avatarColor,
+          },
+        },
+      };
+    });
+  }, [chats, currentUser, liveFriendProfiles]);
 
   // Real-time two-way friendRequests listeners (incoming & outgoing pending requests)
   useEffect(() => {
@@ -1140,17 +1248,17 @@ function MessengerApp() {
 
   // Group active stories (expiresAt > now) for self & contacts, excluding blocked users
   const storyGroups = useMemo<StoryGroup[]>(() => {
-    if (!currentUser) return [];
+    if (!effectiveCurrentUser) return [];
     const nowMs = Date.now();
-    const blockedSet = new Set(currentUser.blockedUsers || []);
+    const blockedSet = new Set(effectiveCurrentUser.blockedUsers || []);
     const contactSet = new Set<string>();
     const contactMeta = new Map<
       string,
       { displayName: string; photoURL?: string | null; avatarColor?: string }
     >();
 
-    chats.forEach((chat) => {
-      const otherUid = chat.participants.find((uid) => uid !== currentUser.uid);
+    effectiveChats.forEach((chat) => {
+      const otherUid = chat.participants.find((uid) => uid !== effectiveCurrentUser.uid);
       if (!otherUid) return;
       contactSet.add(otherUid);
       const detail = chat.participantDetails?.[otherUid];
@@ -1169,7 +1277,7 @@ function MessengerApp() {
       const expiresMs = story.expiresAt?.toMillis?.() ?? 0;
       if (expiresMs <= nowMs) return;
 
-      const isSelf = story.uid === currentUser.uid;
+      const isSelf = story.uid === effectiveCurrentUser.uid;
       if (!isSelf && (blockedSet.has(story.uid) || !contactSet.has(story.uid))) {
         return;
       }
@@ -1182,14 +1290,14 @@ function MessengerApp() {
         grouped.set(story.uid, {
           uid: story.uid,
           displayName: isSelf
-            ? currentUser.displayName
+            ? effectiveCurrentUser.displayName
             : meta?.displayName || story.displayName,
           photoURL: isSelf
-            ? currentUser.photoURL ?? null
-            : story.photoURL ?? meta?.photoURL ?? null,
+            ? effectiveCurrentUser.photoURL ?? null
+            : meta?.photoURL ?? story.photoURL ?? null,
           avatarColor: isSelf
-            ? currentUser.avatarColor
-            : story.avatarColor || meta?.avatarColor || '#008069',
+            ? effectiveCurrentUser.avatarColor
+            : meta?.avatarColor || story.avatarColor || '#008069',
           stories: [story],
         });
       }
@@ -1205,19 +1313,19 @@ function MessengerApp() {
 
     // Put own story group first, then contacts sorted by most recent story
     result.sort((a, b) => {
-      if (a.uid === currentUser.uid) return -1;
-      if (b.uid === currentUser.uid) return 1;
+      if (a.uid === effectiveCurrentUser.uid) return -1;
+      if (b.uid === effectiveCurrentUser.uid) return 1;
       const latestA = a.stories[a.stories.length - 1]?.createdAt?.toMillis?.() ?? 0;
       const latestB = b.stories[b.stories.length - 1]?.createdAt?.toMillis?.() ?? 0;
       return latestB - latestA;
     });
 
     return result;
-  }, [chats, currentUser, stories]);
+  }, [effectiveChats, effectiveCurrentUser, stories]);
 
   const activeChat = useMemo(
-    () => chats.find((c) => c.id === activeChatId) || null,
-    [chats, activeChatId]
+    () => effectiveChats.find((c) => c.id === activeChatId) || null,
+    [effectiveChats, activeChatId]
   );
 
   const handleLogout = async () => {
@@ -1286,7 +1394,7 @@ function MessengerApp() {
     );
   }
 
-  if (!currentUser) {
+  if (!effectiveCurrentUser) {
     return (
       <AuthScreen
         onPendingDisplayName={(name) => {
@@ -1309,8 +1417,8 @@ function MessengerApp() {
           } w-full md:w-auto h-full`}
         >
           <ChatSidebar
-            currentUser={currentUser}
-            chats={chats}
+            currentUser={effectiveCurrentUser}
+            chats={effectiveChats}
             storyGroups={storyGroups}
             incomingFriendRequests={incomingFriendRequests}
             pendingGameInvitesCount={pendingIncomingTicTacToeInvites.length}
@@ -1331,7 +1439,7 @@ function MessengerApp() {
         {(!isMobileViewport || Boolean(activeChat)) && (
           <div className="flex flex-1 min-w-0 h-full">
             <ChatWindow
-              currentUser={currentUser}
+              currentUser={effectiveCurrentUser}
               activeChat={activeChat}
               incomingFriendRequests={incomingFriendRequests}
               outgoingFriendRequests={outgoingFriendRequests}
@@ -1391,7 +1499,7 @@ function MessengerApp() {
                   setBannerProcessingId(bannerInvite.id);
                   try {
                     if (bannerInvite.gameType === 'petbattle') {
-                      const myBattlePet = buildBattlePetSnapshot(currentUser?.pet);
+                      const myBattlePet = buildBattlePetSnapshot(effectiveCurrentUser?.pet);
                       await acceptPetBattleInvite(bannerInvite.id, myBattlePet);
                     } else {
                       await acceptGameInvite(bannerInvite.id);
@@ -1426,8 +1534,8 @@ function MessengerApp() {
 
       <ProfileDrawer
         isOpen={isProfileOpen}
-        user={currentUser}
-        chats={chats}
+        user={effectiveCurrentUser}
+        chats={effectiveChats}
         pushStatus={pushStatus}
         onRetryPushSetup={() => void syncDevicePushToken()}
         onClose={handleCloseProfile}
@@ -1437,7 +1545,7 @@ function MessengerApp() {
 
       <AddContactModal
         isOpen={isAddContactOpen}
-        currentUser={currentUser}
+        currentUser={effectiveCurrentUser}
         incomingFriendRequests={incomingFriendRequests}
         outgoingFriendRequests={outgoingFriendRequests}
         onClose={handleCloseAddContact}
@@ -1446,7 +1554,7 @@ function MessengerApp() {
 
       <GameHubModal
         isOpen={isGameHubOpen}
-        currentUser={currentUser}
+        currentUser={effectiveCurrentUser}
         incomingGameInvites={pendingIncomingTicTacToeInvites}
         outgoingPendingInvite={pendingOutgoingTicTacToeInvite}
         activeGame={activeTicTacToeForModal}
@@ -1459,7 +1567,7 @@ function MessengerApp() {
 
       <MyPetModal
         isOpen={isMyPetOpen}
-        currentUser={currentUser}
+        currentUser={effectiveCurrentUser}
         incomingPetInvites={pendingIncomingPetBattleInvites}
         outgoingPendingPetInvite={pendingOutgoingPetBattleInvite}
         activePetBattle={activePetBattleForModal}
@@ -1472,14 +1580,14 @@ function MessengerApp() {
 
       <StoryCreatorModal
         isOpen={isStoryCreatorOpen}
-        currentUser={currentUser}
+        currentUser={effectiveCurrentUser}
         onClose={handleCloseStoryCreator}
       />
 
       <StoryViewerModal
         groups={storyGroups}
         initialGroupIndex={storyViewerGroupIndex}
-        currentUserId={currentUser.uid}
+        currentUserId={effectiveCurrentUser.uid}
         onClose={handleCloseStoryViewer}
       />
     </div>

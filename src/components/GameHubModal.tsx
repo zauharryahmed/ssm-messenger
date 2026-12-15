@@ -6,6 +6,7 @@ import {
   Bot,
   Check,
   Clock,
+  Dices,
   Gamepad2,
   LayoutGrid,
   RotateCcw,
@@ -26,6 +27,7 @@ import {
   acceptGameInvite,
   cancelGameInvite,
   createGameInvite,
+  createSnakesAndLaddersInvite,
   declineGameInvite,
   finishGameInvite,
   makeTicTacToeMove,
@@ -53,6 +55,7 @@ import {
   type MemoryCardItem,
 } from '../utils/ticTacToeUtils';
 import { Avatar } from './Avatar';
+import { SnakesAndLaddersArena } from './SnakesAndLaddersArena';
 
 interface GameHubModalProps {
   isOpen: boolean;
@@ -120,13 +123,17 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
   onClose,
   onClearFinishedGame,
 }) => {
-  // Solo Bot State
+  // Solo Bot State (Tic-Tac-Toe)
   const [soloActive, setSoloActive] = useState(false);
   const [botDifficulty, setBotDifficulty] = useState<BotDifficulty>('hard');
   const [soloBoard, setSoloBoard] = useState<TicTacToeCell[]>(EMPTY_TICTACTOE_BOARD);
   const [soloTurn, setSoloTurn] = useState<'X' | 'O'>('X');
   const [soloScores, setSoloScores] = useState({ win: 0, draw: 0, lose: 0 });
   const soloLastScoredRef = useRef<string | null>(null);
+
+  // Solo Bot State (Snakes & Ladders 100 Kotak)
+  const [snakesSoloActive, setSnakesSoloActive] = useState(false);
+  const [inviteGameMode, setInviteGameMode] = useState<'tictactoe' | 'snakesladders'>('snakesladders');
 
   // Memory Pairing (Tebak Gambar) Solo State
   const [memoryActive, setMemoryActive] = useState(false);
@@ -296,6 +303,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
       setRewardToast(null);
       setLobbyError(null);
       setSoloActive(false);
+      setSnakesSoloActive(false);
       setMemoryActive(false);
       setIsCheckingMismatch(false);
       stopGameBgm();
@@ -306,10 +314,12 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
   const isInRegularArena =
     isOpen &&
     (soloActive ||
+      snakesSoloActive ||
       memoryActive ||
       Boolean(
         activeGame &&
-          activeGame.gameType === 'tictactoe' &&
+          (activeGame.gameType === 'tictactoe' ||
+            activeGame.gameType === 'snakesladders') &&
           activeGame.status !== 'finished'
       ));
 
@@ -340,6 +350,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
       clearMismatchTimer();
       setMemoryActive(false);
       setSoloActive(false);
+      setSnakesSoloActive(false);
       setIsCheckingMismatch(false);
     }
   }, [activeGame]);
@@ -462,6 +473,19 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     setSoloTurn('X');
     soloLastScoredRef.current = null;
     setSoloActive(true);
+    setSnakesSoloActive(false);
+    setMemoryActive(false);
+    setLobbyError(null);
+    if (isSoundEnabled) {
+      startGameBgm();
+    }
+  };
+
+  const startSnakesSoloGame = () => {
+    unlockGameAudio();
+    setSnakesSoloActive(true);
+    setSoloActive(false);
+    setMemoryActive(false);
     setLobbyError(null);
     if (isSoundEnabled) {
       startGameBgm();
@@ -487,6 +511,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     setMemoryStatus('playing');
     setMemoryActive(true);
     setSoloActive(false);
+    setSnakesSoloActive(false);
     setLobbyError(null);
     if (isSoundEnabled) {
       startGameBgm();
@@ -618,7 +643,11 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     setLobbyError(null);
     setInvitingUid(target.uid);
     try {
-      await createGameInvite(currentUser, target);
+      if (inviteGameMode === 'snakesladders') {
+        await createSnakesAndLaddersInvite(currentUser, target);
+      } else {
+        await createGameInvite(currentUser, target);
+      }
     } catch (err) {
       setLobbyError(err instanceof Error ? err.message : 'Gagal mengirim undangan.');
     } finally {
@@ -1228,6 +1257,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
             <div className="space-y-2">
               {incomingGameInvites.map((invite) => {
                 const isBusy = processingInviteId === invite.id;
+                const isSnakes = invite.gameType === 'snakesladders';
                 return (
                   <div
                     key={invite.id}
@@ -1242,10 +1272,14 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                       />
                       <div className="min-w-0">
                         <p className="text-xs font-bold text-[#111B21] truncate">
-                          Undangan Bermain Tic-Tac-Toe dari {invite.fromName}
+                          {isSnakes
+                            ? `Undangan Ular Tangga dari ${invite.fromName}`
+                            : `Undangan Bermain Tic-Tac-Toe dari ${invite.fromName}`}
                         </p>
                         <p className="text-[11px] text-[#54656F] mt-0.5">
-                          Tic-Tac-Toe 3x3 Real-Time
+                          {isSnakes
+                            ? 'Ular Tangga 100 Kotak Real-Time'
+                            : 'Tic-Tac-Toe 3x3 Real-Time'}
                         </p>
                       </div>
                     </div>
@@ -1281,7 +1315,11 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
             <div className="flex items-center gap-2.5 min-w-0">
               <Clock className="w-5 h-5 text-amber-700 shrink-0" />
               <p className="text-xs font-semibold text-amber-950 truncate">
-                Menunggu {outgoingPendingInvite.toName} menerima undangan Tic-Tac-Toe...
+                Menunggu {outgoingPendingInvite.toName} menerima undangan{' '}
+                {outgoingPendingInvite.gameType === 'snakesladders'
+                  ? 'Ular Tangga'
+                  : 'Tic-Tac-Toe'}
+                ...
               </p>
             </div>
             <button
@@ -1295,13 +1333,44 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
           </section>
         )}
 
-        {/* Game 1: Tic-Tac-Toe */}
+        {/* Game 01: Ular Tangga 100 Kotak */}
         <div className="space-y-3">
           <h3 className="text-xs font-bold text-[#54656F]">
-            01. Tic-Tac-Toe
+            01. Ular Tangga (100 Kotak)
           </h3>
 
-          {/* Option A: Solo Mode vs Bot */}
+          <section className="rounded-2xl border border-[#008069]/25 bg-[#F4FBF7] p-4 space-y-3">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-[#008069]/15 text-[#008069] flex items-center justify-center shrink-0">
+                <Dices className="w-5 h-5" />
+              </div>
+              <div>
+                <h4 className="font-display text-sm font-bold text-[#111B21]">
+                  Ular Tangga vs Bot (100 Kotak)
+                </h4>
+                <p className="text-xs text-[#54656F]">
+                  7 Tangga & 7 Ular · Menang dapat +15 Koin Pet
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={startSnakesSoloGame}
+              className="w-full py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap min-h-[40px]"
+            >
+              Main Ular Tangga vs Bot
+            </button>
+          </section>
+        </div>
+
+        {/* Game 02: Tic-Tac-Toe */}
+        <div className="space-y-3">
+          <h3 className="text-xs font-bold text-[#54656F]">
+            02. Tic-Tac-Toe
+          </h3>
+
+          {/* Solo Mode vs Bot */}
           <section className="rounded-2xl border border-[#E6ECE9] bg-[#F8FAFB] p-4 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
@@ -1354,111 +1423,137 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
               </button>
             </div>
           </section>
-
-          {/* Option B: Multiplayer Invite Friend */}
-          <section className="rounded-2xl border border-[#E6ECE9] bg-white p-4 space-y-3.5">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-[#008069]/10 text-[#008069] flex items-center justify-center shrink-0">
-                <Users className="w-5 h-5" />
-              </div>
-              <div>
-                <h4 className="font-display text-sm font-bold text-[#111B21]">
-                  Main Berdua (Undang Teman)
-                </h4>
-                <p className="text-xs text-[#54656F]">
-                  Pilih teman yang sedang online untuk diajak bermain
-                </p>
-              </div>
-            </div>
-
-            {(sortedFriendsWithPresence.length === 0 || onlineFriendsCount === 0) && (
-              <div className="rounded-xl bg-[#F8FAFB] border border-[#E6ECE9] px-3.5 py-3 text-xs text-[#54656F] leading-relaxed text-center">
-                Belum ada teman yang sedang online saat ini. Ajak temanmu online atau main Lawan Bot dulu!
-              </div>
-            )}
-
-            {sortedFriendsWithPresence.length > 0 && (
-              <div className="divide-y divide-[#F0F2F5] max-h-56 overflow-y-auto ssm-scroll">
-                {sortedFriendsWithPresence.map(({ friend, isOnline }) => {
-                  const isWaitingThisFriend = outgoingPendingInvite?.toUid === friend.uid;
-                  const isInviting = invitingUid === friend.uid;
-                  const canInvite =
-                    isOnline &&
-                    !Boolean(outgoingPendingInvite) &&
-                    !isInviting;
-
-                  return (
-                    <div
-                      key={friend.uid}
-                      className="py-2.5 flex items-center justify-between gap-3"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <Avatar
-                          name={friend.displayName}
-                          color={friend.avatarColor}
-                          photoURL={friend.photoURL}
-                          size="sm"
-                          isOnline={isOnline}
-                          showOnlineIndicator
-                        />
-                        <div className="min-w-0">
-                          <p className="text-xs font-bold text-[#111B21] truncate">
-                            {friend.displayName}
-                          </p>
-                          <div className="flex items-center gap-1.5 mt-0.5">
-                            <span
-                              className={`w-2 h-2 rounded-full shrink-0 ${
-                                isOnline ? 'bg-[#25D366]' : 'bg-[#8696A0]'
-                              }`}
-                              aria-hidden="true"
-                            />
-                            <span
-                              className={`text-[11px] font-medium ${
-                                isOnline ? 'text-[#008069]' : 'text-[#667781]'
-                              }`}
-                            >
-                              {isOnline ? 'Online' : 'Offline'}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-
-                      <button
-                        type="button"
-                        disabled={!canInvite}
-                        onClick={() =>
-                          void handleInviteFriend({
-                            uid: friend.uid,
-                            displayName: friend.displayName,
-                            photoURL: friend.photoURL ?? null,
-                          })
-                        }
-                        className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 min-h-[36px] ${
-                          !isOnline
-                            ? 'bg-[#F0F2F5] text-[#667781] cursor-not-allowed'
-                            : 'bg-[#008069] hover:bg-[#006B57] disabled:opacity-50 text-white cursor-pointer disabled:cursor-not-allowed'
-                        }`}
-                      >
-                        {!isOnline
-                          ? 'Offline'
-                          : isWaitingThisFriend
-                            ? 'Menunggu...'
-                            : isInviting
-                              ? 'Mengundang...'
-                              : 'Undang Main'}
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </section>
         </div>
 
-        {/* Game 2: Tebak Gambar / Pairing (Solo Mode) */}
+        {/* Multiplayer Invite Friend (Ular Tangga / Tic-Tac-Toe) */}
+        <section className="rounded-2xl border border-[#E6ECE9] bg-white p-4 space-y-3.5">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-[#008069]/10 text-[#008069] flex items-center justify-center shrink-0">
+              <Users className="w-5 h-5" />
+            </div>
+            <div>
+              <h4 className="font-display text-sm font-bold text-[#111B21]">
+                Main Berdua (Undang Teman Online)
+              </h4>
+              <p className="text-xs text-[#54656F]">
+                Pilih game lalu undang teman yang sedang online
+              </p>
+            </div>
+          </div>
+
+          {/* Pilihan Game Multiplayer */}
+          <div className="grid grid-cols-2 p-1 bg-[#E6ECE9] rounded-xl">
+            <button
+              type="button"
+              onClick={() => setInviteGameMode('snakesladders')}
+              className={`py-2 px-2.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                inviteGameMode === 'snakesladders'
+                  ? 'bg-white text-[#008069] shadow-2xs'
+                  : 'text-[#54656F] hover:text-[#111B21]'
+              }`}
+            >
+              🪜 Ular Tangga (+30)
+            </button>
+            <button
+              type="button"
+              onClick={() => setInviteGameMode('tictactoe')}
+              className={`py-2 px-2.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                inviteGameMode === 'tictactoe'
+                  ? 'bg-white text-[#008069] shadow-2xs'
+                  : 'text-[#54656F] hover:text-[#111B21]'
+              }`}
+            >
+              ⭕ Tic-Tac-Toe (+20)
+            </button>
+          </div>
+
+          {(sortedFriendsWithPresence.length === 0 || onlineFriendsCount === 0) && (
+            <div className="rounded-xl bg-[#F8FAFB] border border-[#E6ECE9] px-3.5 py-3 text-xs text-[#54656F] leading-relaxed text-center">
+              Belum ada teman yang sedang online saat ini. Ajak temanmu online atau main Lawan Bot dulu!
+            </div>
+          )}
+
+          {sortedFriendsWithPresence.length > 0 && (
+            <div className="divide-y divide-[#F0F2F5] max-h-56 overflow-y-auto ssm-scroll">
+              {sortedFriendsWithPresence.map(({ friend, isOnline }) => {
+                const isWaitingThisFriend = outgoingPendingInvite?.toUid === friend.uid;
+                const isInviting = invitingUid === friend.uid;
+                const canInvite =
+                  isOnline &&
+                  !Boolean(outgoingPendingInvite) &&
+                  !isInviting;
+
+                return (
+                  <div
+                    key={friend.uid}
+                    className="py-2.5 flex items-center justify-between gap-3"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Avatar
+                        name={friend.displayName}
+                        color={friend.avatarColor}
+                        photoURL={friend.photoURL}
+                        size="sm"
+                        isOnline={isOnline}
+                        showOnlineIndicator
+                      />
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-[#111B21] truncate">
+                          {friend.displayName}
+                        </p>
+                        <div className="flex items-center gap-1.5 mt-0.5">
+                          <span
+                            className={`w-2 h-2 rounded-full shrink-0 ${
+                              isOnline ? 'bg-[#25D366]' : 'bg-[#8696A0]'
+                            }`}
+                            aria-hidden="true"
+                          />
+                          <span
+                            className={`text-[11px] font-medium ${
+                              isOnline ? 'text-[#008069]' : 'text-[#667781]'
+                            }`}
+                          >
+                            {isOnline ? 'Online' : 'Offline'}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={!canInvite}
+                      onClick={() =>
+                        void handleInviteFriend({
+                          uid: friend.uid,
+                          displayName: friend.displayName,
+                          photoURL: friend.photoURL ?? null,
+                        })
+                      }
+                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 min-h-[36px] ${
+                        !isOnline
+                          ? 'bg-[#F0F2F5] text-[#667781] cursor-not-allowed'
+                          : 'bg-[#008069] hover:bg-[#006B57] disabled:opacity-50 text-white cursor-pointer disabled:cursor-not-allowed'
+                      }`}
+                    >
+                      {!isOnline
+                        ? 'Offline'
+                        : isWaitingThisFriend
+                          ? 'Menunggu...'
+                          : isInviting
+                            ? 'Mengundang...'
+                            : 'Undang Main'}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        {/* Game 03: Tebak Gambar / Pairing (Solo Mode) */}
         <div className="space-y-3">
           <h3 className="text-xs font-bold text-[#54656F]">
-            02. Tebak Gambar (Memory Pairing)
+            03. Tebak Gambar (Memory Pairing)
           </h3>
 
           <section className="rounded-2xl border border-[#E6ECE9] bg-[#F8FAFB] p-4 space-y-3">
@@ -1494,6 +1589,9 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
   const memoryCols =
     (MEMORY_LEVELS.find((l) => l.level === memoryLevel) || MEMORY_LEVELS[0]).cols;
 
+  const isSnakesModeActive =
+    snakesSoloActive || Boolean(activeGame && activeGame.gameType === 'snakesladders');
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4"
@@ -1509,7 +1607,8 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
 
       <div
         className={`relative z-10 w-full ${
-          memoryActive && !activeGame && !soloActive && memoryCols >= 5
+          isSnakesModeActive ||
+          (memoryActive && !activeGame && !soloActive && memoryCols >= 5)
             ? 'max-w-lg'
             : 'max-w-md'
         } bg-white rounded-2xl shadow-2xl border border-black/5 overflow-hidden`}
@@ -1523,12 +1622,16 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
               className="font-display text-base font-semibold truncate"
             >
               {activeGame
-                ? 'Arena Tic-Tac-Toe'
-                : soloActive
-                  ? 'Tic-Tac-Toe Solo'
-                  : memoryActive
-                    ? 'Tebak Gambar Solo'
-                    : 'Arena Game SSM'}
+                ? activeGame.gameType === 'snakesladders'
+                  ? 'Arena Ular Tangga'
+                  : 'Arena Tic-Tac-Toe'
+                : snakesSoloActive
+                  ? 'Ular Tangga (100 Kotak)'
+                  : soloActive
+                    ? 'Tic-Tac-Toe Solo'
+                    : memoryActive
+                      ? 'Tebak Gambar Solo'
+                      : 'Arena Game SSM'}
             </h2>
           </div>
 
@@ -1570,6 +1673,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                   }
                 }
                 setSoloActive(false);
+                setSnakesSoloActive(false);
                 setMemoryActive(false);
                 onClose();
               }}
@@ -1581,13 +1685,34 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
           </div>
         </header>
 
-        {activeGame
-          ? renderMultiplayerArena(activeGame)
-          : soloActive
-            ? renderSoloArena()
-            : memoryActive
-              ? renderMemoryArena()
-              : renderLobby()}
+        {activeGame && activeGame.gameType === 'snakesladders' ? (
+          <SnakesAndLaddersArena
+            currentUser={currentUser}
+            isSoundEnabled={isSoundEnabled}
+            multiGame={activeGame}
+            onExitToLobby={() => {
+              stopGameBgm();
+              onClearFinishedGame();
+            }}
+            onAwardCoins={awardPetCoins}
+          />
+        ) : activeGame ? (
+          renderMultiplayerArena(activeGame)
+        ) : snakesSoloActive ? (
+          <SnakesAndLaddersArena
+            currentUser={currentUser}
+            isSoundEnabled={isSoundEnabled}
+            multiGame={null}
+            onExitToLobby={() => setSnakesSoloActive(false)}
+            onAwardCoins={awardPetCoins}
+          />
+        ) : soloActive ? (
+          renderSoloArena()
+        ) : memoryActive ? (
+          renderMemoryArena()
+        ) : (
+          renderLobby()
+        )}
 
         {/* Floating Non-Intrusive Pet XP/Coin Reward Toast */}
         {rewardToast && (

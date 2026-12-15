@@ -1223,3 +1223,87 @@ export async function rematchPetBattleGame(
   }
 }
 
+
+export async function createSnakesAndLaddersInvite(
+  currentUser: UserProfile,
+  targetUser: {
+    uid: string;
+    displayName: string;
+    photoURL?: string | null;
+  }
+): Promise<string> {
+  if (!currentUser.uid || !targetUser.uid || currentUser.uid === targetUser.uid) {
+    throw new Error('Tidak dapat mengundang diri sendiri.');
+  }
+
+  const inviteId = `${currentUser.uid}_${targetUser.uid}_${Date.now()}`;
+  const inviteRef = doc(db, 'gameInvites', inviteId);
+
+  try {
+    await setDoc(inviteRef, {
+      fromUid: currentUser.uid,
+      fromName: currentUser.displayName,
+      fromPhotoURL: currentUser.photoURL ?? null,
+      toUid: targetUser.uid,
+      toName: targetUser.displayName,
+      toPhotoURL: targetUser.photoURL ?? null,
+      gameType: 'snakesladders',
+      status: 'pending',
+      turn: currentUser.uid,
+      winner: null,
+      slPos1: 1,
+      slPos2: 1,
+      slLastDice: null,
+      slLastRollerUid: null,
+      slMoveSeq: 0,
+      slLog: `${currentUser.displayName} memulai permainan Ular Tangga!`,
+      createdAt: serverTimestamp(),
+    });
+    return inviteId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `gameInvites/${inviteId}`);
+  }
+}
+
+export async function submitSnakesAndLaddersMove(
+  inviteId: string,
+  payload: {
+    slPos1: number;
+    slPos2: number;
+    slLastDice: number;
+    slLastRollerUid: string;
+    slMoveSeq: number;
+    slLog: string;
+    turn: string;
+    winner: string | null;
+  }
+): Promise<void> {
+  if (!inviteId) return;
+  try {
+    await updateDoc(doc(db, 'gameInvites', inviteId), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `gameInvites/${inviteId}`);
+  }
+}
+
+export async function rematchSnakesAndLaddersGame(
+  inviteId: string,
+  startingTurnUid: string
+): Promise<void> {
+  if (!inviteId) return;
+  try {
+    await updateDoc(doc(db, 'gameInvites', inviteId), {
+      status: 'playing',
+      slPos1: 1,
+      slPos2: 1,
+      slLastDice: null,
+      slLastRollerUid: null,
+      slMoveSeq: 0,
+      slLog: 'Pertandingan ulang Ular Tangga dimulai!',
+      winner: null,
+      turn: startingTurnUid,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `gameInvites/${inviteId}`);
+  }
+}

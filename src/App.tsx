@@ -122,7 +122,7 @@ function MessengerApp() {
   const selectSeqRef = useRef<number>(0);
   const chatsInitializedRef = useRef<boolean>(false);
   const lastAutoStartedGameIdRef = useRef<string | null>(null);
-  const chatBaselineRef = useRef>(
+  const chatBaselineRef = useRef<Map<string, { unread: number; lastTs: number }>>(
     new Map()
   );
 
@@ -1487,7 +1487,9 @@ function MessengerApp() {
               <p className="text-xs font-semibold text-[#111B21] line-clamp-2 leading-snug">
                 {bannerInvite.gameType === 'petbattle'
                   ? `Undangan Adu Pet dari ${bannerInvite.fromName}`
-                  : `Undangan Bermain Tic-Tac-Toe dari ${bannerInvite.fromName}`}
+                  : bannerInvite.gameType === 'snakesladders'
+                    ? `Undangan Ular Tangga dari ${bannerInvite.fromName}`
+                    : `Undangan Bermain Tic-Tac-Toe dari ${bannerInvite.fromName}`}
               </p>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">

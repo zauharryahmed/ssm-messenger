@@ -1,0 +1,130 @@
+export interface BoardJump {
+  from: number;
+  to: number;
+  type: 'ladder' | 'snake';
+}
+
+// 7 Tangga (Naik) & 7 Ular (Turun) di papan 1 - 100
+export const SNAKES_AND_LADDERS_JUMPS: BoardJump[] = [
+  // Tangga (Naik)
+  { from: 4, to: 25, type: 'ladder' },
+  { from: 13, to: 46, type: 'ladder' },
+  { from: 22, to: 58, type: 'ladder' },
+  { from: 33, to: 67, type: 'ladder' },
+  { from: 42, to: 80, type: 'ladder' },
+  { from: 62, to: 84, type: 'ladder' },
+  { from: 71, to: 92, type: 'ladder' },
+
+  // Ular (Turun)
+  { from: 27, to: 6, type: 'snake' },
+  { from: 40, to: 18, type: 'snake' },
+  { from: 54, to: 31, type: 'snake' },
+  { from: 66, to: 45, type: 'snake' },
+  { from: 76, to: 49, type: 'snake' },
+  { from: 89, to: 53, type: 'snake' },
+  { from: 98, to: 29, type: 'snake' },
+];
+
+export const JUMP_BY_START: Record<number, BoardJump> = SNAKES_AND_LADDERS_JUMPS.reduce(
+  (acc, item) => {
+    acc[item.from] = item;
+    return acc;
+  },
+  {} as Record<number, BoardJump>
+);
+
+export interface CellCoord {
+  cell: number;
+  row: number; // 0 (top, 91-100) .. 9 (bottom, 1-10)
+  col: number; // 0 (left) .. 9 (right)
+  cx: number;  // center X in 0..1000 SVG viewBox
+  cy: number;  // center Y in 0..1000 SVG viewBox
+}
+
+/**
+ * Mengonversi nomor kotak 1..100 menjadi posisi baris/kolom zig-zag (boustrophedon)
+ * Baris terbawah (row 9): 1 -> 10 (kiri ke kanan)
+ * Baris di atasnya (row 8): 11 -> 20 (kanan ke kiri)
+ * ...
+ * Baris teratas (row 0): 91 -> 100 (kanan ke kiri)
+ */
+export function getCellCoord(cell: number): CellCoord {
+  const clamped = Math.max(1, Math.min(100, Math.floor(cell)));
+  const zeroIdx = clamped - 1;
+  const rowFromBottom = Math.floor(zeroIdx / 10); // 0..9
+  const offsetInRow = zeroIdx % 10; // 0..9
+  const col = rowFromBottom % 2 === 0 ? offsetInRow : 9 - offsetInRow;
+  const row = 9 - rowFromBottom;
+
+  return {
+    cell: clamped,
+    row,
+    col,
+    cx: col * 100 + 50,
+    cy: row * 100 + 50,
+  };
+}
+
+/**
+ * Daftar 100 kotak urut sesuai render grid CSS (row 0..9, col 0..9)
+ */
+export const BOARD_CELLS_GRID: CellCoord[] = (() => {
+  const cells: CellCoord[] = [];
+  for (let r = 0; r < 10; r++) {
+    const rowFromBottom = 9 - r;
+    for (let c = 0; c < 10; c++) {
+      const offsetInRow = rowFromBottom % 2 === 0 ? c : 9 - c;
+      const cellNum = rowFromBottom * 10 + offsetInRow + 1;
+      cells.push({
+        cell: cellNum,
+        row: r,
+        col: c,
+        cx: c * 100 + 50,
+        cy: r * 100 + 50,
+      });
+    }
+  }
+  return cells;
+})();
+
+export interface SnakesAndLaddersStepResult {
+  landedCell: number;
+  finalCell: number;
+  bounced: boolean;
+  jump: BoardJump | null;
+  won: boolean;
+}
+
+/**
+ * Menghitung posisi akhir setelah melempar dadu:
+ * - Jika melebihi 100, bidak memantul mundur (misal di 98 + dadu 5 -> 97)
+ * - Jika mendarat di pangkal tangga atau kepala ular, langsung naik/turun
+ */
+export function computeSnakesAndLaddersMove(
+  currentPos: number,
+  dice: number
+): SnakesAndLaddersStepResult {
+  const start = Math.max(1, Math.min(100, currentPos));
+  let raw = start + dice;
+  let bounced = false;
+
+  if (raw > 100) {
+    raw = 100 - (raw - 100);
+    bounced = true;
+  }
+
+  const jump = JUMP_BY_START[raw] ?? null;
+  const finalCell = jump ? jump.to : raw;
+
+  return {
+    landedCell: raw,
+    finalCell,
+    bounced,
+    jump,
+    won: finalCell === 100,
+  };
+}
+
+export function rollDiceValue(): number {
+  return Math.floor(Math.random() * 6) + 1;
+}

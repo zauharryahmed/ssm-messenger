@@ -1,15 +1,7 @@
 import { initializeApp } from 'firebase/app';
-import {
-  browserLocalPersistence,
-  browserSessionPersistence,
-  initializeAuth,
-  inMemoryPersistence,
-} from 'firebase/auth';
+import { getAuth } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore';
 
-/**
- * Konfigurasi Firebase mandiri untuk SSM (Sapa Sapa Messenger).
- */
 const firebaseConfig = {
   apiKey: 'AIzaSyBDlN2RrtGPkbrK3vAshTluKX-9t8yqwAU',
   authDomain: 'ssm-messenger.firebaseapp.com',
@@ -29,13 +21,5 @@ export const isFirebaseConfigured = Boolean(
 
 const app = initializeApp(firebaseConfig);
 
-// Gunakan fallback persistence agar Android WebView (AppMint) tidak mereset sesi saat login
-export const auth = initializeAuth(app, {
-  persistence: [
-    browserLocalPersistence,
-    browserSessionPersistence,
-    inMemoryPersistence,
-  ],
-});
-
+export const auth = getAuth(app);
 export const db = getFirestore(app);

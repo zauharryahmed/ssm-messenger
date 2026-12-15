@@ -216,6 +216,70 @@ export const SNAKES_DAILY_THEMES: readonly SnakesDailyTheme[] = [
   },
 ];
 
+export const SL_BOT_ENTRY_FEE = 10;
+export const SL_BOT_WIN_REWARD = 50;
+export const SL_TREASURE_VALUES: readonly number[] = [5, 10, 25, 30, 40, 50];
+export const SL_BOMB_VALUES: readonly number[] = [-5, -10, -15];
+export const SL_TREASURE_COUNT = 5;
+export const SL_BOMB_COUNT = 3;
+
+export interface SnakesBoardHiddenItem {
+  cell: number;
+  kind: 'treasure' | 'bomb';
+  coinsDelta: number;
+  consumed: boolean;
+}
+
+function shuffleNumbers(items: number[]): number[] {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+export function generateSnakesBoardItems(): Record<number, SnakesBoardHiddenItem> {
+  const candidateCells: number[] = [];
+  for (let c = 2; c <= 99; c++) {
+    candidateCells.push(c);
+  }
+  const pickedCells = shuffleNumbers(candidateCells).slice(
+    0,
+    SL_TREASURE_COUNT + SL_BOMB_COUNT
+  );
+  const pickedTreasureValues = shuffleNumbers([...SL_TREASURE_VALUES]).slice(
+    0,
+    SL_TREASURE_COUNT
+  );
+  const pickedBombValues = shuffleNumbers([...SL_BOMB_VALUES]).slice(
+    0,
+    SL_BOMB_COUNT
+  );
+
+  const items: Record<number, SnakesBoardHiddenItem> = {};
+  pickedTreasureValues.forEach((val, idx) => {
+    const cell = pickedCells[idx];
+    items[cell] = {
+      cell,
+      kind: 'treasure',
+      coinsDelta: val,
+      consumed: false,
+    };
+  });
+  pickedBombValues.forEach((val, idx) => {
+    const cell = pickedCells[SL_TREASURE_COUNT + idx];
+    items[cell] = {
+      cell,
+      kind: 'bomb',
+      coinsDelta: val,
+      consumed: false,
+    };
+  });
+
+  return items;
+}
+
 export function getDailySnakesTheme(date: Date = new Date()): SnakesDailyTheme {
   const dayNumber = Math.floor(
     Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86_400_000

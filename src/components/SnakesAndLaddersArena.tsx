@@ -9,11 +9,15 @@ import {
 import {
   BOARD_CELLS_GRID,
   JUMP_BY_START,
+  SL_BOT_ENTRY_FEE,
+  SL_BOT_WIN_REWARD,
   SNAKES_AND_LADDERS_JUMPS,
   computeSnakesAndLaddersMove,
+  generateSnakesBoardItems,
   getCellCoord,
   getDailySnakesTheme,
   rollDiceValue,
+  type SnakesBoardHiddenItem,
   type SnakesDailyTheme,
 } from '../utils/snakesAndLaddersUtils';
 import {
@@ -32,6 +36,8 @@ interface SnakesAndLaddersArenaProps {
   multiGame: GameInvite | null;
   remainingSoloPlays?: number;
   maxSoloPlays?: number;
+  currentCoins?: number;
+  entryFee?: number;
   onConsumeSoloPlay?: () => boolean;
   onExitToLobby: () => void;
   onAwardCoins: (coins: number) => void;
@@ -217,6 +223,13 @@ function SnakesBoardBackdrop({
   );
 }
 
+interface SnakesBoardEventFx {
+  kind: 'treasure' | 'bomb';
+  coinsDelta: number;
+  cell: number;
+  key: number;
+}
+
 function SnakesAndLaddersBoardSvg({
   pos1,
   pos2,
@@ -226,6 +239,8 @@ function SnakesAndLaddersBoardSvg({
   stepTransitionMs,
   timeOfDay,
   dailyTheme,
+  boardItems,
+  eventFx,
 }: {
   pos1: number;
   pos2: number;
@@ -235,17 +250,22 @@ function SnakesAndLaddersBoardSvg({
   stepTransitionMs: number;
   timeOfDay: PetTimeOfDay;
   dailyTheme: SnakesDailyTheme;
+  boardItems?: Record<number, SnakesBoardHiddenItem>;
+  eventFx?: SnakesBoardEventFx | null;
 }) {
+  const { t } = useTranslation();
   const p1Coord = getCellCoord(pos1);
   const p2Coord = getCellCoord(pos2);
   const sameCell = pos1 === pos2;
   const isNight = timeOfDay === 'night';
+  const isBombShake = eventFx?.kind === 'bomb';
 
   return (
     <div
+      key={isBombShake ? `shake-${eventFx?.key}` : 'board-steady'}
       className={`relative w-full max-w-[390px] mx-auto aspect-square rounded-2xl overflow-hidden border-2 shadow-sm select-none ${
         isNight ? 'border-indigo-400/40 bg-[#0F172A]' : 'border-[#008069]/30 bg-[#F8FAFB]'
-      }`}
+      } ${isBombShake ? 'ssm-board-boom-shake' : ''}`}
     >
       {/* Dynamic Time-of-Day & Daily Theme Backdrop */}
       <SnakesBoardBackdrop timeOfDay={timeOfDay} theme={dailyTheme} />
@@ -332,6 +352,14 @@ function SnakesAndLaddersBoardSvg({
                   }`}
                 >
                   ↓{jump.to}
+                </span>
+              )}
+              {boardItems?.[cell.cell]?.consumed && (
+                <span
+                  className="self-end text-[8px] leading-none opacity-80"
+                  aria-hidden="true"
+                >
+                  {boardItems[cell.cell].kind === 'treasure' ? '🪙' : '💥'}
                 </span>
               )}
             </div>
@@ -482,6 +510,38 @@ function SnakesAndLaddersBoardSvg({
           </text>
         </g>
       </svg>
+
+      {/* Comical / Cute Treasure & Bomb Pop-Up Animation Overlay */}
+      {eventFx && (
+        <div
+          key={eventFx.key}
+          className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center p-4"
+        >
+          <div
+            className={`ssm-funny-pop rounded-2xl px-4 py-3 shadow-xl border-2 text-center max-w-[230px] ${
+              eventFx.kind === 'treasure'
+                ? 'bg-amber-50/95 border-amber-400 text-amber-950'
+                : 'bg-rose-50/95 border-rose-400 text-rose-950'
+            }`}
+          >
+            <div className="text-3xl leading-none animate-bounce mb-1">
+              {eventFx.kind === 'treasure' ? '🎁🪙✨' : '💣💥😵‍💫'}
+            </div>
+            <p className="font-display text-xs font-extrabold">
+              {eventFx.kind === 'treasure' ? t.slTreasureFxTitle : t.slBombFxTitle}
+            </p>
+            <p
+              className={`mt-0.5 text-sm font-black tabular-nums ${
+                eventFx.kind === 'treasure' ? 'text-[#008069]' : 'text-red-600'
+              }`}
+            >
+              {eventFx.coinsDelta >= 0
+                ? `+${eventFx.coinsDelta} 🪙`
+                : `${eventFx.coinsDelta} 🪙`}
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -498,6 +558,7 @@ type SoloSlLog =
       jumpType?: 'ladder' | 'snake';
       finalCell: number;
       bumpedVictim?: 'player' | 'bot' | null;
+      hiddenEvents?: number[];
     };
 
 export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
@@ -506,6 +567,8 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
   multiGame,
   remainingSoloPlays = DAILY_SL_BOT_LIMIT,
   maxSoloPlays = DAILY_SL_BOT_LIMIT,
+  currentCoins = 0,
+  entryFee = SL_BOT_ENTRY_FEE,
   onConsumeSoloPlay,
   onExitToLobby,
   onAwardCoins,
@@ -539,6 +602,28 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
   const [soloWinner, setSoloWinner] = useState<'player' | 'bot' | null>(null);
   const [soloLastDice, setSoloLastDice] = useState<number | null>(null);
   const [soloLogState, setSoloLogState] = useState<SoloSlLog>({ kind: 'start' });
+
+  // Hidden treasure items (5) & hidden bombs (3) for Solo human player only
+  const [boardItems, setBoardItems] = useState<Record<number, SnakesBoardHiddenItem>>(() =>
+    generateSnakesBoardItems()
+  );
+  const boardItemsRef = useRef(boardItems);
+  boardItemsRef.current = boardItems;
+  const [boardEventFx, setBoardEventFx] = useState<SnakesBoardEventFx | null>(null);
+  const discoveredItemsCount = useMemo(
+    () =>
+      Object.values(boardItems).filter(
+        (item) => item.kind === 'treasure' && item.consumed
+      ).length,
+    [boardItems]
+  );
+  const hitBombsCount = useMemo(
+    () =>
+      Object.values(boardItems).filter(
+        (item) => item.kind === 'bomb' && item.consumed
+      ).length,
+    [boardItems]
+  );
 
   // Dice roll & step-by-step animation shared state
   const [isRolling, setIsRolling] = useState(false);
@@ -629,6 +714,44 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
     return true;
   };
 
+  // Check & trigger hidden item / bomb for Solo human player (single-use per game)
+  const triggerHiddenItemIfAny = async (
+    cell: number,
+    session: number,
+    collectedEvents: number[]
+  ): Promise<boolean> => {
+    const item = boardItemsRef.current[cell];
+    if (!item || item.consumed) return true;
+
+    const updated = {
+      ...boardItemsRef.current,
+      [cell]: { ...item, consumed: true },
+    };
+    boardItemsRef.current = updated;
+    setBoardItems(updated);
+
+    collectedEvents.push(item.coinsDelta);
+    setBoardEventFx({
+      kind: item.kind,
+      coinsDelta: item.coinsDelta,
+      cell,
+      key: Date.now() + cell,
+    });
+
+    if (isSoundEnabledRef.current) {
+      if (item.kind === 'treasure') {
+        playGameTone('claim');
+      } else {
+        playGameTone('mismatch');
+      }
+    }
+    onAwardCoins(item.coinsDelta);
+
+    const ok = await waitStep(950, session);
+    setBoardEventFx(null);
+    return ok;
+  };
+
   // Step-by-step cell hopping -> optional ladder/snake slide -> optional kick opponent back to 1
   const runStepByStepMove = async ({
     actorSide,
@@ -639,6 +762,8 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
     setActorPos,
     setOtherPos,
     session,
+    onLandedCell,
+    onJumpedCell,
   }: {
     actorSide: 'p1' | 'p2';
     steps: number[];
@@ -648,6 +773,8 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
     setActorPos: React.Dispatch<React.SetStateAction<number>>;
     setOtherPos: React.Dispatch<React.SetStateAction<number>>;
     session: number;
+    onLandedCell?: (cell: number) => Promise<boolean>;
+    onJumpedCell?: (cell: number) => Promise<boolean>;
   }): Promise<{ completed: boolean; bumped: boolean }> => {
     setIsAnimatingMove(true);
     setActiveSteppingActor(actorSide);
@@ -657,6 +784,13 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
       setActorPos(stepCell);
       if (isSoundEnabledRef.current) playGameTone('move');
       if (!(await waitStep(210, session))) {
+        return { completed: false, bumped: false };
+      }
+    }
+
+    const landedCell = steps[steps.length - 1];
+    if (onLandedCell && landedCell !== undefined) {
+      if (!(await onLandedCell(landedCell))) {
         return { completed: false, bumped: false };
       }
     }
@@ -672,6 +806,11 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
       setActorPos(finalCell);
       if (!(await waitStep(440, session))) {
         return { completed: false, bumped: false };
+      }
+      if (onJumpedCell && finalCell !== landedCell) {
+        if (!(await onJumpedCell(finalCell))) {
+          return { completed: false, bumped: false };
+        }
       }
     } else {
       if (!(await waitStep(170, session))) {
@@ -714,19 +853,31 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
     } else if (soloLogState.jumpType === 'snake') {
       desc += t.slBittenSnake.replace('{n}', String(soloLogState.finalCell));
     }
+    if (soloLogState.hiddenEvents && soloLogState.hiddenEvents.length > 0) {
+      for (const delta of soloLogState.hiddenEvents) {
+        desc +=
+          delta >= 0
+            ? t.slTreasureFoundLog.replace('{coins}', String(delta))
+            : t.slBombHitLog.replace('{coins}', String(delta));
+      }
+    }
     if (soloLogState.bumpedVictim) {
       desc += t.slBumpedOther.replace('{victim}', victimName);
     }
     return desc;
   }, [soloLogState, t]);
 
-  // Reset solo state for rematch (respects 10x/day limit)
+  // Reset solo state for rematch (respects 10x/day limit & 10-coin entry fee)
   const resetSoloMatch = () => {
     if (onConsumeSoloPlay && !onConsumeSoloPlay()) {
       return;
     }
     clearAllAnimations();
     unlockGameAudio();
+    const freshItems = generateSnakesBoardItems();
+    boardItemsRef.current = freshItems;
+    setBoardItems(freshItems);
+    setBoardEventFx(null);
     setSoloPosPlayer(1);
     setSoloPosBot(1);
     setSoloTurn('player');
@@ -900,6 +1051,7 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
     const startPlayer = soloPosPlayerRef.current;
     const currentBot = soloPosBotRef.current;
     const dice = rollDiceValue();
+    const collectedHiddenEvents: number[] = [];
 
     void (async () => {
       const rolledOk = await runDiceRollWithHold(dice, 'moveX', setSoloLastDice, session);
@@ -915,6 +1067,10 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
         setActorPos: setSoloPosPlayer,
         setOtherPos: setSoloPosBot,
         session,
+        onLandedCell: (cell) =>
+          triggerHiddenItemIfAny(cell, session, collectedHiddenEvents),
+        onJumpedCell: (cell) =>
+          triggerHiddenItemIfAny(cell, session, collectedHiddenEvents),
       });
       if (!moveOutcome.completed) return;
 
@@ -928,6 +1084,7 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
         jumpType: res.jump?.type,
         finalCell: res.finalCell,
         bumpedVictim: moveOutcome.bumped ? 'bot' : null,
+        hiddenEvents: collectedHiddenEvents,
       });
 
       if (res.won) {
@@ -935,7 +1092,7 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
         if (isSoundEnabledRef.current) playGameTone('win');
         if (!soloAwardedRef.current) {
           soloAwardedRef.current = true;
-          onAwardCoins(15);
+          onAwardCoins(SL_BOT_WIN_REWARD);
         }
       } else {
         setSoloTurn('bot');
@@ -1253,7 +1410,7 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
     );
   }
 
-  const isBusySolo = isRolling || diceLandedHold || isAnimatingMove;
+  const isBusySolo = isRolling || diceLandedHold || isAnimatingMove || Boolean(boardEventFx);
 
   // RENDER SOLO VS BOT ARENA
   return (
@@ -1313,6 +1470,12 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
             .replace('{remaining}', String(remainingSoloPlays))
             .replace('{max}', String(maxSoloPlays))}
         </p>
+        <p className="text-[11px] font-semibold text-[#3B4A54] text-center tabular-nums">
+          {t.slHiddenProgressLabel
+            .replace('{items}', String(discoveredItemsCount))
+            .replace('{bombs}', String(hitBombsCount))
+            .replace('{coins}', String(currentCoins))}
+        </p>
       </div>
 
       {/* 100-Cell Board */}
@@ -1325,6 +1488,8 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
         stepTransitionMs={stepTransitionMs}
         timeOfDay={timeInfo.id}
         dailyTheme={dailyTheme}
+        boardItems={boardItems}
+        eventFx={boardEventFx}
       />
 
       {/* Action Log */}
@@ -1350,7 +1515,7 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
             <span>
               {isRolling
                 ? t.rolling
-                : isAnimatingMove || diceLandedHold
+                : isAnimatingMove || diceLandedHold || Boolean(boardEventFx)
                   ? t.slSteppingStatus
                   : soloTurn === 'player'
                     ? t.diceRoll
@@ -1362,7 +1527,7 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
         <div className="flex items-center justify-center gap-3">
           <button
             type="button"
-            disabled={remainingSoloPlays <= 0}
+            disabled={remainingSoloPlays <= 0 || currentCoins < entryFee}
             onClick={resetSoloMatch}
             className="flex-1 py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] disabled:bg-[#D1D7DB] disabled:text-[#54656F] text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:cursor-not-allowed whitespace-nowrap"
           >
@@ -1370,10 +1535,13 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
             <span>
               {remainingSoloPlays <= 0
                 ? t.slDailyBotLimitReached.replace('{max}', String(maxSoloPlays))
-                : t.slBotRematchCount
-                    .replace('{label}', t.rematch)
-                    .replace('{remaining}', String(remainingSoloPlays))
-                    .replace('{max}', String(maxSoloPlays))}
+                : currentCoins < entryFee
+                  ? t.slInsufficientCoinsBtn.replace('{fee}', String(entryFee))
+                  : t.slRematchWithFeeBtn
+                      .replace('{label}', t.rematch)
+                      .replace('{fee}', String(entryFee))
+                      .replace('{remaining}', String(remainingSoloPlays))
+                      .replace('{max}', String(maxSoloPlays))}
             </span>
           </button>
           <button

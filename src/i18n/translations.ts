@@ -587,6 +587,16 @@ export interface Translations {
   slDailyBotLimitError: string;
   slBotRematchCount: string;
   gameSnakesTileSub: string;
+  slInsufficientCoinsError: string;
+  slInsufficientCoinsBtn: string;
+  slPlayBotWithFeeBtn: string;
+  slRematchWithFeeBtn: string;
+  slTreasureFoundLog: string;
+  slBombHitLog: string;
+  slTreasureFxTitle: string;
+  slBombFxTitle: string;
+  slCoinDeltaNegToast: string;
+  slHiddenProgressLabel: string;
 
   // My Pet & Battle Arena extras
   petCoinsDisplay: string;
@@ -1403,7 +1413,8 @@ const id: Translations = {
   gameCancelInviteBtn: 'Batalkan',
   gameSec1Title: '01. Ular Tangga (100 Kotak)',
   gameSnakesVsBotTitle: 'Ular Tangga vs Bot (100 Kotak)',
-  gameSnakesVsBotDesc: '7 Tangga & 7 Ular · Menang +15 Koin · Maks. 10x/hari',
+  gameSnakesVsBotDesc:
+    'Masuk {fee} Koin · Menang +{reward} Koin · 5 Item (+5..+50) & 3 Ranjau · Maks. 10x/hari',
   gamePlaySnakesVsBotBtn: 'Main Ular Tangga vs Bot',
   gameSec2Title: '02. Tic-Tac-Toe',
   gameVsBotSoloTitle: 'Lawan Bot (Solo Mode)',
@@ -1474,6 +1485,17 @@ const id: Translations = {
     'Kuota Ular Tangga lawan Bot hari ini sudah habis (maks. {max}x per hari). Ajak teman online untuk lanjut bermain!',
   slBotRematchCount: '{label} ({remaining}/{max})',
   gameSnakesTileSub: 'Bot {n}/10 · Online',
+  slInsufficientCoinsError:
+    'Koin Pet tidak cukup! Butuh {fee} Koin untuk bermain Ular Tangga vs Bot.',
+  slInsufficientCoinsBtn: 'Koin Kurang (Butuh {fee} Koin)',
+  slPlayBotWithFeeBtn: 'Main vs Bot (-{fee} Koin)',
+  slRematchWithFeeBtn: '{label} (-{fee} Koin · {remaining}/{max})',
+  slTreasureFoundLog: ' 🎁 menemukan item koin +{coins}!',
+  slBombHitLog: ' 💣 kena ranjau ({coins} Koin)!',
+  slTreasureFxTitle: 'Asyik! Dapat Harta Koin!',
+  slBombFxTitle: 'Duar! Kena Ranjau Kocak!',
+  slCoinDeltaNegToast: '💥 -{coins} Koin {pet} kena ranjau!',
+  slHiddenProgressLabel: '🎁 {items}/5 · 💣 {bombs}/3 · 🪙 {coins}',
 
   petCoinsDisplay: '{n} Koin',
   petSoundMuteAria: 'Matikan suara pet',
@@ -2288,7 +2310,8 @@ const en: Translations = {
   gameCancelInviteBtn: 'Cancel',
   gameSec1Title: '01. Snakes & Ladders (100 Cells)',
   gameSnakesVsBotTitle: 'Snakes & Ladders vs Bot (100 Cells)',
-  gameSnakesVsBotDesc: '7 Ladders & 7 Snakes · Win +15 Coins · Max 10x/day',
+  gameSnakesVsBotDesc:
+    'Entry {fee} Coins · Win +{reward} Coins · 5 Items (+5..+50) & 3 Mines · Max 10x/day',
   gamePlaySnakesVsBotBtn: 'Play Snakes & Ladders vs Bot',
   gameSec2Title: '02. Tic-Tac-Toe',
   gameVsBotSoloTitle: 'Battle Bot (Solo Mode)',
@@ -2359,6 +2382,17 @@ const en: Translations = {
     'Today\'s Snakes & Ladders vs Bot limit reached (max {max}x per day). Invite an online friend to play!',
   slBotRematchCount: '{label} ({remaining}/{max})',
   gameSnakesTileSub: 'Bot {n}/10 · Online',
+  slInsufficientCoinsError:
+    'Not enough Pet Coins! You need {fee} Coins to play Snakes & Ladders vs Bot.',
+  slInsufficientCoinsBtn: 'Need {fee} Coins to Play',
+  slPlayBotWithFeeBtn: 'Play vs Bot (-{fee} Coins)',
+  slRematchWithFeeBtn: '{label} (-{fee} Coins · {remaining}/{max})',
+  slTreasureFoundLog: ' 🎁 found hidden coin item +{coins}!',
+  slBombHitLog: ' 💣 hit a hidden mine ({coins} Coins)!',
+  slTreasureFxTitle: 'Yay! Hidden Coin Bonus!',
+  slBombFxTitle: 'Kaboom! Hit a Silly Mine!',
+  slCoinDeltaNegToast: '💥 -{coins} Coins from {pet} (mine)!',
+  slHiddenProgressLabel: '🎁 {items}/5 · 💣 {bombs}/3 · 🪙 {coins}',
 
   petCoinsDisplay: '{n} Coins',
   petSoundMuteAria: 'Mute pet sound',

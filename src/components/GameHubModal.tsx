@@ -60,6 +60,10 @@ import {
   type BotDifficulty,
   type MemoryCardItem,
 } from '../utils/ticTacToeUtils';
+import {
+  SL_BOT_ENTRY_FEE,
+  SL_BOT_WIN_REWARD,
+} from '../utils/snakesAndLaddersUtils';
 import { Avatar } from './Avatar';
 import { SnakesAndLaddersArena } from './SnakesAndLaddersArena';
 import { useTranslation } from '../i18n/LanguageContext';
@@ -277,7 +281,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     }
   };
 
-  const awardPetCoins = (coinsGain: number) => {
+  const awardPetCoins = (coinsDelta: number) => {
     const fromUser = currentUser.pet ? normalizePet(currentUser.pet) : null;
     const prev =
       fromUser && fromUser.lastUpdated > petStateRef.current.lastUpdated
@@ -286,7 +290,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     const nextNow = Math.max(Date.now(), prev.lastUpdated + 1);
     const decayedBase = applyPetDecay(prev, nextNow).pet;
     const nextPet = normalizePet(
-      applyPetXpAndCoins(decayedBase, 0, coinsGain, nextNow).pet,
+      applyPetXpAndCoins(decayedBase, 0, coinsDelta, nextNow).pet,
       nextNow
     );
     petStateRef.current = nextPet;
@@ -295,9 +299,13 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
 
     clearRewardToastTimer();
     setRewardToast(
-      t.gameCoinRewardToast
-        .replace('{coins}', String(coinsGain))
-        .replace('{pet}', nextPet.name)
+      coinsDelta < 0
+        ? t.slCoinDeltaNegToast
+            .replace('{coins}', String(Math.abs(coinsDelta)))
+            .replace('{pet}', nextPet.name)
+        : t.gameCoinRewardToast
+            .replace('{coins}', String(coinsDelta))
+            .replace('{pet}', nextPet.name)
     );
     rewardToastTimerRef.current = window.setTimeout(() => {
       setRewardToast(null);
@@ -557,10 +565,19 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
       return false;
     }
 
+    if (latestPet.coins < SL_BOT_ENTRY_FEE) {
+      setLobbyError(
+        t.slInsufficientCoinsError.replace('{fee}', String(SL_BOT_ENTRY_FEE))
+      );
+      return false;
+    }
+
     const nextNow = Math.max(Date.now(), latestPet.lastUpdated + 1);
+    const decayedBase = applyPetDecay(latestPet, nextNow).pet;
+    const chargedBase = applyPetXpAndCoins(decayedBase, 0, -SL_BOT_ENTRY_FEE, nextNow).pet;
     const updatedPet = normalizePet(
       {
-        ...latestPet,
+        ...chargedBase,
         slBotDailyDate: todayStr,
         slBotDailyCount: usedToday + 1,
         lastUpdated: nextNow,
@@ -1532,7 +1549,11 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                     <h4 className="font-display text-sm font-bold text-[#111B21]">
                       {t.gameSnakesVsBotTitle}
                     </h4>
-                    <p className="text-xs text-[#54656F]">{t.gameSnakesVsBotDesc}</p>
+                    <p className="text-xs text-[#54656F]">
+                      {t.gameSnakesVsBotDesc
+                        .replace('{fee}', String(SL_BOT_ENTRY_FEE))
+                        .replace('{reward}', String(SL_BOT_WIN_REWARD))}
+                    </p>
                   </div>
                 </div>
 
@@ -1541,19 +1562,21 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                     remainingSlBotPlays > 0 ? 'text-[#008069]' : 'text-red-600'
                   }`}
                 >
-                  {remainingSlBotPlays}/{DAILY_SL_BOT_LIMIT}
+                  🪙 {petState.coins} · {remainingSlBotPlays}/{DAILY_SL_BOT_LIMIT}
                 </span>
               </div>
 
               <button
                 type="button"
-                disabled={remainingSlBotPlays <= 0}
+                disabled={remainingSlBotPlays <= 0 || petState.coins < SL_BOT_ENTRY_FEE}
                 onClick={startSnakesSoloGame}
                 className="w-full py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] disabled:bg-[#D1D7DB] disabled:text-[#54656F] text-white text-xs font-semibold transition-colors cursor-pointer disabled:cursor-not-allowed whitespace-nowrap min-h-[42px]"
               >
                 {remainingSlBotPlays <= 0
                   ? t.slDailyBotLimitReached.replace('{max}', String(DAILY_SL_BOT_LIMIT))
-                  : t.gamePlaySnakesVsBotBtn}
+                  : petState.coins < SL_BOT_ENTRY_FEE
+                    ? t.slInsufficientCoinsBtn.replace('{fee}', String(SL_BOT_ENTRY_FEE))
+                    : t.slPlayBotWithFeeBtn.replace('{fee}', String(SL_BOT_ENTRY_FEE))}
               </button>
             </section>
 
@@ -2038,6 +2061,8 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
             multiGame={null}
             remainingSoloPlays={remainingSlBotPlays}
             maxSoloPlays={DAILY_SL_BOT_LIMIT}
+            currentCoins={petState.coins}
+            entryFee={SL_BOT_ENTRY_FEE}
             onConsumeSoloPlay={consumeSnakesBotPlay}
             onExitToLobby={() => setSnakesSoloActive(false)}
             onAwardCoins={awardPetCoins}

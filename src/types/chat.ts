@@ -103,6 +103,13 @@ export interface PinDirectoryEntry {
   photoURL?: string | null;
   isOnline: boolean;
   lastSeen: Timestamp | null;
+  lat?: number | null;
+  lng?: number | null;
+  locationUpdatedAt?: number | null;
+}
+
+export interface NearbyUserEntry extends PinDirectoryEntry {
+  distanceKm: number;
 }
 
 export interface ChatParticipantDetail {

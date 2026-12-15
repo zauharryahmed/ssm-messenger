@@ -1307,3 +1307,87 @@ export async function rematchSnakesAndLaddersGame(
     handleFirestoreError(error, OperationType.UPDATE, `gameInvites/${inviteId}`);
   }
 }
+
+
+function calculateHaversineKm(
+  lat1: number,
+  lng1: number,
+  lat2: number,
+  lng2: number
+): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const R = 6371; // Earth radius in km
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) *
+      Math.cos(toRad(lat2)) *
+      Math.sin(dLng / 2) *
+      Math.sin(dLng / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return R * c;
+}
+
+export async function updateMyNearbyLocation(
+  pin: string,
+  coords: { lat: number; lng: number } | null
+): Promise<void> {
+  if (!pin) return;
+  const pinRef = doc(db, 'pinDirectory', pin);
+  try {
+    await updateDoc(pinRef, {
+      lat: coords ? coords.lat : null,
+      lng: coords ? coords.lng : null,
+      locationUpdatedAt: coords ? Date.now() : null,
+      lastSeen: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `pinDirectory/${pin}`);
+  }
+}
+
+export async function fetchNearbyUsersWithinRadius(params: {
+  currentUid: string;
+  myLat: number;
+  myLng: number;
+  radiusKm?: number;
+  maxAgeMs?: number;
+}): Promise<import('../types/chat').NearbyUserEntry[]> {
+  const {
+    currentUid,
+    myLat,
+    myLng,
+    radiusKm = 25,
+    maxAgeMs = 24 * 60 * 60 * 1000, // 24 hours active window
+  } = params;
+
+  const now = Date.now();
+  try {
+    const snap = await getDocs(collection(db, 'pinDirectory'));
+    const nearby: import('../types/chat').NearbyUserEntry[] = [];
+
+    snap.docs.forEach((d) => {
+      const entry = d.data() as PinDirectoryEntry;
+      if (!entry || entry.uid === currentUid) return;
+      if (typeof entry.lat !== 'number' || typeof entry.lng !== 'number') return;
+
+      const updatedAt = typeof entry.locationUpdatedAt === 'number' ? entry.locationUpdatedAt : 0;
+      if (updatedAt > 0 && now - updatedAt > maxAgeMs) return;
+
+      const distanceKm = calculateHaversineKm(myLat, myLng, entry.lat, entry.lng);
+      if (distanceKm <= radiusKm) {
+        nearby.push({
+          ...entry,
+          photoURL: entry.photoURL ?? null,
+          distanceKm,
+        });
+      }
+    });
+
+    nearby.sort((a, b) => a.distanceKm - b.distanceKm);
+    return nearby;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'pinDirectory');
+  }
+}

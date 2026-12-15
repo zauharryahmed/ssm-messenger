@@ -44,6 +44,7 @@ import { ChatWindow } from './components/ChatWindow';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { GameHubModal } from './components/GameHubModal';
 import { MyPetModal } from './components/MyPetModal';
+import { NearbyUsersModal } from './components/NearbyUsersModal';
 import { ProfileDrawer } from './components/ProfileDrawer';
 import { SsmLogo } from './components/SsmLogo';
 import { StoryCreatorModal } from './components/StoryCreatorModal';
@@ -56,6 +57,7 @@ interface SsmHistoryState {
   isAddContactOpen: boolean;
   isGameHubOpen: boolean;
   isMyPetOpen: boolean;
+  isNearbyOpen: boolean;
   lightboxImage: string | null;
   isStoryCreatorOpen: boolean;
   storyViewerGroupIndex: number | null;
@@ -68,6 +70,7 @@ const BASE_HISTORY_STATE: SsmHistoryState = {
   isAddContactOpen: false,
   isGameHubOpen: false,
   isMyPetOpen: false,
+  isNearbyOpen: false,
   lightboxImage: null,
   isStoryCreatorOpen: false,
   storyViewerGroupIndex: null,
@@ -99,6 +102,7 @@ function MessengerApp() {
   const [isAddContactOpen, setIsAddContactOpen] = useState(false);
   const [isGameHubOpen, setIsGameHubOpen] = useState(false);
   const [isMyPetOpen, setIsMyPetOpen] = useState(false);
+  const [isNearbyOpen, setIsNearbyOpen] = useState(false);
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
   const [isStoryCreatorOpen, setIsStoryCreatorOpen] = useState(false);
   const [storyViewerGroupIndex, setStoryViewerGroupIndex] = useState<number | null>(null);
@@ -146,6 +150,8 @@ function MessengerApp() {
       isAddContactOpen,
       isGameHubOpen,
       isMyPetOpen,
+    isNearbyOpen,
+      isNearbyOpen,
       lightboxImage,
       isStoryCreatorOpen,
       storyViewerGroupIndex,
@@ -155,6 +161,7 @@ function MessengerApp() {
     isAddContactOpen,
     isGameHubOpen,
     isMyPetOpen,
+    isNearbyOpen,
     isProfileOpen,
     isStoryCreatorOpen,
     lightboxImage,
@@ -169,6 +176,7 @@ function MessengerApp() {
         setIsAddContactOpen(Boolean(state.isAddContactOpen));
         setIsGameHubOpen(Boolean(state.isGameHubOpen));
         setIsMyPetOpen(Boolean(state.isMyPetOpen));
+        setIsNearbyOpen(Boolean(state.isNearbyOpen));
         setLightboxImage(state.lightboxImage ?? null);
         setIsStoryCreatorOpen(Boolean(state.isStoryCreatorOpen));
         setStoryViewerGroupIndex(
@@ -182,6 +190,7 @@ function MessengerApp() {
         setIsAddContactOpen(false);
         setIsGameHubOpen(false);
         setIsMyPetOpen(false);
+        setIsNearbyOpen(false);
         setLightboxImage(null);
         setIsStoryCreatorOpen(false);
         setStoryViewerGroupIndex(null);
@@ -250,6 +259,9 @@ function MessengerApp() {
         isAddContactOpen: false,
         isGameHubOpen: false,
         isMyPetOpen: false,
+      isNearbyOpen: false,
+        isNearbyOpen: false,
+  isNearbyOpen: false,
         lightboxImage: null,
         isStoryCreatorOpen: false,
         storyViewerGroupIndex: null,
@@ -277,6 +289,9 @@ function MessengerApp() {
           isAddContactOpen: false,
           isGameHubOpen: false,
           isMyPetOpen: false,
+      isNearbyOpen: false,
+        isNearbyOpen: false,
+  isNearbyOpen: false,
           lightboxImage: null,
           isStoryCreatorOpen: false,
           storyViewerGroupIndex: null,
@@ -297,6 +312,8 @@ function MessengerApp() {
       isAddContactOpen: false,
       isGameHubOpen: false,
       isMyPetOpen: false,
+      isNearbyOpen: false,
+  isNearbyOpen: false,
       lightboxImage: null,
       isStoryCreatorOpen: false,
       storyViewerGroupIndex: null,
@@ -322,6 +339,8 @@ function MessengerApp() {
       isProfileOpen: false,
       isGameHubOpen: false,
       isMyPetOpen: false,
+      isNearbyOpen: false,
+  isNearbyOpen: false,
       lightboxImage: null,
       isStoryCreatorOpen: false,
       storyViewerGroupIndex: null,
@@ -346,6 +365,8 @@ function MessengerApp() {
       ssmNav: true,
       isGameHubOpen: true,
       isMyPetOpen: false,
+      isNearbyOpen: false,
+  isNearbyOpen: false,
       isProfileOpen: false,
       isAddContactOpen: false,
       lightboxImage: null,
@@ -385,6 +406,32 @@ function MessengerApp() {
       window.history.back();
     } else {
       setIsMyPetOpen(false);
+    }
+  }, []);
+
+  const handleOpenNearby = useCallback(() => {
+    const current = navStateRef.current;
+    if (current.isNearbyOpen) return;
+    commitNavState({
+      ...current,
+      ssmNav: true,
+      isNearbyOpen: true,
+      isMyPetOpen: false,
+      isGameHubOpen: false,
+      isProfileOpen: false,
+      isAddContactOpen: false,
+      lightboxImage: null,
+      isStoryCreatorOpen: false,
+      storyViewerGroupIndex: null,
+    });
+  }, [commitNavState]);
+
+  const handleCloseNearby = useCallback(() => {
+    const state = window.history.state as Partial<SsmHistoryState> | null;
+    if (state?.ssmNav && state.isNearbyOpen) {
+      window.history.back();
+    } else {
+      setIsNearbyOpen(false);
     }
   }, []);
 
@@ -1429,6 +1476,7 @@ function MessengerApp() {
             onOpenAddContact={handleOpenAddContact}
             onOpenGameHub={handleOpenGameHub}
             onOpenMyPet={handleOpenMyPet}
+            onOpenNearby={handleOpenNearby}
             onOpenStoryCreator={handleOpenStoryCreator}
             onOpenStoryViewer={handleOpenStoryViewer}
             onLogout={handleLogout}
@@ -1450,6 +1498,7 @@ function MessengerApp() {
                 !isAddContactOpen &&
                 !isGameHubOpen &&
                 !isMyPetOpen &&
+                !isNearbyOpen &&
                 !isStoryCreatorOpen &&
                 storyViewerGroupIndex === null &&
                 !lightboxImage
@@ -1578,6 +1627,15 @@ function MessengerApp() {
           setPinnedGameId(null);
           lastAutoStartedGameIdRef.current = null;
         }}
+      />
+
+      <NearbyUsersModal
+        isOpen={isNearbyOpen}
+        currentUser={effectiveCurrentUser}
+        incomingFriendRequests={incomingFriendRequests}
+        outgoingFriendRequests={outgoingFriendRequests}
+        onClose={handleCloseNearby}
+        onChatStarted={handleChatStartedFromModal}
       />
 
       <StoryCreatorModal

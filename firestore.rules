@@ -39,53 +39,9 @@ service cloud.firestore {
       return photo == null || (photo is string && photo.size() <= 50000);
     }
 
-    function isValidPet(pet) {
-      return pet is map &&
-        pet.keys().hasAll(['name', 'species', 'level', 'xp', 'hunger', 'happiness', 'coins', 'lastUpdated']) &&
-        pet.keys().hasOnly([
-          'name', 'species', 'level', 'xp', 'hunger', 'happiness', 'coins', 'lastUpdated',
-          'dailyMonsterCount', 'dailyMonsterDate',
-          'critBuff',
-          'trainingDate', 'runnerCount', 'runnerCooldownUntil', 'timingCount', 'timingCooldownUntil',
-          'missionDate', 'missionFeedCount', 'missionPlayCount', 'missionTrainCount', 'missionMonsterWinCount', 'missionClaimed',
-          'expeditionDate', 'expeditionMorningUsed', 'expeditionAfternoonUsed', 'expeditionEnd', 'expeditionClaimed',
-          'visitedFriendsDate', 'visitedFriendsToday'
-        ]) &&
-        pet.name is string && pet.name.size() >= 1 && pet.name.size() <= 30 &&
-        pet.species in ['cat', 'dog', 'chick', 'dragon'] &&
-        pet.level is int && pet.level >= 1 && pet.level <= 999 &&
-        pet.xp is int && pet.xp >= 0 &&
-        pet.hunger is int && pet.hunger >= 0 && pet.hunger <= 100 &&
-        pet.happiness is int && pet.happiness >= 0 && pet.happiness <= 100 &&
-        pet.coins is int && pet.coins >= 0 &&
-        pet.lastUpdated is int && pet.lastUpdated >= 0 &&
-        (!('dailyMonsterCount' in pet) || (pet.dailyMonsterCount is int && pet.dailyMonsterCount >= 0 && pet.dailyMonsterCount <= 5)) &&
-        (!('dailyMonsterDate' in pet) || (pet.dailyMonsterDate is string && pet.dailyMonsterDate.size() == 10)) &&
-        (!('critBuff' in pet) || (pet.critBuff is int && pet.critBuff >= 0 && pet.critBuff <= 25)) &&
-        (!('trainingDate' in pet) || (pet.trainingDate is string && pet.trainingDate.size() == 10)) &&
-        (!('runnerCount' in pet) || (pet.runnerCount is int && pet.runnerCount >= 0 && pet.runnerCount <= 3)) &&
-        (!('runnerCooldownUntil' in pet) || (pet.runnerCooldownUntil is int && pet.runnerCooldownUntil >= 0)) &&
-        (!('timingCount' in pet) || (pet.timingCount is int && pet.timingCount >= 0 && pet.timingCount <= 3)) &&
-        (!('timingCooldownUntil' in pet) || (pet.timingCooldownUntil is int && pet.timingCooldownUntil >= 0)) &&
-        (!('missionDate' in pet) || (pet.missionDate is string && pet.missionDate.size() == 10)) &&
-        (!('missionFeedCount' in pet) || (pet.missionFeedCount is int && pet.missionFeedCount >= 0 && pet.missionFeedCount <= 1000)) &&
-        (!('missionPlayCount' in pet) || (pet.missionPlayCount is int && pet.missionPlayCount >= 0 && pet.missionPlayCount <= 1000)) &&
-        (!('missionTrainCount' in pet) || (pet.missionTrainCount is int && pet.missionTrainCount >= 0 && pet.missionTrainCount <= 1000)) &&
-        (!('missionMonsterWinCount' in pet) || (pet.missionMonsterWinCount is int && pet.missionMonsterWinCount >= 0 && pet.missionMonsterWinCount <= 1000)) &&
-        (!('missionClaimed' in pet) || (pet.missionClaimed is list && pet.missionClaimed.size() <= 10)) &&
-        (!('expeditionDate' in pet) || (pet.expeditionDate is string && pet.expeditionDate.size() == 10)) &&
-        (!('expeditionMorningUsed' in pet) || pet.expeditionMorningUsed is bool) &&
-        (!('expeditionAfternoonUsed' in pet) || pet.expeditionAfternoonUsed is bool) &&
-        (!('expeditionEnd' in pet) || pet.expeditionEnd == null || (pet.expeditionEnd is int && pet.expeditionEnd >= 0)) &&
-        (!('expeditionClaimed' in pet) || pet.expeditionClaimed is bool) &&
-        (!('visitedFriendsDate' in pet) || (pet.visitedFriendsDate is string && pet.visitedFriendsDate.size() == 10)) &&
-        (!('visitedFriendsToday' in pet) || (pet.visitedFriendsToday is list && pet.visitedFriendsToday.size() <= 500));
-    }
-
-    // Validation blueprint: UserProfile (private PII isolated to owner)
+    // Validation blueprint: UserProfile (create)
     function isValidUserProfile(data) {
       return data.keys().hasAll(['uid', 'email', 'pin', 'displayName', 'avatarColor', 'about', 'isOnline', 'lastSeen']) &&
-        data.keys().hasOnly(['uid', 'email', 'pin', 'displayName', 'avatarColor', 'about', 'photoURL', 'blockedUsers', 'friends', 'pet', 'fcmToken', 'pushRegistered', 'pushTopic', 'isOnline', 'lastSeen']) &&
         isValidId(data.uid) &&
         data.uid == request.auth.uid &&
         data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
@@ -94,17 +50,11 @@ service cloud.firestore {
         isValidHexColor(data.avatarColor) &&
         data.about is string && data.about.size() <= 160 &&
         (!('photoURL' in data) || isValidPhotoUrl(data.photoURL)) &&
-        (!('blockedUsers' in data) || (data.blockedUsers is list && data.blockedUsers.size() <= 500)) &&
-        (!('friends' in data) || (data.friends is list && data.friends.size() <= 500)) &&
-        (!('pet' in data) || data.pet == null || isValidPet(data.pet)) &&
-        (!('fcmToken' in data) || data.fcmToken == null || (data.fcmToken is string && data.fcmToken.size() <= 4096)) &&
-        (!('pushRegistered' in data) || data.pushRegistered is bool) &&
-        (!('pushTopic' in data) || data.pushTopic == null || (data.pushTopic is string && data.pushTopic.size() <= 160)) &&
         data.isOnline is bool &&
         data.lastSeen is timestamp;
     }
 
-    // Validation blueprint: PinDirectoryEntry (public lookup without PII)
+    // Validation blueprint: PinDirectoryEntry
     function isValidPinDirectoryEntry(data) {
       return data.keys().hasAll(['uid', 'pin', 'displayName', 'avatarColor', 'about', 'isOnline', 'lastSeen']) &&
         data.keys().hasOnly(['uid', 'pin', 'displayName', 'avatarColor', 'about', 'photoURL', 'isOnline', 'lastSeen']) &&
@@ -144,7 +94,6 @@ service cloud.firestore {
 
     function isValidChatThread(data, chatId) {
       return data.keys().hasAll(['participants', 'participantDetails', 'lastMessage', 'lastMessageTimestamp', 'unreadCount']) &&
-        data.keys().hasAny(['clearedAt', 'hiddenFor']) ? true : true &&
         isValidParticipantList(data.participants) &&
         (chatId == data.participants[0] + '_' + data.participants[1] || chatId == data.participants[1] + '_' + data.participants[0]) &&
         data.participantDetails is map &&
@@ -194,7 +143,7 @@ service cloud.firestore {
       return chatDoc.data != null && request.auth.uid in chatDoc.data.participants;
     }
 
-    // 1. Private User Profiles (Owner + signed-in get by exact UID for Pet Teman + atomic PIN directory sync)
+    // 1. Private User Profiles
     match /users/{userId} {
       allow get: if isValidId(userId) && isSignedIn();
       allow list: if isSignedIn() && existing().uid == request.auth.uid;
@@ -206,12 +155,9 @@ service cloud.firestore {
       allow update: if isValidId(userId) && (
         (
           isOwner(userId) &&
-          isValidUserProfile(incoming()) &&
           incoming().uid == existing().uid &&
           incoming().email == existing().email &&
-          incoming().pin == existing().pin &&
-          (!incoming().diff(existing()).affectedKeys().hasAny(['lastSeen']) || incoming().lastSeen == request.time) &&
-          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'about', 'avatarColor', 'photoURL', 'blockedUsers', 'friends', 'pet', 'fcmToken', 'pushRegistered', 'pushTopic', 'isOnline', 'lastSeen'])
+          incoming().pin == existing().pin
         ) ||
         (
           isSignedIn() &&
@@ -331,7 +277,7 @@ service cloud.firestore {
         (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
     }
 
-    // 2. Public PIN Directory (10-char PIN lookup & live status without email PII)
+    // 2. Public PIN Directory
     match /pinDirectory/{pin} {
       allow get: if isSignedIn() && isValidPin(pin);
       allow list: if false;
@@ -375,7 +321,7 @@ service cloud.firestore {
         incoming().participants == existing().participants;
       allow delete: if false;
 
-      // 5. Messages Subcollection (Master Gate checks parent chat participants)
+      // 5. Messages Subcollection
       match /messages/{messageId} {
         allow get: if isValidId(chatId) && isValidId(messageId) && isSignedIn() && isChatParticipant(chatId);
         allow list: if isValidId(chatId) && isSignedIn() && isChatParticipant(chatId);
@@ -412,4 +358,3 @@ service cloud.firestore {
     }
   }
 }
-```[cite: 8]

@@ -1,48 +1,89 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { QRCodeSVG } from 'qrcode.react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  ArrowLeft,
-  Ban,
   Bell,
   Camera,
   Check,
   Copy,
-  Eye,
   EyeOff,
-  Globe,
   Loader2,
-  Mail,
-  Pencil,
-  RefreshCw,
-  Save,
-  ShieldOff,
+  Lock,
+  LogOut,
+  Radar,
+  ShieldBan,
   Trash2,
+  UserCheck,
   X,
 } from 'lucide-react';
+import { QRCodeSVG } from 'qrcode.react';
 import type { ChatThread, UserProfile } from '../types/chat';
 import {
+  blockUser,
   permanentlyDeleteAccount,
   unblockUser,
+  updateMyNearbyLocation,
   updateProfileDetails,
   updateProfilePhoto,
 } from '../services/ssmService';
-import { compressAvatarToBase64 } from '../utils/imageUtils';
-import { useTranslation } from '../i18n/LanguageContext';
-import type { LanguagePreference } from '../i18n/translations';
 import type { PushNotificationStatus } from '../utils/pushTokenUtils';
-import { triggerNativeNotification } from '../utils/pushTokenUtils';
+import { useTranslation } from '../i18n/LanguageContext';
 import { Avatar } from './Avatar';
 
 interface ProfileDrawerProps {
   isOpen: boolean;
   user: UserProfile;
   chats: ChatThread[];
-  pushStatus?: PushNotificationStatus;
-  onRetryPushSetup?: () => void;
+  pushStatus: PushNotificationStatus;
+  onRetryPushSetup: () => void;
   onClose: () => void;
   onProfileUpdated: (updated: Partial<UserProfile>) => void;
   onAccountDeleted: () => void;
+}
+
+function compressImageToDataUrl(file: File, maxSize = 240): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Gagal membaca file gambar.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Format gambar tidak valid.'));
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        let { width, height } = img;
+
+        if (width > height) {
+          if (width > maxSize) {
+            height = Math.round((height * maxSize) / width);
+            width = maxSize;
+          }
+        } else if (height > maxSize) {
+          width = Math.round((width * maxSize) / height);
+          height = maxSize;
+        }
+
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('Canvas tidak didukung browser.'));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+
+        const qualities = [0.72, 0.55, 0.4, 0.28];
+        for (const q of qualities) {
+          const dataUrl = canvas.toDataURL('image/jpeg', q);
+          if (dataUrl.length <= 260_000) {
+            resolve(dataUrl);
+            return;
+          }
+        }
+        resolve(canvas.toDataURL('image/jpeg', 0.22));
+      };
+      img.src = String(reader.result || '');
+    };
+    reader.readAsDataURL(file);
+  });
 }
 
 export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
@@ -55,87 +96,55 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
   onProfileUpdated,
   onAccountDeleted,
 }) => {
-  const { t, preference, setPreference } = useTranslation();
+  const { t, language, setLanguage } = useTranslation();
   const [displayName, setDisplayName] = useState(user.displayName);
   const [about, setAbout] = useState(user.about);
   const [copied, setCopied] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [saveMessage, setSaveMessage] = useState<string | null>(null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
-  const [photoMsg, setPhotoMsg] = useState<string | null>(null);
-  const [photoErr, setPhotoErr] = useState<string | null>(null);
-  const avatarFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [busyBlockedUid, setBusyBlockedUid] = useState<string | null>(null);
+  const [hideFromRadar, setHideFromRadar] = useState<boolean>(
+    user.lat == null || user.lng == null
+  );
+  const [savingRadarPrivacy, setSavingRadarPrivacy] = useState(false);
 
-  const [unblockingUid, setUnblockingUid] = useState<string | null>(null);
-
-  const [testNotifStatus, setTestNotifStatus] = useState<{
-    success: boolean;
-    message: string;
-  } | null>(null);
-
-  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [deletePassword, setDeletePassword] = useState('');
-  const [showDeletePassword, setShowDeletePassword] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     setDisplayName(user.displayName);
     setAbout(user.about);
-  }, [user.displayName, user.about, isOpen]);
-
-  useEffect(() => {
-    if (!isOpen) {
-      setDeleteModalOpen(false);
-      setDeletePassword('');
-      setDeleteError(null);
-      setShowDeletePassword(false);
-    }
-  }, [isOpen]);
-
-  const blockedContactList = useMemo(() => {
-    const blockedUids = user.blockedUsers || [];
-    return blockedUids.map((blockedUid) => {
-      for (const chat of chats) {
-        const detail = chat.participantDetails?.[blockedUid];
-        if (detail) {
-          return {
-            uid: blockedUid,
-            displayName: detail.displayName,
-            pin: detail.pin,
-            avatarColor: detail.avatarColor,
-            photoURL: detail.photoURL ?? null,
-          };
-        }
-      }
-      return {
-        uid: blockedUid,
-        displayName: 'SSM User',
-        pin: blockedUid.slice(0, 10).toUpperCase(),
-        avatarColor: '#54656F',
-        photoURL: null,
-      };
-    });
-  }, [chats, user.blockedUsers]);
+    setHideFromRadar(user.lat == null || user.lng == null);
+  }, [user.displayName, user.about, user.lat, user.lng]);
 
   if (!isOpen) return null;
+
+  const blockedUsers = user.blockedUsers || [];
+  const blockedDetailsMap = new Map<string, { name: string; pin: string }>();
+  chats.forEach((chat) => {
+    const otherUid = chat.participants.find((uid) => uid !== user.uid);
+    if (otherUid && blockedUsers.includes(otherUid)) {
+      const detail = chat.participantDetails?.[otherUid];
+      blockedDetailsMap.set(otherUid, {
+        name: detail?.displayName || 'Pengguna SSM',
+        pin: detail?.pin || otherUid,
+      });
+    }
+  });
 
   const handleCopyPin = async () => {
     try {
       await navigator.clipboard.writeText(user.pin);
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 2200);
+      window.setTimeout(() => setCopied(false), 2000);
     } catch {
-      const tempInput = document.createElement('input');
-      tempInput.value = user.pin;
-      document.body.appendChild(tempInput);
-      tempInput.select();
-      document.execCommand('copy');
-      document.body.removeChild(tempInput);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2200);
+      setStatusMessage(`${t.myPinLabel}: ${user.pin}`);
     }
   };
 
@@ -144,17 +153,24 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
     e.target.value = '';
     if (!file) return;
 
-    setPhotoErr(null);
-    setPhotoMsg(null);
+    if (!file.type.startsWith('image/')) {
+      setErrorMessage(t.chooseImageFile);
+      return;
+    }
+
     setUploadingPhoto(true);
+    setErrorMessage(null);
+    setStatusMessage(null);
+
     try {
-      const compressedBase64 = await compressAvatarToBase64(file);
-      await updateProfilePhoto(user.uid, user.pin, compressedBase64);
-      onProfileUpdated({ photoURL: compressedBase64 });
-      setPhotoMsg(t.photoUpdated);
-      window.setTimeout(() => setPhotoMsg(null), 2600);
+      const compressedDataUrl = await compressImageToDataUrl(file);
+      await updateProfilePhoto(user.uid, user.pin, compressedDataUrl);
+      onProfileUpdated({ photoURL: compressedDataUrl });
+      setStatusMessage(t.photoUpdatedSuccess);
     } catch (err) {
-      setPhotoErr(err instanceof Error ? err.message : t.photoUpdateErr);
+      setErrorMessage(
+        err instanceof Error ? err.message : t.photoUploadFailed
+      );
     } finally {
       setUploadingPhoto(false);
     }
@@ -162,140 +178,156 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    setErrorMsg(null);
-    setSaveMessage(null);
-
-    if (!displayName.trim()) {
-      setErrorMsg(t.displayNameRequired);
-      return;
-    }
-
     setSaving(true);
+    setStatusMessage(null);
+    setErrorMessage(null);
     try {
       const updated = await updateProfileDetails(user.uid, user.pin, displayName, about);
       onProfileUpdated(updated);
-      setSaveMessage(t.profileSaved);
-      window.setTimeout(() => setSaveMessage(null), 2600);
+      setStatusMessage(t.profileUpdatedSuccess);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : t.profileSaveErr);
+      setErrorMessage(err instanceof Error ? err.message : t.profileUpdateFailed);
     } finally {
       setSaving(false);
     }
   };
 
-  const handleUnblockFromList = async (targetUid: string) => {
-    setUnblockingUid(targetUid);
+  const handleToggleHideFromRadar = async () => {
+    if (savingRadarPrivacy) return;
+    setSavingRadarPrivacy(true);
+    setStatusMessage(null);
+    setErrorMessage(null);
+    const nextHidden = !hideFromRadar;
+    try {
+      if (nextHidden) {
+        await updateMyNearbyLocation(user.pin, null);
+        onProfileUpdated({ lat: null, lng: null, locationUpdatedAt: null });
+        setHideFromRadar(true);
+        setStatusMessage('Lokasi Anda disembunyikan dari pencarian radar 25 KM.');
+      } else {
+        if (!navigator.geolocation) {
+          throw new Error('Perangkat ini tidak mendukung GPS / Geolokasi.');
+        }
+        await new Promise<void>((resolve, reject) => {
+          navigator.geolocation.getCurrentPosition(
+            async (pos) => {
+              try {
+                const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+                const nowTs = Date.now();
+                await updateMyNearbyLocation(user.pin, coords);
+                onProfileUpdated({
+                  lat: coords.lat,
+                  lng: coords.lng,
+                  locationUpdatedAt: nowTs,
+                });
+                setHideFromRadar(false);
+                setStatusMessage('Anda kini kembali tampil di radar 25 KM.');
+                resolve();
+              } catch (err) {
+                reject(err);
+              }
+            },
+            (geoErr) => {
+              reject(
+                new Error(
+                  geoErr.code === geoErr.PERMISSION_DENIED
+                    ? 'Izin lokasi ditolak. Aktifkan GPS untuk tampil di radar.'
+                    : 'Gagal mengambil lokasi GPS.'
+                )
+              );
+            },
+            { enableHighAccuracy: true, timeout: 12000, maximumAge: 15000 }
+          );
+        });
+      }
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : 'Gagal mengubah pengaturan radar.'
+      );
+    } finally {
+      setSavingRadarPrivacy(false);
+    }
+  };
+
+  const handleUnblock = async (targetUid: string) => {
+    setBusyBlockedUid(targetUid);
+    setErrorMessage(null);
     try {
       await unblockUser(user.uid, targetUid);
-      const nextBlocked = (user.blockedUsers || []).filter((id) => id !== targetUid);
-      onProfileUpdated({ blockedUsers: nextBlocked });
+      setStatusMessage(t.userUnblocked);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : t.errBlockActionFailed);
+      setErrorMessage(err instanceof Error ? err.message : t.unblockFailed);
     } finally {
-      setUnblockingUid(null);
+      setBusyBlockedUid(null);
     }
   };
 
   const handleConfirmDeleteAccount = async (e: React.FormEvent) => {
     e.preventDefault();
-    setDeleteError(null);
-
-    if (!deletePassword) {
-      setDeleteError(t.deleteModalPasswordRequired);
+    if (!deletePassword.trim()) {
+      setDeleteError(t.enterPasswordConfirm);
       return;
     }
 
     setDeletingAccount(true);
+    setDeleteError(null);
     try {
       await permanentlyDeleteAccount(user, deletePassword);
-      setDeleteModalOpen(false);
+      setShowDeleteConfirm(false);
       onAccountDeleted();
     } catch (err) {
       const code = (err as { code?: string })?.code || '';
-      if (
-        code === 'auth/wrong-password' ||
-        code === 'auth/invalid-credential' ||
-        code === 'auth/invalid-login-credentials'
-      ) {
-        setDeleteError(t.deleteModalWrongPassword);
-      } else if (code === 'auth/too-many-requests') {
-        setDeleteError(t.authErrTooManyRequests);
+      if (code === 'auth/wrong-password' || code === 'auth/invalid-credential') {
+        setDeleteError(t.wrongPasswordError);
+      } else if (code === 'auth/requires-recent-login') {
+        setDeleteError(t.recentLoginRequired);
       } else {
-        setDeleteError(err instanceof Error ? err.message : t.deleteModalFailed);
+        setDeleteError(err instanceof Error ? err.message : t.deleteAccountFailed);
       }
     } finally {
       setDeletingAccount(false);
     }
   };
 
-  const hasChanges =
-    displayName.trim() !== user.displayName || about.trim() !== user.about;
-
-  const languageOptions: { value: LanguagePreference; label: string }[] = [
-    { value: 'auto', label: t.languageAutoOption },
-    { value: 'id', label: t.languageIdOption },
-    { value: 'en', label: t.languageEnOption },
-  ];
-
   return (
-    <div
-      className="fixed inset-0 z-50 flex"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="profil-saya-title"
-    >
-      {/* Backdrop */}
+    <div className="fixed inset-0 z-40 flex justify-start">
       <div
-        className="fixed inset-0 bg-black/35 backdrop-blur-[1px] transition-opacity"
+        className="fixed inset-0 bg-black/40 backdrop-blur-[1px]"
         onClick={onClose}
-        aria-hidden="true"
       />
 
-      {/* Left Slide-Over Drawer */}
-      <aside className="relative z-10 w-full max-w-[420px] bg-[#F0F2F5] h-full flex flex-col shadow-2xl border-r border-black/10">
-        {/* Drawer Header */}
-        <header className="bg-[#008069] text-white px-4 pt-6 pb-4 flex items-center justify-between shrink-0">
+      <aside className="relative z-10 w-full max-w-md bg-white h-full shadow-2xl flex flex-col overflow-hidden">
+        <header className="bg-[#008069] text-white px-4 py-4 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={onClose}
               aria-label={t.closeProfile}
-              className="w-11 h-11 -ml-2 rounded-full flex items-center justify-center hover:bg-white/15 transition-colors cursor-pointer"
+              className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-white/15 transition-colors cursor-pointer"
             >
-              <ArrowLeft className="w-5 h-5" />
+              <X className="w-5 h-5" />
             </button>
-            <h2 id="profil-saya-title" className="font-display text-lg font-semibold">
-              {t.profileTitle}
-            </h2>
+            <h2 className="font-display text-lg font-bold">{t.profileAndPin}</h2>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t.close}
-            className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-white/15 transition-colors cursor-pointer md:hidden"
-          >
-            <X className="w-5 h-5" />
-          </button>
         </header>
 
-        {/* Scrollable Content */}
-        <div className="flex-1 overflow-y-auto ssm-scroll p-4 space-y-4">
-          {/* Avatar Summary with 150x150px Camera Upload */}
-          <div className="flex flex-col items-center py-3">
-            <div className="relative">
+        <div className="flex-1 overflow-y-auto p-5 space-y-6 ssm-scroll">
+          {/* Avatar & Photo Upload */}
+          <div className="flex flex-col items-center text-center">
+            <div className="relative group">
               <Avatar
-                name={user.displayName}
+                name={displayName || user.displayName}
                 color={user.avatarColor}
                 photoURL={user.photoURL}
                 size="xl"
               />
               <button
                 type="button"
-                onClick={() => avatarFileInputRef.current?.click()}
+                onClick={() => fileInputRef.current?.click()}
                 disabled={uploadingPhoto}
-                aria-label={t.changeProfilePhoto}
-                title={t.changeProfilePhoto}
-                className="absolute -bottom-1 -right-1 w-9 h-9 rounded-full bg-[#008069] hover:bg-[#006B57] text-white border-2 border-[#F0F2F5] shadow-md flex items-center justify-center transition-colors cursor-pointer disabled:opacity-70"
+                aria-label={t.changePhoto}
+                title={t.changePhoto}
+                className="w-10 h-10 rounded-full bg-[#008069] hover:bg-[#006B57] disabled:opacity-60 text-white shadow-md border-2 border-white flex items-center justify-center transition-colors cursor-pointer"
               >
                 {uploadingPhoto ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -304,98 +336,250 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
                 )}
               </button>
               <input
-                ref={avatarFileInputRef}
+                ref={fileInputRef}
                 type="file"
                 accept="image/*"
                 onChange={handlePhotoSelected}
                 className="hidden"
               />
             </div>
-            <p className="mt-3 font-display text-base font-bold text-[#111B21]">
-              {user.displayName}
-            </p>
-            <p className="text-xs text-[#667781] mt-0.5">{user.about || t.defaultAbout}</p>
-            {uploadingPhoto && (
-              <p className="text-xs text-[#008069] font-medium mt-1.5">{t.photoUpdating}</p>
-            )}
-            {photoMsg && (
-              <p className="text-xs text-[#008069] font-semibold mt-1.5">{photoMsg}</p>
-            )}
-            {photoErr && (
-              <p className="text-xs text-red-600 font-medium mt-1.5">{photoErr}</p>
-            )}
+            <p className="text-[11px] text-[#667781] mt-2">{t.photoHint}</p>
+            <p className="text-xs text-[#667781] mt-1">{user.email}</p>
           </div>
 
-          {/* Kartu PIN & QR Code */}
-          <section className="bg-white rounded-2xl border border-black/5 p-5 shadow-xs text-center">
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="font-display text-sm font-bold text-[#111B21]">
-                {t.pinQrCardTitle}
-              </h3>
-              <span className="text-xs text-[#667781]">{t.myPinLabel}</span>
+          {/* PIN & QR Card */}
+          <div className="bg-[#F0F2F5] rounded-2xl p-4 border border-[#E2E6E9] space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#54656F]">
+                  {t.myPinLabel}
+                </p>
+                <p className="font-mono-pin text-lg font-bold text-[#008069] tracking-wider mt-0.5">
+                  {user.pin}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleCopyPin}
+                className="px-3.5 py-2 rounded-xl bg-white hover:bg-[#F7F9F8] border border-[#D1D7DB] text-xs font-semibold text-[#111B21] flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer min-h-[38px]"
+              >
+                {copied ? (
+                  <>
+                    <Check className="w-4 h-4 text-[#008069]" />
+                    <span className="text-[#008069]">{t.copied}</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-4 h-4 text-[#54656F]" />
+                    <span>{t.copyPin}</span>
+                  </>
+                )}
+              </button>
             </div>
 
-            <div className="inline-flex p-4 rounded-2xl bg-white border border-[#E6ECE9] shadow-2xs">
+            <div className="bg-white rounded-xl p-4 flex flex-col items-center justify-center border border-[#E6ECE9]">
               <QRCodeSVG
                 value={user.pin}
-                size={168}
-                level="M"
-                fgColor="#111B21"
+                size={156}
                 bgColor="#FFFFFF"
-                includeMargin={false}
+                fgColor="#111B21"
+                level="M"
               />
+              <p className="text-[11px] text-[#667781] mt-2.5 text-center">
+                {t.qrShareHint}
+              </p>
             </div>
+          </div>
 
-            <div className="mt-4">
-              <p className="text-xs text-[#667781] mb-1">{t.pin10CharLabel}</p>
-              <p className="font-mono-pin text-xl font-bold tracking-[0.18em] text-[#008069] select-all">
-                {user.pin}
+          {/* Language Selector Card */}
+          <div className="bg-[#F8F9FA] rounded-2xl p-4 border border-[#E2E6E9] space-y-2.5">
+            <p className="text-xs font-semibold text-[#111B21]">{t.languageLabel}</p>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setLanguage('id')}
+                className={`py-2 px-3 rounded-xl text-xs font-semibold border transition-colors cursor-pointer min-h-[40px] ${
+                  language === 'id'
+                    ? 'bg-[#008069] text-white border-[#008069]'
+                    : 'bg-white text-[#111B21] border-[#D1D7DB] hover:bg-[#F0F2F5]'
+                }`}
+              >
+                {t.indonesian}
+              </button>
+              <button
+                type="button"
+                onClick={() => setLanguage('en')}
+                className={`py-2 px-3 rounded-xl text-xs font-semibold border transition-colors cursor-pointer min-h-[40px] ${
+                  language === 'en'
+                    ? 'bg-[#008069] text-white border-[#008069]'
+                    : 'bg-white text-[#111B21] border-[#D1D7DB] hover:bg-[#F0F2F5]'
+                }`}
+              >
+                {t.english}
+              </button>
+            </div>
+          </div>
+
+          {/* Privacy Settings Card (Radar 25 KM + Blocked Users) */}
+          <div className="bg-[#F8F9FA] rounded-2xl p-4 border border-[#E2E6E9] space-y-3.5">
+            <div className="flex items-center gap-2">
+              <Lock className="w-4 h-4 text-[#008069]" />
+              <p className="text-xs font-bold text-[#111B21]">
+                Pengaturan Privasi
               </p>
             </div>
 
-            <button
-              type="button"
-              onClick={handleCopyPin}
-              className={`mt-4 w-full py-2.5 px-4 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer min-h-[44px] ${
-                copied
-                  ? 'bg-[#D9FDD3] text-[#005C4B] border border-[#008069]/25'
-                  : 'bg-[#008069] hover:bg-[#006B57] text-white'
-              }`}
-            >
-              {copied ? (
-                <>
-                  <Check className="w-4 h-4" />
-                  <span>{t.copiedPin}</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="w-4 h-4" />
-                  <span>{t.copyPin}</span>
-                </>
-              )}
-            </button>
-          </section>
+            {/* Menu Pilihan Sembunyikan Saya dari Radar */}
+            <div className="bg-white rounded-xl p-3 border border-[#E6ECE9] flex items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-lg bg-[#F0F2F5] text-[#008069] flex items-center justify-center shrink-0 mt-0.5">
+                  {hideFromRadar ? (
+                    <EyeOff className="w-4 h-4" />
+                  ) : (
+                    <Radar className="w-4 h-4" />
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-[#111B21]">
+                    Sembunyikan Saya dari Radar
+                  </p>
+                  <p className="text-[11px] text-[#667781] leading-snug mt-0.5">
+                    {hideFromRadar
+                      ? 'Aktif: lokasi & profil Anda tidak muncul di pencarian radar 25 KM.'
+                      : 'Nonaktif: Anda dapat ditemukan dalam radius 25 KM saat radar aktif.'}
+                  </p>
+                </div>
+              </div>
 
-          {/* Editable Profile Fields */}
-          <form
-            onSubmit={handleSave}
-            className="bg-white rounded-2xl border border-black/5 p-5 shadow-xs space-y-4"
-          >
+              <button
+                type="button"
+                role="switch"
+                aria-checked={hideFromRadar}
+                aria-label="Sembunyikan Saya dari Radar"
+                disabled={savingRadarPrivacy}
+                onClick={() => void handleToggleHideFromRadar()}
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer shrink-0 min-h-[34px] flex items-center gap-1 ${
+                  hideFromRadar
+                    ? 'bg-[#008069] hover:bg-[#006B57] text-white'
+                    : 'border border-[#D1D7DB] bg-[#F0F2F5] hover:bg-[#E4E7EB] text-[#111B21]'
+                }`}
+              >
+                {savingRadarPrivacy ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : hideFromRadar ? (
+                  'Disembunyikan'
+                ) : (
+                  'Sembunyikan'
+                )}
+              </button>
+            </div>
+
+            {/* Blocked Users List */}
+            <div className="space-y-2 pt-1">
+              <div className="flex items-center gap-1.5">
+                <ShieldBan className="w-3.5 h-3.5 text-[#54656F]" />
+                <p className="text-xs font-semibold text-[#111B21]">
+                  {t.blockedUsersTitle} ({blockedUsers.length})
+                </p>
+              </div>
+              {blockedUsers.length === 0 ? (
+                <p className="text-xs text-[#667781]">{t.noBlockedUsers}</p>
+              ) : (
+                <div className="space-y-2">
+                  {blockedUsers.map((bUid) => {
+                    const info = blockedDetailsMap.get(bUid) || {
+                      name: t.ssmUserFallback,
+                      pin: bUid,
+                    };
+                    return (
+                      <div
+                        key={bUid}
+                        className="bg-white rounded-xl p-2.5 border border-[#E6ECE9] flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-[#111B21] truncate">
+                            {info.name}
+                          </p>
+                          <p className="text-[11px] text-[#667781] font-mono-pin truncate">
+                            {info.pin}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={busyBlockedUid === bUid}
+                          onClick={() => void handleUnblock(bUid)}
+                          className="px-3 py-1.5 rounded-lg bg-[#F0F2F5] hover:bg-[#E4E7EB] text-xs font-semibold text-[#008069] flex items-center gap-1 cursor-pointer shrink-0"
+                        >
+                          <UserCheck className="w-3.5 h-3.5" />
+                          <span>{t.unblock}</span>
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Push Notification Status Card */}
+          <div className="bg-[#F8F9FA] rounded-2xl p-4 border border-[#E2E6E9] space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Bell className="w-4 h-4 text-[#008069]" />
+                <p className="text-xs font-semibold text-[#111B21]">{t.pushNotifTitle}</p>
+              </div>
+              {pushStatus.state === 'error' && (
+                <button
+                  type="button"
+                  onClick={onRetryPushSetup}
+                  className="px-2.5 py-1 rounded-lg bg-[#008069] hover:bg-[#006B57] text-white text-[11px] font-semibold cursor-pointer"
+                >
+                  {t.retryPushBtn}
+                </button>
+              )}
+            </div>
+
+            {pushStatus.state === 'active' && (
+              <p className="text-xs text-[#008069] font-medium">
+                {pushStatus.source === 'appmint'
+                  ? t.pushStatusAppMintActive
+                  : t.pushStatusWebActive}
+              </p>
+            )}
+            {pushStatus.state === 'registering' && (
+              <p className="text-xs text-[#54656F]">{t.pushStatusRegistering}</p>
+            )}
+            {pushStatus.state === 'idle' && (
+              <p className="text-xs text-[#667781]">{t.pushStatusIdle}</p>
+            )}
+            {pushStatus.state === 'error' && (
+              <div className="space-y-1">
+                <p className="text-xs text-red-600 font-medium">{t.pushStatusFailed}</p>
+                {pushStatus.errorDetail && (
+                  <p className="text-[11px] text-red-700 bg-red-50 border border-red-200 rounded-lg px-2.5 py-1.5 break-all font-mono-pin">
+                    {pushStatus.errorDetail}
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Edit Display Name & Status */}
+          <form onSubmit={handleSave} className="space-y-4">
             <div>
               <label
                 htmlFor="profile-display-name"
-                className="flex items-center gap-1.5 text-xs font-semibold text-[#008069] mb-1.5"
+                className="block text-xs font-semibold text-[#3B4A54] mb-1.5"
               >
-                <Pencil className="w-3.5 h-3.5" />
-                <span>{t.displayNameLabel}</span>
+                {t.displayNameLabel}
               </label>
               <input
                 id="profile-display-name"
                 type="text"
+                required
+                maxLength={60}
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
-                maxLength={60}
-                required
                 className="w-full px-3.5 py-2.5 rounded-xl border border-[#D1D7DB] text-sm text-[#111B21] focus:outline-none focus:border-[#008069] focus:ring-2 focus:ring-[#008069]/15 min-h-[44px]"
               />
             </div>
@@ -403,282 +587,138 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
             <div>
               <label
                 htmlFor="profile-about"
-                className="flex items-center gap-1.5 text-xs font-semibold text-[#008069] mb-1.5"
+                className="block text-xs font-semibold text-[#3B4A54] mb-1.5"
               >
-                <Pencil className="w-3.5 h-3.5" />
-                <span>{t.aboutLabel}</span>
+                {t.aboutStatusLabel}
               </label>
-              <input
+              <textarea
                 id="profile-about"
-                type="text"
+                rows={2}
+                maxLength={160}
                 value={about}
                 onChange={(e) => setAbout(e.target.value)}
-                maxLength={160}
-                placeholder={t.defaultAbout}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-[#D1D7DB] text-sm text-[#111B21] focus:outline-none focus:border-[#008069] focus:ring-2 focus:ring-[#008069]/15 min-h-[44px]"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[#D1D7DB] text-sm text-[#111B21] focus:outline-none focus:border-[#008069] focus:ring-2 focus:ring-[#008069]/15 resize-none"
               />
             </div>
 
-            {errorMsg && (
-              <p className="text-xs text-red-600 font-medium">{errorMsg}</p>
+            {statusMessage && (
+              <p className="text-xs text-[#008069] font-medium bg-[#E7F6F2] px-3 py-2 rounded-xl">
+                {statusMessage}
+              </p>
             )}
-            {saveMessage && (
-              <p className="text-xs text-[#008069] font-semibold">{saveMessage}</p>
+            {errorMessage && (
+              <p className="text-xs text-red-600 font-medium bg-red-50 px-3 py-2 rounded-xl">
+                {errorMessage}
+              </p>
             )}
 
             <button
               type="submit"
-              disabled={saving || !hasChanges}
-              className="w-full py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] disabled:bg-[#D1D7DB] disabled:text-[#667781] text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:cursor-not-allowed min-h-[44px]"
+              disabled={saving}
+              className="w-full py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] disabled:opacity-60 text-white text-sm font-semibold transition-colors cursor-pointer min-h-[44px]"
             >
-              <Save className="w-4 h-4" />
-              <span>{saving ? t.saving : t.saveChanges}</span>
+              {saving ? t.savingProfile : t.saveChanges}
             </button>
           </form>
 
-          {/* Language Settings */}
-          <section className="bg-white rounded-2xl border border-black/5 p-5 shadow-xs space-y-3">
-            <div className="flex items-center gap-2">
-              <Globe className="w-4 h-4 text-[#008069]" />
-              <h3 className="font-display text-sm font-bold text-[#111B21]">
-                {t.languageSectionTitle}
-              </h3>
-            </div>
-            <p className="text-xs text-[#667781]">{t.languageSectionDesc}</p>
+          {/* Logout & Danger Zone */}
+          <div className="pt-4 border-t border-[#E6ECE9] space-y-2.5">
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-full py-2.5 px-4 rounded-xl border border-[#D1D7DB] hover:bg-[#F0F2F5] text-sm font-semibold text-[#111B21] flex items-center justify-center gap-2 transition-colors cursor-pointer min-h-[44px]"
+            >
+              <LogOut className="w-4 h-4 text-[#54656F]" />
+              <span>{t.closeDrawer}</span>
+            </button>
 
-            <div className="space-y-2" role="radiogroup" aria-label={t.languageSectionTitle}>
-              {languageOptions.map((opt) => {
-                const isSelected = preference === opt.value;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    role="radio"
-                    aria-checked={isSelected}
-                    onClick={() => setPreference(opt.value)}
-                    className={`w-full px-3.5 py-2.5 rounded-xl border text-left text-sm font-medium flex items-center justify-between gap-2 transition-colors cursor-pointer min-h-[44px] ${
-                      isSelected
-                        ? 'border-[#008069] bg-[#008069]/8 text-[#005C4B] font-semibold'
-                        : 'border-[#E6ECE9] bg-white hover:bg-[#F7F9F8] text-[#111B21]'
-                    }`}
-                  >
-                    <span>{opt.label}</span>
-                    {isSelected && <Check className="w-4 h-4 text-[#008069] shrink-0" />}
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-
-          {/* Blocked Users Management */}
-          <section className="bg-white rounded-2xl border border-black/5 p-5 shadow-xs space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Ban className="w-4 h-4 text-[#54656F]" />
-                <h3 className="font-display text-sm font-bold text-[#111B21]">
-                  {t.blockedUsersTitle}
-                </h3>
-              </div>
-              <span className="font-mono-pin text-xs text-[#667781]">
-                {blockedContactList.length}
-              </span>
-            </div>
-
-            {blockedContactList.length === 0 ? (
-              <p className="text-xs text-[#667781]">{t.blockedUsersEmpty}</p>
-            ) : (
-              <div className="divide-y divide-[#F0F2F5]">
-                {blockedContactList.map((contact) => (
-                  <div
-                    key={contact.uid}
-                    className="py-2.5 flex items-center justify-between gap-3"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <Avatar
-                        name={contact.displayName}
-                        color={contact.avatarColor}
-                        photoURL={contact.photoURL}
-                        size="sm"
-                      />
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold text-[#111B21] truncate">
-                          {contact.displayName}
-                        </p>
-                        <p className="font-mono-pin text-[11px] text-[#667781] truncate">
-                          {contact.pin}
-                        </p>
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => handleUnblockFromList(contact.uid)}
-                      disabled={unblockingUid === contact.uid}
-                      className="px-3 py-1.5 rounded-lg border border-[#008069]/30 bg-[#008069]/8 hover:bg-[#008069]/15 text-[#008069] text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 min-h-[38px]"
-                    >
-                      <ShieldOff className="w-3.5 h-3.5" />
-                      <span>
-                        {unblockingUid === contact.uid ? t.unblockingBtn : t.unblockBtn}
-                      </span>
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-
-
-
-          {/* Read-only Registered Email */}
-          <div className="bg-white rounded-2xl border border-black/5 p-4 shadow-xs">
-            <div className="flex items-center gap-2 text-xs font-semibold text-[#667781] mb-1">
-              <Mail className="w-3.5 h-3.5" />
-              <span>{t.privateEmailTitle}</span>
-            </div>
-            <p className="text-sm text-[#111B21] break-all">{user.email}</p>
-            <p className="text-xs text-[#667781] mt-1">{t.privateEmailNote}</p>
-          </div>
-
-          {/* Delete Account Danger Zone */}
-          <section className="bg-white rounded-2xl border border-red-200 p-5 shadow-xs space-y-3">
-            <div className="flex items-center gap-2 text-red-700">
-              <AlertTriangle className="w-4 h-4 shrink-0" />
-              <h3 className="font-display text-sm font-bold">{t.dangerZoneTitle}</h3>
-            </div>
-            <p className="text-xs text-[#54656F] leading-relaxed">
-              {t.deleteAccountDesc}
-            </p>
             <button
               type="button"
               onClick={() => {
                 setDeleteError(null);
                 setDeletePassword('');
-                setDeleteModalOpen(true);
+                setShowDeleteConfirm(true);
               }}
-              className="w-full py-2.5 px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer min-h-[44px]"
+              className="w-full py-2.5 px-4 rounded-xl border border-red-200 bg-red-50/60 hover:bg-red-50 text-sm font-semibold text-red-600 flex items-center justify-center gap-2 transition-colors cursor-pointer min-h-[44px]"
             >
               <Trash2 className="w-4 h-4" />
-              <span>{t.deleteAccountBtn}</span>
+              <span>{t.deleteAccountPermanent}</span>
             </button>
-          </section>
+          </div>
         </div>
       </aside>
 
-      {/* Permanent Account Deletion Confirmation Modal */}
-      {deleteModalOpen && (
-        <div
-          className="fixed inset-0 z-[60] flex items-center justify-center p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="delete-account-modal-title"
-        >
+      {/* Permanent Account Deletion Modal */}
+      {showDeleteConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div
-            className="fixed inset-0 bg-black/55 backdrop-blur-xs"
-            onClick={() => {
-              if (!deletingAccount) setDeleteModalOpen(false);
-            }}
-            aria-hidden="true"
+            className="fixed inset-0 bg-black/55 backdrop-blur-[1px]"
+            onClick={() => !deletingAccount && setShowDeleteConfirm(false)}
           />
-
-          <div className="relative z-10 w-full max-w-md bg-white rounded-2xl shadow-2xl border border-red-100 overflow-hidden">
-            <div className="bg-red-600 text-white px-5 py-4 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
+          <form
+            onSubmit={handleConfirmDeleteAccount}
+            className="relative z-10 w-full max-w-sm bg-white rounded-2xl shadow-2xl border border-red-100 p-5 space-y-4"
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-red-100 text-red-600 flex items-center justify-center shrink-0">
                 <AlertTriangle className="w-5 h-5" />
-                <h3
-                  id="delete-account-modal-title"
-                  className="font-display text-base font-bold"
-                >
-                  {t.deleteModalTitle}
-                </h3>
               </div>
+              <div>
+                <h3 className="font-display text-base font-bold text-[#111B21]">
+                  {t.deleteAccountTitle}
+                </h3>
+                <p className="text-xs text-[#54656F] mt-1 leading-relaxed">
+                  {t.deleteAccountWarning}
+                </p>
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="delete-account-password"
+                className="block text-xs font-semibold text-[#3B4A54] mb-1.5"
+              >
+                {t.currentPasswordLabel}
+              </label>
+              <input
+                id="delete-account-password"
+                type="password"
+                required
+                value={deletePassword}
+                onChange={(e) => setDeletePassword(e.target.value)}
+                placeholder={t.enterPasswordPlaceholder}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[#D1D7DB] text-sm text-[#111B21] focus:outline-none focus:border-red-500 focus:ring-2 focus:ring-red-500/15 min-h-[44px]"
+              />
+            </div>
+
+            {deleteError && (
+              <p className="text-xs text-red-600 font-medium bg-red-50 px-3 py-2 rounded-xl">
+                {deleteError}
+              </p>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-1">
               <button
                 type="button"
                 disabled={deletingAccount}
-                onClick={() => setDeleteModalOpen(false)}
-                aria-label={t.close}
-                className="w-9 h-9 -mr-1.5 rounded-full flex items-center justify-center hover:bg-white/15 cursor-pointer"
+                onClick={() => setShowDeleteConfirm(false)}
+                className="px-4 py-2.5 rounded-xl border border-[#D1D7DB] text-xs font-semibold text-[#111B21] hover:bg-[#F0F2F5] cursor-pointer min-h-[40px]"
               >
-                <X className="w-5 h-5" />
+                {t.cancel}
+              </button>
+              <button
+                type="submit"
+                disabled={deletingAccount}
+                className="px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer min-h-[40px]"
+              >
+                {deletingAccount && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>{deletingAccount ? t.deletingAccount : t.confirmDeleteAccount}</span>
               </button>
             </div>
-
-            <form onSubmit={handleConfirmDeleteAccount} className="p-5 space-y-4">
-              <p className="text-sm text-[#3B4A54] leading-relaxed">
-                {t.deleteModalWarning}
-              </p>
-
-              <div>
-                <label
-                  htmlFor="delete-account-password"
-                  className="block text-xs font-semibold text-[#3B4A54] mb-1.5"
-                >
-                  {t.deleteModalPasswordLabel}
-                </label>
-                <div className="relative">
-                  <input
-                    id="delete-account-password"
-                    type={showDeletePassword ? 'text' : 'password'}
-                    value={deletePassword}
-                    onChange={(e) => setDeletePassword(e.target.value)}
-                    placeholder={t.deleteModalPasswordPlaceholder}
-                    autoComplete="current-password"
-                    required
-                    className="w-full pl-3.5 pr-11 py-2.5 rounded-xl border border-[#D1D7DB] text-sm text-[#111B21] focus:outline-none focus:border-red-500 focus:ring-2 focus:ring-red-500/15 min-h-[44px]"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowDeletePassword((prev) => !prev)}
-                    aria-label={
-                      showDeletePassword ? t.authHidePassword : t.authShowPassword
-                    }
-                    className="absolute right-1.5 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center text-[#667781] hover:text-[#111B21] rounded-lg cursor-pointer"
-                  >
-                    {showDeletePassword ? (
-                      <EyeOff className="w-4 h-4" />
-                    ) : (
-                      <Eye className="w-4 h-4" />
-                    )}
-                  </button>
-                </div>
-              </div>
-
-              {deleteError && (
-                <div className="rounded-xl bg-red-50 border border-red-200 p-3 text-xs text-red-700">
-                  {deleteError}
-                </div>
-              )}
-
-              <div className="flex items-center justify-end gap-2.5 pt-1">
-                <button
-                  type="button"
-                  disabled={deletingAccount}
-                  onClick={() => setDeleteModalOpen(false)}
-                  className="px-4 py-2.5 rounded-xl border border-[#D1D7DB] bg-white hover:bg-[#F0F2F5] text-sm font-semibold text-[#111B21] cursor-pointer min-h-[44px]"
-                >
-                  {t.cancel}
-                </button>
-                <button
-                  type="submit"
-                  disabled={deletingAccount || !deletePassword}
-                  className="px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white text-sm font-semibold flex items-center gap-2 cursor-pointer min-h-[44px]"
-                >
-                  {deletingAccount ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>{t.deleteModalDeleting}</span>
-                    </>
-                  ) : (
-                    <>
-                      <Trash2 className="w-4 h-4" />
-                      <span>{t.deleteModalConfirmBtn}</span>
-                    </>
-                  )}
-                </button>
-              </div>
-            </form>
-          </div>
+          </form>
         </div>
       )}
     </div>
   );
 };
+```[cite: 36]

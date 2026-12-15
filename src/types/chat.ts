@@ -92,6 +92,9 @@ export interface UserProfile {
   pushTopic?: string | null;
   isOnline: boolean;
   lastSeen: Timestamp | null;
+  lat?: number | null;
+  lng?: number | null;
+  locationUpdatedAt?: number | null;
 }
 
 export interface PinDirectoryEntry {
@@ -106,10 +109,6 @@ export interface PinDirectoryEntry {
   lat?: number | null;
   lng?: number | null;
   locationUpdatedAt?: number | null;
-}
-
-export interface NearbyUserEntry extends PinDirectoryEntry {
-  distanceKm: number;
 }
 
 export interface ChatParticipantDetail {
@@ -179,7 +178,7 @@ export interface StoryGroup {
 }
 
 export type GameInviteStatus = 'pending' | 'playing' | 'finished' | 'declined';
-export type GameInviteType = 'tictactoe' | 'petbattle' | 'snakesladders';
+export type GameInviteType = 'tictactoe' | 'petbattle';
 export type TicTacToeCell = '' | 'X' | 'O';
 export type TicTacToeWinner = null | 'X' | 'O' | 'draw';
 
@@ -228,7 +227,7 @@ export interface GameInvite {
   playerX?: string;
   playerO?: string;
   turn: string;
-  winner: TicTacToeWinner | string | null;
+  winner: TicTacToeWinner | string;
   player1Pet?: BattlePetSnapshot;
   player2Pet?: BattlePetSnapshot | null;
   hp1?: number;
@@ -239,13 +238,6 @@ export interface GameInvite {
   defending2?: boolean;
   lastAction?: PetBattleLastAction | null;
   lastLog?: string;
-  // Snakes & Ladders fields
-  slPos1?: number;
-  slPos2?: number;
-  slLastDice?: number | null;
-  slLastRollerUid?: string | null;
-  slMoveSeq?: number;
-  slLog?: string;
   createdAt: Timestamp | null;
 }
 

@@ -214,6 +214,34 @@ export async function updatePresence(
   }
 }
 
+export async function updateMyNearbyLocation(
+  pin: string,
+  coords: { lat: number; lng: number } | null
+): Promise<void> {
+  if (!pin) return;
+  const dirRef = doc(db, 'pinDirectory', pin);
+  if (coords) {
+    await setDoc(
+      dirRef,
+      {
+        lat: coords.lat,
+        lng: coords.lng,
+        locationUpdatedAt: Date.now(),
+      },
+      { merge: true }
+    );
+  } else {
+    await setDoc(
+      dirRef,
+      {
+        lat: null,
+        lng: null,
+        locationUpdatedAt: null,
+      },
+      { merge: true }
+    );
+  }
+}
 export async function saveUserFcmToken(uid: string, fcmToken: string): Promise<void> {
   const cleanToken = fcmToken.trim();
   if (!uid || !cleanToken) return;

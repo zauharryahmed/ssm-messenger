@@ -11,6 +11,7 @@ export interface Translations {
   cancel: string;
   save: string;
   saving: string;
+  savingProfile: string;
   delete: string;
   reply: string;
   search: string;
@@ -23,6 +24,8 @@ export interface Translations {
   minutesAgo: string;
   hoursAgo: string;
   processing: string;
+  copied: string;
+  ssmUserFallback: string;
 
   // Error boundary
   errConnectionTitle: string;
@@ -100,41 +103,63 @@ export interface Translations {
 
   // Profile Drawer & Settings
   profileTitle: string;
+  profileAndPin: string;
   closeProfile: string;
+  closeDrawer: string;
   defaultAbout: string;
   changeProfilePhoto: string;
+  changePhoto: string;
+  photoHint: string;
+  chooseImageFile: string;
   photoUpdating: string;
   photoUpdated: string;
+  photoUpdatedSuccess: string;
   photoUpdateErr: string;
+  photoUploadFailed: string;
   pinQrCardTitle: string;
   myPinLabel: string;
   pin10CharLabel: string;
   copyPin: string;
   copiedPin: string;
+  qrShareHint: string;
   displayNameLabel: string;
   aboutLabel: string;
+  aboutStatusLabel: string;
   displayNameRequired: string;
   profileSaved: string;
+  profileUpdatedSuccess: string;
   profileSaveErr: string;
+  profileUpdateFailed: string;
   saveChanges: string;
   languageSectionTitle: string;
   languageSectionDesc: string;
+  languageLabel: string;
   languageAutoOption: string;
   languageIdOption: string;
   languageEnOption: string;
+  indonesian: string;
+  english: string;
   blockedUsersTitle: string;
   blockedUsersEmpty: string;
+  noBlockedUsers: string;
   unblockBtn: string;
+  unblock: string;
   unblockingBtn: string;
+  userUnblocked: string;
+  unblockFailed: string;
   privateEmailTitle: string;
   privateEmailNote: string;
   pushStatusTitle: string;
+  pushNotifTitle: string;
   pushStatusActive: string;
+  pushStatusWebActive: string;
   pushStatusAppMintActive: string;
   pushStatusRegistering: string;
   pushStatusError: string;
+  pushStatusFailed: string;
   pushStatusIdle: string;
   pushStatusRetryBtn: string;
+  retryPushBtn: string;
   pushStatusTokenLabel: string;
   pushDebugTitle: string;
   pushDebugBridgeLabel: string;
@@ -150,16 +175,27 @@ export interface Translations {
   testNativeNotifBtn: string;
   dangerZoneTitle: string;
   deleteAccountBtn: string;
+  deleteAccountPermanent: string;
   deleteAccountDesc: string;
   deleteModalTitle: string;
+  deleteAccountTitle: string;
   deleteModalWarning: string;
+  deleteAccountWarning: string;
   deleteModalPasswordLabel: string;
+  currentPasswordLabel: string;
   deleteModalPasswordPlaceholder: string;
+  enterPasswordPlaceholder: string;
   deleteModalConfirmBtn: string;
+  confirmDeleteAccount: string;
   deleteModalDeleting: string;
+  deletingAccount: string;
   deleteModalPasswordRequired: string;
+  enterPasswordConfirm: string;
   deleteModalWrongPassword: string;
+  wrongPasswordError: string;
+  recentLoginRequired: string;
   deleteModalFailed: string;
+  deleteAccountFailed: string;
 
   // Add Contact Modal
   closeModal: string;
@@ -235,6 +271,7 @@ const id: Translations = {
   cancel: 'Batal',
   save: 'Simpan',
   saving: 'Menyimpan...',
+  savingProfile: 'Menyimpan profil...',
   delete: 'Hapus',
   reply: 'Balas',
   search: 'Cari',
@@ -247,6 +284,8 @@ const id: Translations = {
   minutesAgo: '{n}m lalu',
   hoursAgo: '{n}j lalu',
   processing: 'Memproses...',
+  copied: 'Tersalin!',
+  ssmUserFallback: 'Pengguna SSM',
 
   errConnectionTitle: 'Koneksi SSM Terganggu',
   errFirestorePermission:
@@ -329,41 +368,63 @@ const id: Translations = {
   storyNextLabel: 'Status berikutnya',
 
   profileTitle: 'Profil & Pengaturan',
+  profileAndPin: 'Profil & PIN Saya',
   closeProfile: 'Tutup Profil Saya',
+  closeDrawer: 'Tutup Panel',
   defaultAbout: 'Ada di SSM!',
   changeProfilePhoto: 'Ubah foto profil',
+  changePhoto: 'Ubah foto profil',
+  photoHint: 'Ketuk ikon kamera untuk mengganti foto profil (otomatis dikompresi).',
+  chooseImageFile: 'Pilih berkas gambar yang valid.',
   photoUpdating: 'Mengompresi & menyimpan foto...',
   photoUpdated: 'Foto profil diperbarui.',
+  photoUpdatedSuccess: 'Foto profil berhasil diperbarui.',
   photoUpdateErr: 'Gagal memperbarui foto profil.',
+  photoUploadFailed: 'Gagal mengunggah foto profil.',
   pinQrCardTitle: 'Kartu PIN & QR Code',
   myPinLabel: 'PIN Saya',
   pin10CharLabel: 'PIN SSM 10 Karakter',
   copyPin: 'Salin PIN',
   copiedPin: 'Tersalin!',
+  qrShareHint: 'Bagikan PIN atau QR Code ini agar teman dapat menambahkan Anda.',
   displayNameLabel: 'Nama Tampilan',
   aboutLabel: 'Info / Status',
+  aboutStatusLabel: 'Info / Status',
   displayNameRequired: 'Nama tampilan tidak boleh kosong.',
   profileSaved: 'Profil berhasil diperbarui.',
+  profileUpdatedSuccess: 'Profil berhasil diperbarui.',
   profileSaveErr: 'Gagal menyimpan profil.',
+  profileUpdateFailed: 'Gagal memperbarui profil.',
   saveChanges: 'Simpan Perubahan',
   languageSectionTitle: 'Bahasa Aplikasi',
   languageSectionDesc: 'Pilih bahasa antarmuka atau ikuti pengaturan perangkat Anda.',
+  languageLabel: 'Bahasa Antarmuka',
   languageAutoOption: 'Ikuti Bahasa Perangkat (Otomatis)',
   languageIdOption: 'Bahasa Indonesia',
   languageEnOption: 'English',
+  indonesian: 'Bahasa Indonesia',
+  english: 'English',
   blockedUsersTitle: 'Pengguna Diblokir',
   blockedUsersEmpty: 'Belum ada pengguna yang diblokir.',
+  noBlockedUsers: 'Belum ada pengguna yang diblokir.',
   unblockBtn: 'Buka Blokir',
+  unblock: 'Buka Blokir',
   unblockingBtn: 'Membuka...',
+  userUnblocked: 'Blokir pengguna berhasil dibuka.',
+  unblockFailed: 'Gagal membuka blokir pengguna.',
   privateEmailTitle: 'Email Terdaftar (Privat)',
   privateEmailNote: 'Email Anda tidak pernah ditampilkan kepada pengguna lain.',
   pushStatusTitle: 'Status Push Notification (FCM)',
+  pushNotifTitle: 'Status Push Notification',
   pushStatusActive: 'Aktif — Perangkat siap menerima notifikasi latar belakang.',
+  pushStatusWebActive: 'Aktif — Notifikasi peramban siap digunakan.',
   pushStatusAppMintActive: 'AppMint Push Active — Topik FCM terhubung.',
   pushStatusRegistering: 'Mendaftarkan Service Worker & mengambil token FCM...',
   pushStatusError: 'Gagal mengaktifkan Push Notification:',
+  pushStatusFailed: 'Gagal mengaktifkan Push Notification.',
   pushStatusIdle: 'Belum terdaftar di sesi ini.',
   pushStatusRetryBtn: 'Coba Daftar Ulang Token',
+  retryPushBtn: 'Coba Lagi',
   pushStatusTokenLabel: 'Token Perangkat:',
   pushDebugTitle: 'Info Debug Push',
   pushDebugBridgeLabel: 'Status Bridge:',
@@ -379,18 +440,30 @@ const id: Translations = {
   testNativeNotifBtn: 'Tes Notifikasi Native',
   dangerZoneTitle: 'Zona Berbahaya',
   deleteAccountBtn: 'Hapus Akun Permanen',
+  deleteAccountPermanent: 'Hapus Akun Permanen',
   deleteAccountDesc:
     'Menghapus akun akan menghapus profil dan akses masuk Anda secara permanen.',
   deleteModalTitle: 'Hapus Akun Secara Permanen?',
+  deleteAccountTitle: 'Hapus Akun Secara Permanen?',
   deleteModalWarning:
     'Tindakan ini tidak dapat dibatalkan. Profil, PIN SSM, dan status Anda akan dihapus permanen. Masukkan kata sandi Anda untuk mengonfirmasi.',
+  deleteAccountWarning:
+    'Tindakan ini tidak dapat dibatalkan. Profil, PIN SSM, dan status Anda akan dihapus permanen. Masukkan kata sandi Anda untuk mengonfirmasi.',
   deleteModalPasswordLabel: 'Konfirmasi Kata Sandi',
+  currentPasswordLabel: 'Kata Sandi Saat Ini',
   deleteModalPasswordPlaceholder: 'Masukkan kata sandi akun Anda',
+  enterPasswordPlaceholder: 'Masukkan kata sandi akun Anda',
   deleteModalConfirmBtn: 'Ya, Hapus Akun Saya',
+  confirmDeleteAccount: 'Ya, Hapus Akun Saya',
   deleteModalDeleting: 'Menghapus Akun...',
+  deletingAccount: 'Menghapus Akun...',
   deleteModalPasswordRequired: 'Masukkan kata sandi Anda untuk konfirmasi.',
+  enterPasswordConfirm: 'Masukkan kata sandi Anda untuk konfirmasi.',
   deleteModalWrongPassword: 'Kata sandi salah. Silakan periksa kembali.',
+  wrongPasswordError: 'Kata sandi salah. Silakan periksa kembali.',
+  recentLoginRequired: 'Sesi masuk telah kedaluwarsa. Silakan masuk ulang lalu coba lagi.',
   deleteModalFailed: 'Gagal menghapus akun. Silakan coba lagi.',
+  deleteAccountFailed: 'Gagal menghapus akun. Silakan coba lagi.',
 
   closeModal: 'Tutup modal',
   tabInputPin: 'Input PIN',
@@ -473,6 +546,7 @@ const en: Translations = {
   cancel: 'Cancel',
   save: 'Save',
   saving: 'Saving...',
+  savingProfile: 'Saving profile...',
   delete: 'Delete',
   reply: 'Reply',
   search: 'Search',
@@ -485,6 +559,8 @@ const en: Translations = {
   minutesAgo: '{n}m ago',
   hoursAgo: '{n}h ago',
   processing: 'Processing...',
+  copied: 'Copied!',
+  ssmUserFallback: 'SSM User',
 
   errConnectionTitle: 'SSM Connection Interrupted',
   errFirestorePermission:
@@ -567,41 +643,63 @@ const en: Translations = {
   storyNextLabel: 'Next story',
 
   profileTitle: 'Profile & Settings',
+  profileAndPin: 'Profile & My PIN',
   closeProfile: 'Close My Profile',
+  closeDrawer: 'Close Panel',
   defaultAbout: 'Available on SSM!',
   changeProfilePhoto: 'Change profile photo',
+  changePhoto: 'Change profile photo',
+  photoHint: 'Tap the camera icon to update your profile photo (automatically compressed).',
+  chooseImageFile: 'Please select a valid image file.',
   photoUpdating: 'Compressing & saving photo...',
   photoUpdated: 'Profile photo updated.',
+  photoUpdatedSuccess: 'Profile photo updated successfully.',
   photoUpdateErr: 'Failed to update profile photo.',
+  photoUploadFailed: 'Failed to upload profile photo.',
   pinQrCardTitle: 'PIN & QR Code Card',
   myPinLabel: 'My PIN',
   pin10CharLabel: '10-Character SSM PIN',
   copyPin: 'Copy PIN',
   copiedPin: 'Copied!',
+  qrShareHint: 'Share your PIN or QR Code so friends can add you.',
   displayNameLabel: 'Display Name',
   aboutLabel: 'About / Status',
+  aboutStatusLabel: 'About / Status',
   displayNameRequired: 'Display name cannot be empty.',
   profileSaved: 'Profile updated successfully.',
+  profileUpdatedSuccess: 'Profile updated successfully.',
   profileSaveErr: 'Failed to save profile.',
+  profileUpdateFailed: 'Failed to update profile.',
   saveChanges: 'Save Changes',
   languageSectionTitle: 'App Language',
   languageSectionDesc: 'Choose the interface language or follow your device settings.',
+  languageLabel: 'Interface Language',
   languageAutoOption: 'Follow Device Language (Auto)',
   languageIdOption: 'Bahasa Indonesia',
   languageEnOption: 'English',
+  indonesian: 'Bahasa Indonesia',
+  english: 'English',
   blockedUsersTitle: 'Blocked Users',
   blockedUsersEmpty: 'No blocked users yet.',
+  noBlockedUsers: 'No blocked users yet.',
   unblockBtn: 'Unblock',
+  unblock: 'Unblock',
   unblockingBtn: 'Unblocking...',
+  userUnblocked: 'User unblocked.',
+  unblockFailed: 'Failed to unblock user.',
   privateEmailTitle: 'Registered Email (Private)',
   privateEmailNote: 'Your email is never shared with other users.',
   pushStatusTitle: 'Push Notification Status (FCM)',
+  pushNotifTitle: 'Push Notification Status',
   pushStatusActive: 'Active — Device is ready for background notifications.',
+  pushStatusWebActive: 'Active — Browser notifications are ready.',
   pushStatusAppMintActive: 'AppMint Push Active — Subscribed to FCM Topic.',
   pushStatusRegistering: 'Registering Service Worker & fetching FCM token...',
   pushStatusError: 'Failed to enable Push Notification:',
+  pushStatusFailed: 'Failed to enable Push Notification.',
   pushStatusIdle: 'Not registered in this session yet.',
   pushStatusRetryBtn: 'Retry Token Registration',
+  retryPushBtn: 'Retry',
   pushStatusTokenLabel: 'Device Token:',
   pushDebugTitle: 'Push Debug Info',
   pushDebugBridgeLabel: 'Bridge Status:',
@@ -617,18 +715,30 @@ const en: Translations = {
   testNativeNotifBtn: 'Test Native Notification',
   dangerZoneTitle: 'Danger Zone',
   deleteAccountBtn: 'Delete Account Permanently',
+  deleteAccountPermanent: 'Delete Account Permanently',
   deleteAccountDesc:
     'Deleting your account permanently removes your profile and login access.',
   deleteModalTitle: 'Delete Account Permanently?',
+  deleteAccountTitle: 'Delete Account Permanently?',
   deleteModalWarning:
     'This action cannot be undone. Your profile, SSM PIN, and active stories will be permanently removed. Enter your password to confirm.',
+  deleteAccountWarning:
+    'This action cannot be undone. Your profile, SSM PIN, and active stories will be permanently removed. Enter your password to confirm.',
   deleteModalPasswordLabel: 'Confirm Password',
+  currentPasswordLabel: 'Current Password',
   deleteModalPasswordPlaceholder: 'Enter your account password',
+  enterPasswordPlaceholder: 'Enter your account password',
   deleteModalConfirmBtn: 'Yes, Delete My Account',
+  confirmDeleteAccount: 'Yes, Delete My Account',
   deleteModalDeleting: 'Deleting Account...',
+  deletingAccount: 'Deleting Account...',
   deleteModalPasswordRequired: 'Please enter your password to confirm.',
+  enterPasswordConfirm: 'Please enter your password to confirm.',
   deleteModalWrongPassword: 'Incorrect password. Please try again.',
+  wrongPasswordError: 'Incorrect password. Please try again.',
+  recentLoginRequired: 'Recent sign-in is required. Please sign in again and try.',
   deleteModalFailed: 'Failed to delete account. Please try again.',
+  deleteAccountFailed: 'Failed to delete account. Please try again.',
 
   closeModal: 'Close modal',
   tabInputPin: 'Enter PIN',

@@ -91,6 +91,7 @@ import {
   stopGameBgm,
   unlockGameAudio,
 } from '../utils/ticTacToeUtils';
+import { useTranslation } from '../i18n/LanguageContext';
 import { Avatar } from './Avatar';
 import { PetBattleArena } from './PetBattleArena';
 import { PetRunnerGame } from './PetRunnerGame';
@@ -228,6 +229,9 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
   onClose,
   onClearFinishedPetBattle,
 }) => {
+  const { t, language } = useTranslation();
+  const isEn = language === 'en';
+
   const [petState, setPetState] = useState<UserPet>(() =>
     currentUser.pet ? normalizePet(currentUser.pet) : createDefaultPet()
   );
@@ -272,6 +276,8 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
 
   const reactionTimerRef = useRef<number | null>(null);
   const decayInitializedRef = useRef(false);
+
+  const coinUnit = isEn ? 'Coins' : 'Koin';
 
   const clearReactionTimer = () => {
     if (reactionTimerRef.current !== null) {
@@ -377,8 +383,12 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
 
         showToast(
           res.leveledUp
-            ? `+${xpGain} XP & +${coinsGain} Koin · ${normalized.name} Naik ke Lv.${normalized.level}! 🎉`
-            : `+${xpGain} XP & +${coinsGain} Koin untuk ${normalized.name}!`
+            ? isEn
+              ? `+${xpGain} XP & +${coinsGain} ${coinUnit} · ${normalized.name} Leveled Up to Lv.${normalized.level}! 🎉`
+              : `+${xpGain} XP & +${coinsGain} Koin · ${normalized.name} Naik ke Lv.${normalized.level}! 🎉`
+            : isEn
+              ? `+${xpGain} XP & +${coinsGain} ${coinUnit} for ${normalized.name}!`
+              : `+${xpGain} XP & +${coinsGain} Koin untuk ${normalized.name}!`
         );
       } else if (hadCritBuff) {
         const normalized = normalizePet({ ...nextPet, lastUpdated: nextNow }, nextNow);
@@ -387,7 +397,7 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
         void saveUserPet(currentUser.uid, normalized);
       }
     },
-    [currentUser.uid, getLatestNormalizedPet, showToast]
+    [currentUser.uid, getLatestNormalizedPet, showToast, isEn, coinUnit]
   );
 
   const friendPinsKey = useMemo(() => {
@@ -468,13 +478,16 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
 
     list.sort((a, b) => {
       if (a.isOnline === b.isOnline) {
-        return a.friend.displayName.localeCompare(b.friend.displayName);
+        return a.friend.displayName.localeCompare(
+          b.friend.displayName,
+          isEn ? 'en' : 'id'
+        );
       }
       return a.isOnline ? -1 : 1;
     });
 
     return list;
-  }, [currentUser.friends, presenceByPin, nowMs]);
+  }, [currentUser.friends, presenceByPin, nowMs, isEn]);
 
   const onlineFriendsCount = useMemo(
     () => sortedFriendsWithPresence.filter((item) => item.isOnline).length,
@@ -814,7 +827,10 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
 
   const handleFeed = () => {
     if (petStateRef.current.hunger >= 100) {
-      triggerReaction('reject', 'Aku sudah kenyang banget! 🐾');
+      triggerReaction(
+        'reject',
+        isEn ? "I'm already super full! 🐾" : 'Aku sudah kenyang banget! 🐾'
+      );
       return;
     }
     if (petStateRef.current.coins < 10 || saving) return;
@@ -829,12 +845,15 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
       };
       return applyPetXpAndCoins(fed, 5, -10, now).pet;
     });
-    triggerReaction('cheer', 'Nyam nyam! +5 XP 🍖');
+    triggerReaction('cheer', isEn ? 'Yum yum! +5 XP 🍖' : 'Nyam nyam! +5 XP 🍖');
   };
 
   const handlePlay = () => {
     if (petStateRef.current.happiness >= 100) {
-      triggerReaction('reject', 'Aku sudah puas bermain! 😸');
+      triggerReaction(
+        'reject',
+        isEn ? "I've had plenty of fun! 😸" : 'Aku sudah puas bermain! 😸'
+      );
       return;
     }
     if (petStateRef.current.coins < 5 || saving) return;
@@ -849,7 +868,7 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
       };
       return applyPetXpAndCoins(played, 5, -5, now).pet;
     });
-    triggerReaction('cheer', 'Asyik! Seru! +5 XP 🎾');
+    triggerReaction('cheer', isEn ? 'Yay! So fun! +5 XP 🎾' : 'Asyik! Seru! +5 XP 🎾');
   };
 
   const handleBuyOrToggleAccessory = (accessoryId: PetAccessoryId) => {
@@ -871,13 +890,23 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
       }));
       triggerReaction(
         'cheer',
-        isEquipped ? `${item.name} dilepas dulu~` : `Yeay! Pakai ${item.name}! ${item.emoji}`
+        isEquipped
+          ? isEn
+            ? `Taking off ${item.name} for now~`
+            : `${item.name} dilepas dulu~`
+          : isEn
+            ? `Yay! Wearing ${item.name}! ${item.emoji}`
+            : `Yeay! Pakai ${item.name}! ${item.emoji}`
       );
       return;
     }
 
     if (currentPet.coins < item.price) {
-      showToast(`Koin belum cukup (butuh ${item.price} Koin)`);
+      showToast(
+        isEn
+          ? `Not enough ${coinUnit.toLowerCase()} (need ${item.price})`
+          : `Koin belum cukup (butuh ${item.price} Koin)`
+      );
       return;
     }
 
@@ -889,8 +918,15 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
       equippedAccessory: accessoryId,
       lastUpdated: now,
     }));
-    triggerReaction('cheer', `Asyik! ${item.name} baru! ${item.emoji}`);
-    showToast(`Berhasil beli & pakai ${item.name} (-${item.price} Koin)!`);
+    triggerReaction(
+      'cheer',
+      isEn ? `Awesome! New ${item.name}! ${item.emoji}` : `Asyik! ${item.name} baru! ${item.emoji}`
+    );
+    showToast(
+      isEn
+        ? `Bought & equipped ${item.name} (-${item.price} ${coinUnit})!`
+        : `Berhasil beli & pakai ${item.name} (-${item.price} Koin)!`
+    );
   };
 
   const handleStartExpedition = () => {
@@ -915,7 +951,10 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
         expeditionClaimed: false,
       };
     });
-    triggerReaction('cheer', 'Berangkat menjelajah alam! 🧭');
+    triggerReaction(
+      'cheer',
+      isEn ? 'Heading out to explore nature! 🧭' : 'Berangkat menjelajah alam! 🧭'
+    );
   };
 
   const handleClaimExpedition = () => {
@@ -939,11 +978,18 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
       return res.pet;
     });
 
-    triggerReaction('cheer', 'Pulang bawa harta karun! +25 XP 🎁');
+    triggerReaction(
+      'cheer',
+      isEn ? 'Back with treasure! +25 XP 🎁' : 'Pulang bawa harta karun! +25 XP 🎁'
+    );
     showToast(
       leveledUp
-        ? `+25 XP & +15 Koin · ${updated.name} Naik ke Lv.${updated.level}! 🎉`
-        : 'Hasil Jelajah diklaim: +25 XP & +15 Koin!'
+        ? isEn
+          ? `+25 XP & +15 ${coinUnit} · ${updated.name} Leveled Up to Lv.${updated.level}! 🎉`
+          : `+25 XP & +15 Koin · ${updated.name} Naik ke Lv.${updated.level}! 🎉`
+        : isEn
+          ? `Expedition reward claimed: +25 XP & +15 ${coinUnit}!`
+          : 'Hasil Jelajah diklaim: +25 XP & +15 Koin!'
     );
   };
 
@@ -961,8 +1007,12 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
     });
     showToast(
       leveledUp
-        ? `+10 XP & +5 Koin · ${updated.name} Naik ke Lv.${updated.level}! 🎉`
-        : 'Latihan Lari selesai: +10 XP & +5 Koin!'
+        ? isEn
+          ? `+10 XP & +5 ${coinUnit} · ${updated.name} Leveled Up to Lv.${updated.level}! 🎉`
+          : `+10 XP & +5 Koin · ${updated.name} Naik ke Lv.${updated.level}! 🎉`
+        : isEn
+          ? `Obstacle Run complete: +10 XP & +5 ${coinUnit}!`
+          : 'Latihan Lari selesai: +10 XP & +5 Koin!'
     );
   };
 
@@ -981,8 +1031,12 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
     });
     showToast(
       leveledUp
-        ? `+10 XP & +5% Crit Chance · ${updated.name} Naik ke Lv.${updated.level}! 🎉`
-        : 'Jurus Terfokus! +10 XP & +5% Crit Chance aktif!'
+        ? isEn
+          ? `+10 XP & +5% Crit Chance · ${updated.name} Leveled Up to Lv.${updated.level}! 🎉`
+          : `+10 XP & +5% Crit Chance · ${updated.name} Naik ke Lv.${updated.level}! 🎉`
+        : isEn
+          ? 'Focused Move! +10 XP & +5% Crit Chance active!'
+          : 'Jurus Terfokus! +10 XP & +5% Crit Chance aktif!'
     );
   };
 
@@ -1007,8 +1061,12 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
     });
     showToast(
       leveledUp
-        ? `Misi diklaim (+${def.xpReward} XP & +${def.coinReward} Koin) · Naik ke Lv.${updated.level}! 🎉`
-        : `Misi diklaim: +${def.xpReward} XP & +${def.coinReward} Koin!`
+        ? isEn
+          ? `Mission claimed (+${def.xpReward} XP & +${def.coinReward} ${coinUnit}) · Leveled Up to Lv.${updated.level}! 🎉`
+          : `Misi diklaim (+${def.xpReward} XP & +${def.coinReward} Koin) · Naik ke Lv.${updated.level}! 🎉`
+        : isEn
+          ? `Mission claimed: +${def.xpReward} XP & +${def.coinReward} ${coinUnit}!`
+          : `Misi diklaim: +${def.xpReward} XP & +${def.coinReward} Koin!`
     );
   };
 
@@ -1031,14 +1089,22 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
     });
     showToast(
       leveledUp
-        ? `Bonus Semua Misi (+30 XP) · ${updated.name} Naik ke Lv.${updated.level}! 🎉`
-        : 'Bonus Selesai Semua diklaim: +30 XP!'
+        ? isEn
+          ? `All-Missions Bonus (+30 XP) · ${updated.name} Leveled Up to Lv.${updated.level}! 🎉`
+          : `Bonus Semua Misi (+30 XP) · ${updated.name} Naik ke Lv.${updated.level}! 🎉`
+        : isEn
+          ? 'All-Missions Bonus claimed: +30 XP!'
+          : 'Bonus Selesai Semua diklaim: +30 XP!'
     );
   };
 
   const handleVisitFriendPet = async (friend: FriendEntry, friendPet: UserPet | null) => {
     if (!friendPet) {
-      showToast('Teman Anda belum memiliki pet untuk dikunjungi');
+      showToast(
+        isEn
+          ? "Your friend doesn't have a pet to visit yet"
+          : 'Teman Anda belum memiliki pet untuk dikunjungi'
+      );
       return;
     }
 
@@ -1087,8 +1153,12 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
 
     showToast(
       leveledUp
-        ? `+10 XP mengunjungi ${friendPet.name} · ${updated.name} Naik ke Lv.${updated.level}! 🎉`
-        : `+10 XP! Kamu mengunjungi & mengelus ${friendPet.name}`
+        ? isEn
+          ? `+10 XP visiting ${friendPet.name} · ${updated.name} Leveled Up to Lv.${updated.level}! 🎉`
+          : `+10 XP mengunjungi ${friendPet.name} · ${updated.name} Naik ke Lv.${updated.level}! 🎉`
+        : isEn
+          ? `+10 XP! You visited & petted ${friendPet.name}`
+          : `+10 XP! Kamu mengunjungi & mengelus ${friendPet.name}`
     );
 
     try {
@@ -1115,7 +1185,10 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
       lastUpdated: now,
     }));
     setCustomizeOpen(false);
-    triggerReaction('cheer', `Halo! Aku ${cleanName}! 🎉`);
+    triggerReaction(
+      'cheer',
+      isEn ? `Hi! I'm ${cleanName}! 🎉` : `Halo! Aku ${cleanName}! 🎉`
+    );
   };
 
   const activeSceneMeta =
@@ -1138,7 +1211,9 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
 
     if (currentUsed >= DAILY_MONSTER_LIMIT) {
       setBattleError(
-        'Kuota Lawan Monster Liar hari ini (5/5) sudah habis. Coba lagi besok atau tantang teman online!'
+        isEn
+          ? "Today's Wild Monster quota (5/5) is used up. Try again tomorrow or challenge an online friend!"
+          : 'Kuota Lawan Monster Liar hari ini (5/5) sudah habis. Coba lagi besok atau tantang teman online!'
       );
       return;
     }
@@ -1176,7 +1251,9 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
       monsterDefending: false,
       turn: 'player',
       lastAction: null,
-      lastLog: `${monsterPet.name} muncul! Siapkan ${playerPet.name}!`,
+      lastLog: isEn
+        ? `${monsterPet.name} appeared! Get ${playerPet.name} ready!`
+        : `${monsterPet.name} muncul! Siapkan ${playerPet.name}!`,
       winner: null,
       seq: 0,
     });
@@ -1240,7 +1317,13 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
       const player1Pet = getLatestPetSnapshot();
       await createPetBattleInvite(currentUser, target, player1Pet);
     } catch (err) {
-      setBattleError(err instanceof Error ? err.message : 'Gagal mengirim undangan Adu Pet.');
+      setBattleError(
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? 'Failed to send Pet Battle invite.'
+            : 'Gagal mengirim undangan Adu Pet.'
+      );
     } finally {
       setInvitingUid(null);
     }
@@ -1253,7 +1336,13 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
     try {
       await cancelGameInvite(outgoingPendingPetInvite.id);
     } catch (err) {
-      setBattleError(err instanceof Error ? err.message : 'Gagal membatalkan undangan.');
+      setBattleError(
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? 'Failed to cancel invite.'
+            : 'Gagal membatalkan undangan.'
+      );
     } finally {
       setProcessingInviteId(null);
     }
@@ -1271,7 +1360,13 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
         startBattleBgm();
       }
     } catch (err) {
-      setBattleError(err instanceof Error ? err.message : 'Gagal menerima undangan Adu Pet.');
+      setBattleError(
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? 'Failed to accept Pet Battle invite.'
+            : 'Gagal menerima undangan Adu Pet.'
+      );
     } finally {
       setProcessingInviteId(null);
     }
@@ -1283,7 +1378,13 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
     try {
       await declineGameInvite(inviteId);
     } catch (err) {
-      setBattleError(err instanceof Error ? err.message : 'Gagal menolak undangan.');
+      setBattleError(
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? 'Failed to decline invite.'
+            : 'Gagal menolak undangan.'
+      );
     } finally {
       setProcessingInviteId(null);
     }
@@ -1349,7 +1450,13 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
         lastLog: res.logText,
       });
     } catch (err) {
-      setBattleError(err instanceof Error ? err.message : 'Gagal mengirim aksi duel.');
+      setBattleError(
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? 'Failed to send battle move.'
+            : 'Gagal mengirim aksi duel.'
+      );
     } finally {
       setSubmittingMove(false);
     }
@@ -1371,7 +1478,13 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
           : activePetBattle.fromUid;
       await rematchPetBattleGame(activePetBattle, nextP1, nextP2, nextStarter);
     } catch (err) {
-      setBattleError(err instanceof Error ? err.message : 'Gagal memulai duel ulang.');
+      setBattleError(
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? 'Failed to start rematch.'
+            : 'Gagal memulai duel ulang.'
+      );
     } finally {
       setSubmittingMove(false);
     }
@@ -1388,7 +1501,13 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
       onClearFinishedPetBattle();
       setActiveTab('battle');
     } catch (err) {
-      setBattleError(err instanceof Error ? err.message : 'Gagal keluar dari duel.');
+      setBattleError(
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? 'Failed to exit duel.'
+            : 'Gagal keluar dari duel.'
+      );
     } finally {
       setSubmittingMove(false);
     }
@@ -1449,14 +1568,16 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
         rightCooldown={rightCooldown}
         leftDefending={leftDefending}
         rightDefending={rightDefending}
-        leftOwnerLabel="Kamu"
+        leftOwnerLabel={isEn ? 'You' : 'Kamu'}
         rightOwnerLabel={opponentName}
         isMyTurn={isMyTurn}
         isFinished={isFinished}
         isFinishedByExit={isFinishedByExit}
         didIWin={didIWin}
         lastAction={mappedLastAction}
-        lastLog={game.lastLog ?? 'Duel Pet dimulai!'}
+        lastLog={
+          game.lastLog ?? (isEn ? 'Pet Battle started!' : 'Duel Pet dimulai!')
+        }
         submitting={submittingMove}
         isSoundEnabled={isSoundEnabled}
         onAction={(action) => void handleMultiPetBattleAction(action)}
@@ -1466,7 +1587,7 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
     );
   };
 
-  // TAB 1: RAWAT & JELAJAH ALAM
+// TAB 1: CARE & EXPEDITION
   const renderCareTab = () => (
     <div className="p-4 sm:p-5 space-y-4">
       {incomingPetInvites.length > 0 && (
@@ -1476,10 +1597,12 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
           className="w-full rounded-xl border border-[#008069]/35 bg-[#F4FBF7] hover:bg-[#E7F8F2] px-3.5 py-2.5 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer"
         >
           <span className="text-xs font-bold text-[#005C4B] truncate">
-            ⚔️ {incomingPetInvites[0].fromName} mengajak Adu Pet! ({incomingPetInvites.length})
+            {isEn
+              ? `⚔️ ${incomingPetInvites[0].fromName} challenged you to a Pet Battle! (${incomingPetInvites.length})`
+              : `⚔️ ${incomingPetInvites[0].fromName} mengajak Adu Pet! (${incomingPetInvites.length})`}
           </span>
           <span className="text-[11px] font-bold text-[#008069] shrink-0">
-            Lihat →
+            {isEn ? 'View →' : 'Lihat →'}
           </span>
         </button>
       )}
@@ -1502,15 +1625,25 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
           {isExpeditionRunning && (
             <div className="absolute top-2 left-1/2 -translate-x-1/2 z-10 px-2.5 py-1 rounded-lg bg-amber-50/95 border border-amber-300 text-amber-900 text-[11px] font-bold flex items-center gap-1.5 shadow-xs pointer-events-none tabular-nums">
               <Compass className="w-3.5 h-3.5 text-amber-700 ssm-compass-sway shrink-0" />
-              <span>Jelajah {formatCountdownMmSs(expeditionRemainingMs)}</span>
+              <span>
+                {isEn ? 'Exploring' : 'Jelajah'} {formatCountdownMmSs(expeditionRemainingMs)}
+              </span>
             </div>
           )}
 
           <button
             type="button"
             onClick={handleCycleScene}
-            aria-label={`Pindah lokasi habitat (Saat ini: ${activeSceneMeta.fullLabel})`}
-            title={`Klik untuk ganti lokasi (Saat ini: ${activeSceneMeta.fullLabel})`}
+            aria-label={
+              isEn
+                ? `Switch habitat location (Current: ${activeSceneMeta.fullLabel})`
+                : `Pindah lokasi habitat (Saat ini: ${activeSceneMeta.fullLabel})`
+            }
+            title={
+              isEn
+                ? `Click to change location (Current: ${activeSceneMeta.fullLabel})`
+                : `Klik untuk ganti lokasi (Saat ini: ${activeSceneMeta.fullLabel})`
+            }
             className={`absolute top-2 right-2 z-10 min-h-[28px] px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1 shadow-xs backdrop-blur-xs transition-colors cursor-pointer ${
               timeInfo.id === 'night'
                 ? 'bg-slate-900/75 hover:bg-slate-900/90 text-white border border-white/20'
@@ -1533,7 +1666,10 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
                       : 'bg-red-50 border-red-200 text-red-700'
                 }`}
               >
-                {bubbleText || 'Aku lapar / butuh main nih!'}
+                {bubbleText ||
+                  (isEn
+                    ? "I'm hungry or want to play!"
+                    : 'Aku lapar / butuh main nih!')}
               </div>
             </div>
           )}
@@ -1614,7 +1750,7 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
           <div className="flex items-center justify-between text-xs font-semibold tabular-nums">
             <span className="text-[#3B4A54] flex items-center gap-1.5">
               <Utensils className="w-3.5 h-3.5 text-[#008069]" />
-              <span>Kenyang</span>
+              <span>{isEn ? 'Fullness' : 'Kenyang'}</span>
             </span>
             <span className={petState.hunger < 30 ? 'text-red-600 font-bold' : 'text-[#111B21]'}>
               {petState.hunger}%
@@ -1634,7 +1770,7 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
           <div className="flex items-center justify-between text-xs font-semibold tabular-nums">
             <span className="text-[#3B4A54] flex items-center gap-1.5">
               <Heart className="w-3.5 h-3.5 text-[#D97706]" />
-              <span>Senang</span>
+              <span>{isEn ? 'Happiness' : 'Senang'}</span>
             </span>
             <span className={petState.happiness < 30 ? 'text-red-600 font-bold' : 'text-[#111B21]'}>
               {petState.happiness}%
@@ -1660,8 +1796,12 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
           onClick={handleFeed}
           title={
             isHungerFull
-              ? 'Sudah kenyang (100%)'
-              : '+25% Kenyang & +5 XP (-10 Koin)'
+              ? isEn
+                ? 'Already full (100%)'
+                : 'Sudah kenyang (100%)'
+              : isEn
+                ? `+25% Fullness & +5 XP (-10 ${coinUnit})`
+                : '+25% Kenyang & +5 XP (-10 Koin)'
           }
           className={`min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
             feedBlockedByCoins
@@ -1671,7 +1811,15 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
                 : 'bg-[#008069] hover:bg-[#006B57] text-white cursor-pointer'
           }`}
         >
-          <span>{isHungerFull ? '🍖 Kenyang (100%)' : '🍖 Makan (-10 Koin)'}</span>
+          <span>
+            {isHungerFull
+              ? isEn
+                ? '🍖 Full (100%)'
+                : '🍖 Kenyang (100%)'
+              : isEn
+                ? `🍖 Feed (-10 ${coinUnit})`
+                : '🍖 Makan (-10 Koin)'}
+          </span>
         </button>
 
         <button
@@ -1681,8 +1829,12 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
           onClick={handlePlay}
           title={
             isHappinessFull
-              ? 'Sudah puas bermain (100%)'
-              : '+20% Senang & +5 XP (-5 Koin)'
+              ? isEn
+                ? 'Already happy (100%)'
+                : 'Sudah puas bermain (100%)'
+              : isEn
+                ? `+20% Happiness & +5 XP (-5 ${coinUnit})`
+                : '+20% Senang & +5 XP (-5 Koin)'
           }
           className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
             playBlockedByCoins
@@ -1692,11 +1844,19 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
                 : 'bg-[#F4FBF7] hover:bg-[#E7F8F2] border-[#008069]/30 text-[#008069] cursor-pointer'
           }`}
         >
-          <span>{isHappinessFull ? '🎾 Puas (100%)' : '🎾 Elus / Main (-5 Koin)'}</span>
+          <span>
+            {isHappinessFull
+              ? isEn
+                ? '🎾 Happy (100%)'
+                : '🎾 Puas (100%)'
+              : isEn
+                ? `🎾 Pet / Play (-5 ${coinUnit})`
+                : '🎾 Elus / Main (-5 Koin)'}
+          </span>
         </button>
       </div>
 
-      {/* Jelajah Alam */}
+      {/* Nature Expedition */}
       <section className="rounded-2xl border border-[#E6ECE9] bg-[#F8FAFB] p-3.5 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
@@ -1705,15 +1865,17 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
             </div>
             <div className="min-w-0">
               <h3 className="font-display text-xs font-bold text-[#111B21]">
-                Jelajah Alam (30 Menit)
+                {isEn ? 'Nature Expedition (30 Mins)' : 'Jelajah Alam (30 Menit)'}
               </h3>
               <p className="text-[11px] text-[#54656F] truncate">
-                Pagi 05:00–14:59 · Sore 15:00–23:59 WIB
+                {isEn
+                  ? 'Morning 05:00–14:59 · Afternoon 15:00–23:59 WIB'
+                  : 'Pagi 05:00–14:59 · Sore 15:00–23:59 WIB'}
               </p>
             </div>
           </div>
           <span className="text-[11px] font-bold text-[#008069] shrink-0 tabular-nums">
-            {expeditionUsedCount}/2 Hari Ini
+            {expeditionUsedCount}/2 {isEn ? 'Today' : 'Hari Ini'}
           </span>
         </div>
 
@@ -1724,13 +1886,19 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
             className="w-full min-h-[44px] px-3 py-2.5 rounded-xl bg-[#25D366] hover:bg-[#1FB858] text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
           >
             <Gift className="w-4 h-4 shrink-0" />
-            <span>🎁 Klaim Hasil Jelajah (+25 XP &amp; +15 Koin)</span>
+            <span>
+              {isEn
+                ? `🎁 Claim Expedition (+25 XP & +15 ${coinUnit})`
+                : '🎁 Klaim Hasil Jelajah (+25 XP & +15 Koin)'}
+            </span>
           </button>
         ) : isExpeditionRunning ? (
           <div className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 text-xs font-semibold flex items-center justify-between gap-2 tabular-nums">
             <span className="flex items-center gap-1.5">
               <Compass className="w-4 h-4 text-amber-700 ssm-compass-sway shrink-0" />
-              <span>Sedang Menjelajah Alam...</span>
+              <span>
+                {isEn ? 'Exploring Nature...' : 'Sedang Menjelajah Alam...'}
+              </span>
             </span>
             <span className="font-mono-pin font-bold text-amber-800">
               {formatCountdownMmSs(expeditionRemainingMs)}
@@ -1749,18 +1917,26 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
           >
             <span>
               {wibSession === 'closed'
-                ? '🧭 Sesi Pagi Dibuka 05:00 WIB'
+                ? isEn
+                  ? '🧭 Morning Session Opens 05:00 WIB'
+                  : '🧭 Sesi Pagi Dibuka 05:00 WIB'
                 : expeditionUsedCount >= 2
-                  ? '🧭 Kuota Jelajah Hari Ini Habis (2/2)'
+                  ? isEn
+                    ? "🧭 Today's Expedition Quota Full (2/2)"
+                    : '🧭 Kuota Jelajah Hari Ini Habis (2/2)'
                   : !canStartCurrentSession
-                    ? `🧭 Sesi ${wibSession === 'morning' ? 'Pagi' : 'Sore'} Selesai — Tunggu Sesi Sore`
-                    : '🧭 Mulai Jelajah (30 Menit)'}
+                    ? isEn
+                      ? `🧭 ${wibSession === 'morning' ? 'Morning' : 'Afternoon'} Session Done — Wait for Afternoon`
+                      : `🧭 Sesi ${wibSession === 'morning' ? 'Pagi' : 'Sore'} Selesai — Tunggu Sesi Sore`
+                    : isEn
+                      ? '🧭 Start Expedition (30 Mins)'
+                      : '🧭 Mulai Jelajah (30 Menit)'}
             </span>
           </button>
         )}
       </section>
 
-      {/* Bottom Action Row: Toko Aksesoris & Ganti Nama/Hewan */}
+      {/* Bottom Action Row: Accessory Shop & Name / Pet */}
       <div className="grid grid-cols-2 gap-2">
         <button
           type="button"
@@ -1768,7 +1944,7 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
           className="min-h-[42px] px-3 py-2 rounded-xl border border-[#008069]/35 bg-[#F4FBF7] hover:bg-[#E7F8F2] text-[#005C4B] text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
         >
           <ShoppingBag className="w-3.5 h-3.5 text-[#008069] shrink-0" />
-          <span>Toko Aksesoris</span>
+          <span>{isEn ? 'Accessory Shop' : 'Toko Aksesoris'}</span>
         </button>
 
         <button
@@ -1777,7 +1953,7 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
           className="min-h-[42px] px-3 py-2 rounded-xl border border-[#D1D7DB] bg-white hover:bg-[#F0F2F5] text-[#111B21] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
         >
           <Pencil className="w-3.5 h-3.5 shrink-0" />
-          <span>Nama / Hewan</span>
+          <span>{isEn ? 'Name / Pet' : 'Nama / Hewan'}</span>
         </button>
       </div>
     </div>

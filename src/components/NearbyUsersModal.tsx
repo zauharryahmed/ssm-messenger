@@ -28,6 +28,7 @@ import {
   sendFriendRequest,
   updateMyNearbyLocation,
 } from '../services/ssmService';
+import { useTranslation } from '../i18n/LanguageContext';
 import { Avatar } from './Avatar';
 
 interface NearbyUsersModalProps {
@@ -47,13 +48,20 @@ function formatDistanceLabel(km: number): string {
   return `${km.toFixed(1)} km`;
 }
 
-function formatUpdatedAgo(ts?: number | null): string {
-  if (!ts) return 'Baru saja';
+function formatUpdatedAgo(
+  ts: number | null | undefined,
+  labels: {
+    justNow: string;
+    minutesAgo: string;
+    hoursAgo: string;
+  }
+): string {
+  if (!ts) return labels.justNow;
   const diffMin = Math.max(0, Math.floor((Date.now() - ts) / 60000));
-  if (diffMin < 1) return 'Baru saja';
-  if (diffMin < 60) return `${diffMin} mnt lalu`;
+  if (diffMin < 1) return labels.justNow;
+  if (diffMin < 60) return labels.minutesAgo.replace('{n}', String(diffMin));
   const diffHr = Math.floor(diffMin / 60);
-  return `${diffHr} jam lalu`;
+  return labels.hoursAgo.replace('{n}', String(diffHr));
 }
 
 export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
@@ -66,6 +74,7 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
   onClose,
   onChatStarted,
 }) => {
+  const { t } = useTranslation();
   const isHiddenByPrivacy = currentUser.lat == null || currentUser.lng == null;
 
   const [loading, setLoading] = useState(false);
@@ -95,7 +104,7 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
   const scanNearby = useCallback(
     (publishOwnLocation = false) => {
       if (!navigator.geolocation) {
-        setErrorMsg('Perangkat ini tidak mendukung GPS / Geolokasi.');
+        setErrorMsg(t.errGeoUnsupported);
         return;
       }
 
@@ -130,7 +139,7 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
             setNearbyUsers(list);
           } catch (err) {
             setErrorMsg(
-              err instanceof Error ? err.message : 'Gagal memuat daftar user sekitar.'
+              err instanceof Error ? err.message : 'Failed to load nearby users.'
             );
           } finally {
             setLoading(false);
@@ -139,15 +148,15 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
         (geoErr) => {
           setLoading(false);
           if (geoErr.code === geoErr.PERMISSION_DENIED) {
-            setErrorMsg('Izin lokasi ditolak. Aktifkan GPS & izin lokasi aplikasi.');
+            setErrorMsg(t.errLocationPermissionDenied);
           } else {
-            setErrorMsg('Gagal mendapatkan lokasi GPS. Pastikan GPS HP aktif.');
+            setErrorMsg(t.errLocationUnavailable);
           }
         },
         { enableHighAccuracy: true, timeout: 12000, maximumAge: 15000 }
       );
     },
-    [currentUser.lat, currentUser.lng, currentUser.pin, currentUser.uid]
+    [currentUser.lat, currentUser.lng, currentUser.pin, currentUser.uid, t]
   );
 
   useEffect(() => {
@@ -165,7 +174,7 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
       setIsVisibleOnRadar(false);
     } catch (err) {
       setErrorMsg(
-        err instanceof Error ? err.message : 'Gagal menyembunyikan lokasi.'
+        err instanceof Error ? err.message : 'Failed to hide location.'
       );
     } finally {
       setHidingLocation(false);
@@ -190,7 +199,7 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
         const chatId = await acceptChatRequest(currentUser, incomingChatReq);
         onChatStarted(chatId);
       } catch (err) {
-        setErrorMsg(err instanceof Error ? err.message : 'Gagal menerima permintaan chat.');
+        setErrorMsg(err instanceof Error ? err.message : 'Failed to accept chat request.');
       } finally {
         setBusyUid(null);
       }
@@ -204,7 +213,7 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
         const chatId = await createOrOpenChat(currentUser, target);
         onChatStarted(chatId);
       } catch (err) {
-        setErrorMsg(err instanceof Error ? err.message : 'Gagal membuka obrolan.');
+        setErrorMsg(err instanceof Error ? err.message : t.errStartChatFailed);
       } finally {
         setBusyUid(null);
       }
@@ -215,12 +224,12 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
       (r) => r.toUid === target.uid && r.status === 'pending'
     );
     if (alreadySent) {
-      setErrorMsg('Permintaan chat sudah dikirim. Menunggu persetujuan pengguna.');
+      setErrorMsg('Chat request already sent. Waiting for approval.');
       return;
     }
 
     setRequestTarget(target);
-    setRequestNote(`Hai ${target.displayName}, boleh ngobrol di SSM?`);
+    setRequestNote(`Hi ${target.displayName}, can we chat on SSM?`);
   };
 
   const handleConfirmSendChatRequest = async (e: React.FormEvent) => {
@@ -233,7 +242,7 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
       setRequestTarget(null);
       setRequestNote('');
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Gagal mengirim permintaan chat.');
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to send chat request.');
     } finally {
       setBusyUid(null);
     }
@@ -261,7 +270,7 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
       }
     } catch (err) {
       setErrorMsg(
-        err instanceof Error ? err.message : 'Gagal memproses permintaan teman.'
+        err instanceof Error ? err.message : 'Failed to process friend request.'
       );
     } finally {
       setBusyUid(null);
@@ -278,7 +287,7 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="User Sekitar 25 KM"
+      aria-label="Nearby Users 25 KM"
     >
       <div
         className="fixed inset-0 bg-black/50 backdrop-blur-[1px]"
@@ -294,10 +303,10 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
             </div>
             <div className="min-w-0">
               <h2 className="font-display text-base font-bold truncate">
-                User Sekitar (Radius 25 KM)
+                Nearby Users (25 KM)
               </h2>
               <p className="text-[11px] text-white/85 truncate">
-                Temukan pengguna SSM di sekitarmu
+                Find SSM users around you
               </p>
             </div>
           </div>
@@ -305,7 +314,7 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Tutup"
+            aria-label={t.close}
             className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-white/15 transition-colors cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
@@ -317,13 +326,13 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
           <div className="flex items-center gap-1.5 text-xs text-[#3B4A54] min-w-0">
             <Navigation className="w-3.5 h-3.5 text-[#008069] shrink-0" />
             {!isVisibleOnRadar ? (
-              <span className="truncate">Lokasi disembunyikan dari radar</span>
+              <span className="truncate">Location hidden from radar</span>
             ) : myCoords ? (
               <span className="truncate">
-                Radar aktif ({myCoords.lat.toFixed(3)}, {myCoords.lng.toFixed(3)})
+                Radar active ({myCoords.lat.toFixed(3)}, {myCoords.lng.toFixed(3)})
               </span>
             ) : (
-              <span className="truncate">Mendeteksi lokasi GPS...</span>
+              <span className="truncate">Detecting GPS location...</span>
             )}
           </div>
 
@@ -333,22 +342,22 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
                 type="button"
                 onClick={handleHideMyLocation}
                 disabled={hidingLocation || loading}
-                title="Sembunyikan lokasi saya dari radar"
+                title="Hide my location from radar"
                 className="px-2.5 py-1.5 rounded-lg border border-[#D1D7DB] bg-white hover:bg-red-50 hover:text-red-600 hover:border-red-200 text-[#54656F] text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
               >
                 <EyeOff className="w-3.5 h-3.5" />
-                <span>Sembunyikan</span>
+                <span>Hide</span>
               </button>
             ) : (
               <button
                 type="button"
                 onClick={() => void handleShowMyLocation()}
                 disabled={hidingLocation || loading}
-                title="Tampilkan lokasi saya di radar"
+                title="Show my location on radar"
                 className="px-2.5 py-1.5 rounded-lg border border-[#008069]/30 bg-white hover:bg-[#E7F6F2] text-[#008069] text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
               >
                 <Radar className="w-3.5 h-3.5" />
-                <span>Tampilkan</span>
+                <span>Show</span>
               </button>
             )}
 
@@ -378,10 +387,10 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
             <div className="py-12 flex flex-col items-center justify-center text-center">
               <Loader2 className="w-8 h-8 text-[#008069] animate-spin mb-2.5" />
               <p className="text-sm font-semibold text-[#111B21]">
-                Memindai user dalam radius 25 KM...
+                Scanning users within 25 KM...
               </p>
               <p className="text-xs text-[#667781] mt-1">
-                Mengambil titik koordinat GPS perangkat
+                Fetching device GPS coordinates
               </p>
             </div>
           ) : visibleUsers.length === 0 ? (
@@ -390,10 +399,10 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
                 <MapPin className="w-6 h-6" />
               </div>
               <p className="text-sm font-bold text-[#111B21]">
-                Belum ada user dalam radius 25 KM
+                No users found within 25 KM
               </p>
               <p className="text-xs text-[#667781] leading-relaxed">
-                User lain akan muncul di sini setelah mereka membuka menu User Sekitar dan mengaktifkan lokasi mereka.
+                Other users will appear here after they open Nearby Users and enable their location.
               </p>
             </div>
           ) : (
@@ -433,10 +442,15 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
                         </span>
                       </div>
                       <p className="text-xs text-[#54656F] truncate mt-0.5">
-                        {user.about || 'Ada di SSM!'}
+                        {user.about || t.defaultAbout}
                       </p>
                       <p className="text-[10px] text-[#8696A0] mt-0.5">
-                        PIN disembunyikan · {formatUpdatedAgo(user.locationUpdatedAt)}
+                        PIN hidden ·{' '}
+                        {formatUpdatedAgo(user.locationUpdatedAt, {
+                          justNow: t.justNow,
+                          minutesAgo: t.minutesAgo,
+                          hoursAgo: t.hoursAgo,
+                        })}
                       </p>
                     </div>
                   </div>
@@ -444,7 +458,7 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
                   <div className="flex items-center gap-1.5 shrink-0">
                     {isFriend ? (
                       <span
-                        title="Sudah Berteman"
+                        title="Already Friends"
                         className="w-9 h-9 rounded-xl bg-[#D9FDD3] text-[#005C4B] flex items-center justify-center"
                       >
                         <Check className="w-4 h-4" />
@@ -454,15 +468,15 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
                         type="button"
                         disabled={isBusy}
                         onClick={() => handleFriendAction(user)}
-                        title="Terima Permintaan Teman"
+                        title="Accept Friend Request"
                         className="px-2.5 h-9 rounded-xl bg-[#25D366] hover:bg-[#1FB858] text-white text-xs font-semibold flex items-center gap-1 cursor-pointer"
                       >
                         <Check className="w-3.5 h-3.5" />
-                        <span>Terima</span>
+                        <span>Accept</span>
                       </button>
                     ) : isOutgoingPending ? (
                       <span
-                        title="Permintaan Terkirim"
+                        title="Request Sent"
                         className="w-9 h-9 rounded-xl bg-[#F0F2F5] text-[#667781] flex items-center justify-center"
                       >
                         <Clock className="w-4 h-4" />
@@ -472,7 +486,7 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
                         type="button"
                         disabled={isBusy}
                         onClick={() => handleFriendAction(user)}
-                        title="Tambah Teman"
+                        title="Add Friend"
                         className="w-9 h-9 rounded-xl border border-[#D1D7DB] bg-white hover:bg-[#F0F2F5] text-[#008069] flex items-center justify-center cursor-pointer"
                       >
                         <UserPlus className="w-4 h-4" />
@@ -490,11 +504,11 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
                       if (isOutgoingChatPending && !isFriend) {
                         return (
                           <span
-                            title="Permintaan Chat Terkirim"
+                            title="Chat Request Sent"
                             className="px-2.5 h-9 rounded-xl bg-[#F0F2F5] text-[#667781] text-xs font-semibold flex items-center gap-1"
                           >
                             <Clock className="w-3.5 h-3.5" />
-                            <span>Diminta</span>
+                            <span>Pending</span>
                           </span>
                         );
                       }
@@ -506,10 +520,10 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
                           onClick={() => handleOpenChatWithUser(user)}
                           title={
                             isFriend
-                              ? 'Buka Chat'
+                              ? 'Open Chat'
                               : isIncomingChatPending
-                                ? 'Terima Permintaan Chat'
-                                : 'Kirim Permintaan Chat'
+                                ? 'Accept Chat Request'
+                                : 'Send Chat Request'
                           }
                           className="px-2.5 h-9 rounded-xl bg-[#008069] hover:bg-[#006B57] disabled:opacity-60 text-white text-xs font-semibold flex items-center gap-1 cursor-pointer"
                         >
@@ -518,7 +532,7 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
                             {isFriend
                               ? 'Chat'
                               : isIncomingChatPending
-                                ? 'Terima Chat'
+                                ? 'Accept Chat'
                                 : 'Req Chat'}
                           </span>
                         </button>
@@ -531,13 +545,13 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
           )}
         </div>
 
-        {/* Modal Kirim Permintaan Chat (sebelum berteman) */}
+        {/* Send Chat Request Modal */}
         {requestTarget && (
           <div
             className="fixed inset-0 z-[60] flex items-center justify-center p-4"
             role="dialog"
             aria-modal="true"
-            aria-label="Kirim Permintaan Chat"
+            aria-label="Send Chat Request"
           >
             <div
               className="fixed inset-0 bg-black/55"
@@ -549,7 +563,7 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
             >
               <div className="flex items-center justify-between gap-2">
                 <h3 className="font-display text-sm font-bold text-[#111B21]">
-                  Permintaan Chat ke {requestTarget.displayName}
+                  Chat Request to {requestTarget.displayName}
                 </h3>
                 <button
                   type="button"
@@ -560,16 +574,16 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
                 </button>
               </div>
               <p className="text-xs text-[#54656F] leading-relaxed">
-                Karena belum berteman, kirim permintaan chat dulu. Obrolan akan terbuka setelah{' '}
+                Since you are not friends yet, send a chat request first. The chat will open after{' '}
                 <span className="font-semibold text-[#111B21]">{requestTarget.displayName}</span>{' '}
-                menyetujuinya.
+                accepts it.
               </p>
               <textarea
                 rows={2}
                 maxLength={180}
                 value={requestNote}
                 onChange={(e) => setRequestNote(e.target.value)}
-                placeholder="Tulis pesan sapaan singkat..."
+                placeholder="Write a short greeting..."
                 className="w-full px-3 py-2 rounded-xl border border-[#D1D7DB] text-xs text-[#111B21] focus:outline-none focus:ring-2 focus:ring-[#008069]/30"
               />
               <div className="flex items-center justify-end gap-2 pt-1">
@@ -579,14 +593,14 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
                   onClick={() => setRequestTarget(null)}
                   className="px-3.5 py-2 rounded-xl border border-[#D1D7DB] text-xs font-semibold text-[#54656F] hover:bg-[#F0F2F5] cursor-pointer"
                 >
-                  Batal
+                  {t.cancel}
                 </button>
                 <button
                   type="submit"
                   disabled={Boolean(busyUid)}
                   className="px-4 py-2 rounded-xl bg-[#008069] hover:bg-[#006B57] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
                 >
-                  {busyUid ? 'Mengirim...' : 'Kirim Request'}
+                  {busyUid ? t.processing : 'Send Request'}
                 </button>
               </div>
             </form>

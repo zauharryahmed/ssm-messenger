@@ -54,6 +54,7 @@ import {
   type BotDifficulty,
   type MemoryCardItem,
 } from '../utils/ticTacToeUtils';
+import { useTranslation } from '../i18n/LanguageContext';
 import { Avatar } from './Avatar';
 import { SnakesAndLaddersArena } from './SnakesAndLaddersArena';
 
@@ -123,22 +124,26 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
   onClose,
   onClearFinishedGame,
 }) => {
+  const { t, language } = useTranslation();
+  const isEn = language === 'en';
+
   // Solo Bot State (Tic-Tac-Toe)
   const [soloActive, setSoloActive] = useState(false);
   const [botDifficulty, setBotDifficulty] = useState<BotDifficulty>('hard');
   const [soloBoard, setSoloBoard] = useState<TicTacToeCell[]>(EMPTY_TICTACTOE_BOARD);
   const [soloTurn, setSoloTurn] = useState<'X' | 'O'>('X');
-  const [soloScores, setSoloScores] = useState({ win: 0, draw: 0, lose: 0 });
-  const soloLastScoredRef = useRef<string | null>(null);
+  const [soloScores, setSoloScores] = useState({ win: 0, lose: 0, draw: 0 });
+  const soloRoundScoredRef = useRef(false);
 
-  // Solo Bot State (Snakes & Ladders 100 Kotak)
+  // Solo Snakes & Ladders State
   const [snakesSoloActive, setSnakesSoloActive] = useState(false);
-  const [inviteGameMode, setInviteGameMode] = useState<'tictactoe' | 'snakesladders'>('snakesladders');
 
-  // Memory Pairing (Tebak Gambar) Solo State
+  // Memory / Tebak Gambar State (Solo)
   const [memoryActive, setMemoryActive] = useState(false);
-  const [memoryLevel, setMemoryLevel] = useState<number>(1);
-  const [memoryCards, setMemoryCards] = useState<MemoryCardItem[]>(() => createMemoryDeck(1));
+  const [memoryLevel, setMemoryLevel] = useState(1);
+  const [memoryCards, setMemoryCards] = useState<MemoryCardItem[]>(() =>
+    createMemoryDeck(1)
+  );
   const [flippedIndices, setFlippedIndices] = useState<number[]>([]);
   const [wrongCount, setWrongCount] = useState(0);
   const [isCheckingMismatch, setIsCheckingMismatch] = useState(false);
@@ -146,106 +151,41 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     'playing' | 'level_won' | 'all_cleared' | 'game_over'
   >('playing');
   const mismatchTimerRef = useRef<number | null>(null);
+  const memoryRewardedLevelRef = useRef<number>(0);
 
-  // Lobby Invite & Presence State
-  const [presenceByPin, setPresenceByPin] = useState<Record<string, PinDirectoryEntry>>({});
-  const [nowMs, setNowMs] = useState<number>(() => Date.now());
-  const [lobbyError, setLobbyError] = useState<string | null>(null);
-  const [invitingUid, setInvitingUid] = useState<string | null>(null);
-  const [processingInviteId, setProcessingInviteId] = useState<string | null>(null);
-
-  // Multiplayer Move / Sound State
-  const [submittingMove, setSubmittingMove] = useState(false);
+  // Sound toggle (default ON)
   const [isSoundEnabled, setIsSoundEnabled] = useState(true);
-  const lastMultiWinnerRef = useRef<string | null>(null);
-  const prevMultiBoardRef = useRef<{ id: string; board: TicTacToeCell[] } | null>(null);
-  const lastLocalBoardSigRef = useRef<string | null>(null);
 
-  // Pet Reward Sync & Toast State
-  const [petState, setPetState] = useState<UserPet>(() =>
-    currentUser.pet ? normalizePet(currentUser.pet) : createDefaultPet()
+  // Pet Coin reward state
+  const initialPet = useMemo(
+    () => (currentUser.pet ? normalizePet(currentUser.pet) : createDefaultPet()),
+    [currentUser.pet]
   );
-  const petStateRef = useRef<UserPet>(petState);
+  const [petState, setPetState] = useState<UserPet>(initialPet);
+  const petStateRef = useRef<UserPet>(initialPet);
   petStateRef.current = petState;
   const [rewardToast, setRewardToast] = useState<string | null>(null);
   const rewardToastTimerRef = useRef<number | null>(null);
 
-  const soloEvaluation = useMemo(() => evaluateTicTacToe(soloBoard), [soloBoard]);
-  const multiEvaluation = useMemo(
-    () =>
-      activeGame && activeGame.gameType === 'tictactoe'
-        ? evaluateTicTacToe(activeGame.board ?? EMPTY_TICTACTOE_BOARD)
-        : { winner: null, line: null },
-    [activeGame]
+  // Multiplayer Lobby & Presence State
+  const [inviteGameMode, setInviteGameMode] = useState<'tictactoe' | 'snakesladders'>(
+    'snakesladders'
   );
+  const [presenceByPin, setPresenceByPin] = useState<
+    Record<string, PinDirectoryEntry>
+  >({});
+  const [invitingUid, setInvitingUid] = useState<string | null>(null);
+  const [processingInviteId, setProcessingInviteId] = useState<string | null>(null);
+  const [submittingMove, setSubmittingMove] = useState(false);
+  const [lobbyError, setLobbyError] = useState<string | null>(null);
+  const [nowTick, setNowTick] = useState(() => Date.now());
 
-  const friendPinsKey = useMemo(() => {
-    const pins = (currentUser.friends || [])
-      .map((f) => f.pin)
-      .filter(Boolean);
-    return Array.from(new Set(pins)).sort().join(',');
-  }, [currentUser.friends]);
-
-  // Refresh presence freshness check every 5s while modal is open
-  useEffect(() => {
-    if (!isOpen) return;
-    setNowMs(Date.now());
-    const id = window.setInterval(() => {
-      setNowMs(Date.now());
-    }, 5_000);
-    return () => window.clearInterval(id);
-  }, [isOpen]);
-
-  // Subscribe to real-time pinDirectory/{pin} for each friend
-  useEffect(() => {
-    if (!isOpen || !isFirebaseConfigured || !friendPinsKey) {
-      setPresenceByPin({});
-      return;
-    }
-
-    const pins = friendPinsKey.split(',').filter(Boolean);
-    const unsubscribes = pins.map((pin) =>
-      onSnapshot(
-        doc(db, 'pinDirectory', pin),
-        (snap) => {
-          if (!snap.exists()) return;
-          const entry = snap.data() as PinDirectoryEntry;
-          setPresenceByPin((prev) => ({ ...prev, [pin]: entry }));
-        },
-        () => {}
-      )
-    );
-
-    return () => {
-      unsubscribes.forEach((unsub) => unsub());
-    };
-  }, [isOpen, friendPinsKey]);
-
-  const sortedFriendsWithPresence = useMemo(() => {
-    const list = (currentUser.friends || []).map((friend) => {
-      const entry = friend.pin ? presenceByPin[friend.pin] : undefined;
-      const isOnline = isContactEffectivelyOnline(
-        entry?.isOnline,
-        entry?.lastSeen,
-        nowMs
-      );
-      return { friend, isOnline };
-    });
-
-    list.sort((a, b) => {
-      if (a.isOnline === b.isOnline) {
-        return a.friend.displayName.localeCompare(b.friend.displayName);
-      }
-      return a.isOnline ? -1 : 1;
-    });
-
-    return list;
-  }, [currentUser.friends, presenceByPin, nowMs]);
-
-  const onlineFriendsCount = useMemo(
-    () => sortedFriendsWithPresence.filter((item) => item.isOnline).length,
-    [sortedFriendsWithPresence]
-  );
+  const prevActiveGameIdRef = useRef<string | null>(null);
+  const prevActiveStatusRef = useRef<string | null>(null);
+  const prevActiveTurnRef = useRef<string | null>(null);
+  const prevActiveWinnerRef = useRef<string | null | undefined>(undefined);
+  const lastLocalBoardSigRef = useRef<string | null>(null);
+  const scoredMultiGameRef = useRef<string | null>(null);
 
   const clearMismatchTimer = () => {
     if (mismatchTimerRef.current !== null) {
@@ -278,14 +218,17 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     void saveUserPet(currentUser.uid, nextPet);
 
     clearRewardToastTimer();
-    setRewardToast(`+${coinsGain} Koin untuk ${nextPet.name}!`);
+    setRewardToast(
+      isEn
+        ? `+${coinsGain} Coins for ${nextPet.name}!`
+        : `+${coinsGain} Koin untuk ${nextPet.name}!`
+    );
     rewardToastTimerRef.current = window.setTimeout(() => {
       setRewardToast(null);
       rewardToastTimerRef.current = null;
     }, 3000);
   };
 
-  // Sync pet state with Firestore snapshot when modal is open or user profile updates
   useEffect(() => {
     if (!currentUser.pet) return;
     const incoming = normalizePet(currentUser.pet);
@@ -295,7 +238,6 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     }
   }, [currentUser.pet]);
 
-  // Reset error & solo arena state when closing modal
   useEffect(() => {
     if (!isOpen) {
       clearMismatchTimer();
@@ -310,51 +252,6 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     }
   }, [isOpen]);
 
-  // Manage background music (calm marimba BGM in Arena Game)
-  const isInRegularArena =
-    isOpen &&
-    (soloActive ||
-      snakesSoloActive ||
-      memoryActive ||
-      Boolean(
-        activeGame &&
-          (activeGame.gameType === 'tictactoe' ||
-            activeGame.gameType === 'snakesladders') &&
-          activeGame.status !== 'finished'
-      ));
-
-  useEffect(() => {
-    if (isSoundEnabled && document.visibilityState === 'visible' && isInRegularArena) {
-      startGameBgm();
-    } else {
-      stopGameBgm();
-    }
-
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === 'hidden') {
-        stopGameBgm();
-      } else if (isSoundEnabled && isInRegularArena) {
-        unlockGameAudio();
-        startGameBgm();
-      }
-    };
-
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-    return () => {
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-    };
-  }, [isInRegularArena, isSoundEnabled]);
-
-  useEffect(() => {
-    if (activeGame) {
-      clearMismatchTimer();
-      setMemoryActive(false);
-      setSoloActive(false);
-      setSnakesSoloActive(false);
-      setIsCheckingMismatch(false);
-    }
-  }, [activeGame]);
-
   useEffect(() => {
     return () => {
       clearMismatchTimer();
@@ -363,213 +260,338 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     };
   }, []);
 
-  // Tic-Tac-Toe Bot turn timer (~400ms delay)
   useEffect(() => {
-    if (!isOpen || !soloActive || activeGame) return;
-    if (soloTurn !== 'O' || soloEvaluation.winner !== null) return;
+    if (!isOpen) return;
+    const interval = window.setInterval(() => setNowTick(Date.now()), 20_000);
+    return () => window.clearInterval(interval);
+  }, [isOpen]);
 
-    const timerId = window.setTimeout(() => {
-      const moveIdx = chooseBotMove(soloBoard, botDifficulty);
-      if (moveIdx === null) return;
-
-      const nextBoard = [...soloBoard];
-      nextBoard[moveIdx] = 'O';
-      setSoloBoard(nextBoard);
-      setSoloTurn('X');
-      if (isSoundEnabled) {
-        const nextEval = evaluateTicTacToe(nextBoard);
-        if (!nextEval.winner) {
-          playGameTone('moveO');
-        }
-      }
-    }, 400);
-
-    return () => window.clearTimeout(timerId);
-  }, [isOpen, soloActive, activeGame, soloTurn, soloBoard, botDifficulty, soloEvaluation.winner, isSoundEnabled]);
-
-  // Solo Tic-Tac-Toe match end sound & score update (tanpa hadiah koin)
   useEffect(() => {
-    if (!soloActive || !soloEvaluation.winner) {
-      soloLastScoredRef.current = null;
+    if (!isOpen || !isFirebaseConfigured) {
+      setPresenceByPin({});
       return;
     }
 
-    const signature = `${soloBoard.join(',')}:${soloEvaluation.winner}`;
-    if (soloLastScoredRef.current === signature) return;
-    soloLastScoredRef.current = signature;
+    const friends = currentUser.friends || [];
+    const pins = Array.from(
+      new Set(friends.map((f) => f.pin).filter((pin): pin is string => Boolean(pin)))
+    );
+
+    if (pins.length === 0) {
+      setPresenceByPin({});
+      return;
+    }
+
+    const unsubscribers = pins.map((pin) => {
+      const ref = doc(db, 'pinDirectory', pin);
+      return onSnapshot(ref, (snap) => {
+        setPresenceByPin((prev) => {
+          if (!snap.exists()) {
+            const next = { ...prev };
+            delete next[pin];
+            return next;
+          }
+          return {
+            ...prev,
+            [pin]: snap.data() as PinDirectoryEntry,
+          };
+        });
+      });
+    });
+
+    return () => {
+      unsubscribers.forEach((unsub) => unsub());
+    };
+  }, [isOpen, currentUser.friends]);
+
+  const soloEvaluation = useMemo(() => evaluateTicTacToe(soloBoard), [soloBoard]);
+
+  const multiEvaluation = useMemo(() => {
+    if (!activeGame || activeGame.gameType !== 'tictactoe') {
+      return { winner: null, line: null };
+    }
+    return evaluateTicTacToe(activeGame.board ?? EMPTY_TICTACTOE_BOARD);
+  }, [activeGame]);
+
+  useEffect(() => {
+    if (!activeGame || activeGame.gameType !== 'tictactoe') {
+      prevActiveGameIdRef.current = null;
+      prevActiveStatusRef.current = null;
+      prevActiveTurnRef.current = null;
+      prevActiveWinnerRef.current = undefined;
+      scoredMultiGameRef.current = null;
+      return;
+    }
+
+    const boardSig = `${activeGame.id}:${(activeGame.board ?? EMPTY_TICTACTOE_BOARD).join(',')}`;
+    const isSameGame = prevActiveGameIdRef.current === activeGame.id;
+    const boardChanged = lastLocalBoardSigRef.current !== boardSig;
+    const turnChangedToMe =
+      isSameGame &&
+      activeGame.status === 'playing' &&
+      !activeGame.winner &&
+      activeGame.turn === currentUser.uid &&
+      prevActiveTurnRef.current !== currentUser.uid;
+
+    if (
+      isSameGame &&
+      activeGame.status === 'playing' &&
+      !activeGame.winner &&
+      boardChanged &&
+      (prevActiveTurnRef.current !== activeGame.turn || turnChangedToMe) &&
+      isSoundEnabled
+    ) {
+      const playerX = activeGame.playerX ?? activeGame.fromUid;
+      const movedSymbol: 'X' | 'O' =
+        activeGame.turn === currentUser.uid
+          ? playerX === currentUser.uid
+            ? 'O'
+            : 'X'
+          : playerX === currentUser.uid
+            ? 'X'
+            : 'O';
+      playGameTone(movedSymbol === 'X' ? 'moveX' : 'moveO');
+    }
+
+    const playerX = activeGame.playerX ?? activeGame.fromUid;
+    const mySymbol: 'X' | 'O' = playerX === currentUser.uid ? 'X' : 'O';
+    const winnerChanged =
+      isSameGame &&
+      activeGame.winner !== null &&
+      activeGame.winner !== undefined &&
+      activeGame.winner !== prevActiveWinnerRef.current;
+
+    if (winnerChanged) {
+      if (activeGame.winner === 'draw') {
+        if (isSoundEnabled) playGameTone('draw');
+      } else if (activeGame.winner === mySymbol) {
+        if (isSoundEnabled) playGameTone('win');
+        const scoreKey = `${activeGame.id}:${(activeGame.board ?? []).join(',')}:${activeGame.winner}`;
+        if (scoredMultiGameRef.current !== scoreKey) {
+          scoredMultiGameRef.current = scoreKey;
+          awardPetCoins(20);
+        }
+      } else {
+        if (isSoundEnabled) playGameTone('lose');
+      }
+    }
+
+    if (
+      isSameGame &&
+      prevActiveStatusRef.current === 'playing' &&
+      activeGame.status === 'finished' &&
+      isSoundEnabled
+    ) {
+      playGameTone('draw');
+    }
+
+    lastLocalBoardSigRef.current = boardSig;
+    prevActiveGameIdRef.current = activeGame.id;
+    prevActiveStatusRef.current = activeGame.status;
+    prevActiveTurnRef.current = activeGame.turn;
+    prevActiveWinnerRef.current = activeGame.winner;
+  }, [activeGame, currentUser.uid, isSoundEnabled]);
+
+  useEffect(() => {
+    if (!soloActive || soloEvaluation.winner === null) return;
+    if (soloRoundScoredRef.current) return;
+    soloRoundScoredRef.current = true;
 
     if (soloEvaluation.winner === 'X') {
       setSoloScores((prev) => ({ ...prev, win: prev.win + 1 }));
       if (isSoundEnabled) playGameTone('win');
+      awardPetCoins(10);
     } else if (soloEvaluation.winner === 'O') {
       setSoloScores((prev) => ({ ...prev, lose: prev.lose + 1 }));
       if (isSoundEnabled) playGameTone('lose');
-    } else {
+    } else if (soloEvaluation.winner === 'draw') {
       setSoloScores((prev) => ({ ...prev, draw: prev.draw + 1 }));
       if (isSoundEnabled) playGameTone('draw');
     }
-  }, [soloActive, soloBoard, soloEvaluation.winner, isSoundEnabled]);
+  }, [soloActive, soloEvaluation.winner, isSoundEnabled]);
 
-  // Multiplayer Tic-Tac-Toe opponent move SFX & match end fanfare (tanpa hadiah koin)
   useEffect(() => {
-    if (!activeGame || activeGame.gameType !== 'tictactoe') {
-      lastMultiWinnerRef.current = null;
-      prevMultiBoardRef.current = null;
-      lastLocalBoardSigRef.current = null;
-      return;
-    }
+    if (!soloActive) return;
+    if (soloEvaluation.winner !== null) return;
+    if (soloTurn !== 'O') return;
 
-    const board = activeGame.board ?? EMPTY_TICTACTOE_BOARD;
-    const prev = prevMultiBoardRef.current;
-    const currentSig = `${activeGame.id}:${board.join(',')}`;
-    if (prev && prev.id === activeGame.id) {
-      let changedSymbol: 'X' | 'O' | null = null;
-      let diffCount = 0;
-      for (let i = 0; i < 9; i++) {
-        if (prev.board[i] === '' && board[i] !== '') {
-          diffCount += 1;
-          changedSymbol = board[i] as 'X' | 'O';
+    const timer = window.setTimeout(() => {
+      const botIdx = chooseBotMove(soloBoard, botDifficulty);
+      if (botIdx === null) return;
+      setSoloBoard((prev) => {
+        if (prev[botIdx] !== '') return prev;
+        const evalNow = evaluateTicTacToe(prev);
+        if (evalNow.winner !== null) return prev;
+        const next = [...prev];
+        next[botIdx] = 'O';
+        if (isSoundEnabled && evaluateTicTacToe(next).winner === null) {
+          playGameTone('moveO');
         }
-      }
+        return next;
+      });
+      setSoloTurn('X');
+    }, 340);
 
-      if (
-        diffCount === 1 &&
-        changedSymbol &&
-        lastLocalBoardSigRef.current !== currentSig &&
-        !activeGame.winner &&
-        isSoundEnabled
-      ) {
-        playGameTone(changedSymbol === 'X' ? 'moveX' : 'moveO');
-      }
-    }
-    prevMultiBoardRef.current = { id: activeGame.id, board: [...board] };
+    return () => window.clearTimeout(timer);
+  }, [soloActive, soloTurn, soloBoard, soloEvaluation.winner, botDifficulty, isSoundEnabled]);
 
-    if (!activeGame.winner) {
-      lastMultiWinnerRef.current = null;
-      return;
-    }
+  const sortedFriendsWithPresence = useMemo(() => {
+    const friends = currentUser.friends || [];
+    return friends
+      .map((friend) => {
+        const dirEntry = friend.pin ? presenceByPin[friend.pin] : undefined;
+        const isOnline = isContactEffectivelyOnline(
+          {
+            isOnline: dirEntry?.isOnline ?? friend.isOnline,
+            lastSeen: dirEntry?.lastSeen ?? friend.lastSeen,
+          },
+          nowTick
+        );
+        return { friend, isOnline };
+      })
+      .sort((a, b) => {
+        if (a.isOnline !== b.isOnline) return a.isOnline ? -1 : 1;
+        return a.friend.displayName.localeCompare(b.friend.displayName, isEn ? 'en' : 'id');
+      });
+  }, [currentUser.friends, presenceByPin, nowTick, isEn]);
 
-    const sig = `${activeGame.id}:${board.join(',')}:${activeGame.winner}`;
-    if (lastMultiWinnerRef.current === sig) return;
-    lastMultiWinnerRef.current = sig;
-
-    const mySymbol: 'X' | 'O' = activeGame.playerX === currentUser.uid ? 'X' : 'O';
-    if (activeGame.winner === 'draw') {
-      if (isSoundEnabled) playGameTone('draw');
-    } else if (activeGame.winner === mySymbol) {
-      if (isSoundEnabled) playGameTone('win');
-    } else {
-      if (isSoundEnabled) playGameTone('lose');
-    }
-  }, [activeGame, currentUser.uid, isSoundEnabled]);
+  const onlineFriendsCount = useMemo(
+    () => sortedFriendsWithPresence.filter((item) => item.isOnline).length,
+    [sortedFriendsWithPresence]
+  );
 
   if (!isOpen) return null;
 
   const startSoloGame = () => {
     unlockGameAudio();
-    setSoloBoard([...EMPTY_TICTACTOE_BOARD]);
-    setSoloTurn('X');
-    soloLastScoredRef.current = null;
-    setSoloActive(true);
-    setSnakesSoloActive(false);
-    setMemoryActive(false);
-    setLobbyError(null);
     if (isSoundEnabled) {
       startGameBgm();
+      playGameTone('click');
     }
+    clearMismatchTimer();
+    setMemoryActive(false);
+    setSnakesSoloActive(false);
+    setLobbyError(null);
+    setSoloBoard(EMPTY_TICTACTOE_BOARD);
+    setSoloTurn('X');
+    soloRoundScoredRef.current = false;
+    setSoloActive(true);
   };
 
   const startSnakesSoloGame = () => {
     unlockGameAudio();
-    setSnakesSoloActive(true);
-    setSoloActive(false);
-    setMemoryActive(false);
-    setLobbyError(null);
     if (isSoundEnabled) {
       startGameBgm();
+      playGameTone('click');
     }
+    clearMismatchTimer();
+    setMemoryActive(false);
+    setSoloActive(false);
+    setLobbyError(null);
+    setSnakesSoloActive(true);
   };
 
   const resetSoloGame = () => {
     unlockGameAudio();
-    setSoloBoard([...EMPTY_TICTACTOE_BOARD]);
+    if (isSoundEnabled) {
+      startGameBgm();
+      playGameTone('click');
+    }
+    setSoloBoard(EMPTY_TICTACTOE_BOARD);
     setSoloTurn('X');
-    soloLastScoredRef.current = null;
+    soloRoundScoredRef.current = false;
   };
 
-  const startMemoryLevel = (targetLevel: number) => {
-    const safeLevel = Math.min(5, Math.max(1, targetLevel));
-    clearMismatchTimer();
+  const handleSoloCellClick = (index: number) => {
+    if (!soloActive || soloTurn !== 'X' || soloEvaluation.winner !== null) return;
+    if (soloBoard[index] !== '') return;
     unlockGameAudio();
-    setMemoryLevel(safeLevel);
-    setMemoryCards(createMemoryDeck(safeLevel));
+    if (isSoundEnabled) {
+      startGameBgm();
+    }
+    const next = [...soloBoard];
+    next[index] = 'X';
+    setSoloBoard(next);
+    if (isSoundEnabled && evaluateTicTacToe(next).winner === null) {
+      playGameTone('moveX');
+    }
+    setSoloTurn('O');
+  };
+
+  const startMemoryLevel = (levelNum: number) => {
+    const clampedLevel = Math.max(1, Math.min(MEMORY_LEVELS.length, levelNum));
+    unlockGameAudio();
+    if (isSoundEnabled) {
+      startGameBgm();
+      playGameTone('click');
+    }
+    clearMismatchTimer();
+    setSoloActive(false);
+    setSnakesSoloActive(false);
+    setLobbyError(null);
+    setMemoryLevel(clampedLevel);
+    setMemoryCards(createMemoryDeck(clampedLevel));
     setFlippedIndices([]);
     setWrongCount(0);
     setIsCheckingMismatch(false);
     setMemoryStatus('playing');
     setMemoryActive(true);
-    setSoloActive(false);
-    setSnakesSoloActive(false);
-    setLobbyError(null);
-    if (isSoundEnabled) {
-      startGameBgm();
-    }
   };
 
   const exitMemoryToLobby = () => {
     clearMismatchTimer();
-    setMemoryActive(false);
+    stopGameBgm();
     setIsCheckingMismatch(false);
+    setFlippedIndices([]);
+    setMemoryStatus('playing');
+    setMemoryActive(false);
   };
 
   const handleMemoryCardClick = (index: number) => {
     if (!memoryActive || memoryStatus !== 'playing' || isCheckingMismatch) return;
-    const clickedCard = memoryCards[index];
-    if (!clickedCard || clickedCard.isFlipped || clickedCard.isMatched) return;
+    if (flippedIndices.length >= 2) return;
+    const targetCard = memoryCards[index];
+    if (!targetCard || targetCard.isFlipped || targetCard.isMatched) return;
 
     unlockGameAudio();
     if (isSoundEnabled) {
       startGameBgm();
+      playGameTone('flip');
     }
 
-    const levelConfig =
-      MEMORY_LEVELS.find((l) => l.level === memoryLevel) || MEMORY_LEVELS[0];
-
-    const revealedCards = memoryCards.map((c, idx) =>
-      idx === index ? { ...c, isFlipped: true } : c
+    const nextCards = memoryCards.map((card, idx) =>
+      idx === index ? { ...card, isFlipped: true } : card
     );
+    const nextFlipped = [...flippedIndices, index];
 
-    if (flippedIndices.length === 0) {
-      setMemoryCards(revealedCards);
-      setFlippedIndices([index]);
-      if (isSoundEnabled) {
-        playGameTone('moveX');
-      }
-      return;
-    }
+    setMemoryCards(nextCards);
+    setFlippedIndices(nextFlipped);
 
-    const firstIdx = flippedIndices[0];
-    const firstCard = revealedCards[firstIdx];
-    const secondCard = revealedCards[index];
+    if (nextFlipped.length < 2) return;
 
-    if (firstCard && secondCard && firstCard.symbol === secondCard.symbol) {
-      const matchedCards = revealedCards.map((c, idx) =>
-        idx === firstIdx || idx === index ? { ...c, isMatched: true } : c
+    const [firstIdx, secondIdx] = nextFlipped;
+    const firstCard = nextCards[firstIdx];
+    const secondCard = nextCards[secondIdx];
+
+    if (firstCard.pairId === secondCard.pairId) {
+      const matchedCards = nextCards.map((card, idx) =>
+        idx === firstIdx || idx === secondIdx ? { ...card, isMatched: true } : card
       );
       setMemoryCards(matchedCards);
       setFlippedIndices([]);
 
       const allMatched = matchedCards.every((c) => c.isMatched);
       if (allMatched) {
-        const isFinalClear = memoryLevel >= 5;
-        setMemoryStatus(isFinalClear ? 'all_cleared' : 'level_won');
-        if (isSoundEnabled) {
-          playGameTone('win');
+        if (memoryRewardedLevelRef.current < memoryLevel) {
+          memoryRewardedLevelRef.current = memoryLevel;
+          awardPetCoins(10);
         }
-        if (isFinalClear) {
-          awardPetCoins(40);
+        if (memoryLevel >= MEMORY_LEVELS.length) {
+          setMemoryStatus('all_cleared');
+          if (isSoundEnabled) playGameTone('win');
         } else {
-          awardPetCoins(15);
+          setMemoryStatus('level_won');
+          if (isSoundEnabled) playGameTone('levelUp');
         }
       } else if (isSoundEnabled) {
         playGameTone('match');
@@ -577,59 +599,29 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
       return;
     }
 
-    // Mismatch case
+    const levelConfig =
+      MEMORY_LEVELS.find((l) => l.level === memoryLevel) || MEMORY_LEVELS[0];
     const nextWrong = wrongCount + 1;
-    setMemoryCards(revealedCards);
-    setFlippedIndices([firstIdx, index]);
     setWrongCount(nextWrong);
-
-    if (nextWrong > levelConfig.maxWrong) {
-      setIsCheckingMismatch(false);
-      setMemoryStatus('game_over');
-      if (isSoundEnabled) {
-        playGameTone('lose');
-      }
-      return;
-    }
-
     setIsCheckingMismatch(true);
-    if (isSoundEnabled) {
-      playGameTone('mismatch');
-    }
+    if (isSoundEnabled) playGameTone('mismatch');
 
     clearMismatchTimer();
     mismatchTimerRef.current = window.setTimeout(() => {
       setMemoryCards((prev) =>
-        prev.map((c, idx) =>
-          idx === firstIdx || idx === index ? { ...c, isFlipped: false } : c
+        prev.map((card, idx) =>
+          idx === firstIdx || idx === secondIdx ? { ...card, isFlipped: false } : card
         )
       );
       setFlippedIndices([]);
       setIsCheckingMismatch(false);
-      mismatchTimerRef.current = null;
-    }, 750);
-  };
 
-  const handleSoloCellClick = (index: number) => {
-    if (!soloActive || soloTurn !== 'X' || soloEvaluation.winner !== null) return;
-    if (soloBoard[index] !== '') return;
-
-    unlockGameAudio();
-    if (isSoundEnabled) {
-      startGameBgm();
-    }
-
-    const nextBoard = [...soloBoard];
-    nextBoard[index] = 'X';
-    setSoloBoard(nextBoard);
-    setSoloTurn('O');
-
-    if (isSoundEnabled) {
-      const nextEval = evaluateTicTacToe(nextBoard);
-      if (!nextEval.winner) {
-        playGameTone('moveX');
+      if (nextWrong >= levelConfig.maxWrong) {
+        setMemoryStatus('game_over');
+        if (isSoundEnabled) playGameTone('lose');
       }
-    }
+      mismatchTimerRef.current = null;
+    }, 650);
   };
 
   const handleInviteFriend = async (target: {
@@ -637,6 +629,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     displayName: string;
     photoURL?: string | null;
   }) => {
+    if (invitingUid || outgoingPendingInvite) return;
     unlockGameAudio();
     setLobbyError(null);
     setInvitingUid(target.uid);
@@ -647,7 +640,13 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
         await createGameInvite(currentUser, target);
       }
     } catch (err) {
-      setLobbyError(err instanceof Error ? err.message : 'Gagal mengirim undangan.');
+      setLobbyError(
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? 'Failed to send invite.'
+            : 'Gagal mengirim undangan.'
+      );
     } finally {
       setInvitingUid(null);
     }
@@ -659,7 +658,13 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     try {
       await cancelGameInvite(outgoingPendingInvite.id);
     } catch (err) {
-      setLobbyError(err instanceof Error ? err.message : 'Gagal membatalkan undangan.');
+      setLobbyError(
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? 'Failed to cancel invite.'
+            : 'Gagal membatalkan undangan.'
+      );
     } finally {
       setProcessingInviteId(null);
     }
@@ -675,7 +680,13 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
         startGameBgm();
       }
     } catch (err) {
-      setLobbyError(err instanceof Error ? err.message : 'Gagal menerima undangan.');
+      setLobbyError(
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? 'Failed to accept invite.'
+            : 'Gagal menerima undangan.'
+      );
     } finally {
       setProcessingInviteId(null);
     }
@@ -687,7 +698,13 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     try {
       await declineGameInvite(inviteId);
     } catch (err) {
-      setLobbyError(err instanceof Error ? err.message : 'Gagal menolak undangan.');
+      setLobbyError(
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? 'Failed to decline invite.'
+            : 'Gagal menolak undangan.'
+      );
     } finally {
       setProcessingInviteId(null);
     }
@@ -729,7 +746,13 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
         evalResult.winner
       );
     } catch (err) {
-      setLobbyError(err instanceof Error ? err.message : 'Gagal mengirim langkah.');
+      setLobbyError(
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? 'Failed to submit move.'
+            : 'Gagal mengirim langkah.'
+      );
     } finally {
       setSubmittingMove(false);
     }
@@ -745,7 +768,13 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
       const nextStarter = activeGame.winner === 'X' ? playerO : playerX;
       await rematchTicTacToeGame(activeGame, nextStarter);
     } catch (err) {
-      setLobbyError(err instanceof Error ? err.message : 'Gagal memulai ulang.');
+      setLobbyError(
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? 'Failed to restart match.'
+            : 'Gagal memulai ulang.'
+      );
     } finally {
       setSubmittingMove(false);
     }
@@ -761,7 +790,13 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
       }
       onClearFinishedGame();
     } catch (err) {
-      setLobbyError(err instanceof Error ? err.message : 'Gagal keluar dari arena.');
+      setLobbyError(
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? 'Failed to leave arena.'
+            : 'Gagal keluar dari arena.'
+      );
     } finally {
       setSubmittingMove(false);
     }
@@ -776,18 +811,29 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
 
     let statusHeadline = '';
     if (isFinishedByExit) {
-      statusHeadline = `${opponentName} telah keluar dari permainan`;
+      statusHeadline = isEn
+        ? `${opponentName} left the game`
+        : `${opponentName} telah keluar dari permainan`;
     } else if (game.winner === 'draw') {
-      statusHeadline = 'Hasil Seri!';
+      statusHeadline = isEn ? 'Draw!' : 'Hasil Seri!';
     } else if (game.winner === mySymbol) {
-      statusHeadline = 'Kamu Menang!';
+      statusHeadline = isEn ? 'You Win!' : 'Kamu Menang!';
     } else if (game.winner) {
-      statusHeadline = `${opponentName} Menang!`;
+      statusHeadline = isEn ? `${opponentName} Wins!` : `${opponentName} Menang!`;
     } else if (isMyTurn) {
-      statusHeadline = `Giliran Kamu (${mySymbol})`;
+      statusHeadline = isEn
+        ? `Your Turn (${mySymbol})`
+        : `Giliran Kamu (${mySymbol})`;
     } else {
-      statusHeadline = `Giliran ${opponentName}`;
+      statusHeadline = isEn
+        ? `${opponentName}'s Turn`
+        : `Giliran ${opponentName}`;
     }
+
+    const youLabel = isEn ? 'You' : 'Kamu';
+    const playerLabel = isEn ? 'Player' : 'Pemain';
+    const cellLabel = isEn ? 'Square' : 'Kotak';
+    const emptyLabel = isEn ? 'Empty' : 'Kosong';
 
     return (
       <div className="p-5 space-y-5">
@@ -807,11 +853,11 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
             />
             <div className="min-w-0">
               <p className="text-xs font-bold text-[#111B21] truncate">
-                {game.playerX === currentUser.uid ? 'Kamu' : game.fromName}
+                {game.playerX === currentUser.uid ? youLabel : game.fromName}
               </p>
               <div className="flex items-center gap-1 text-[11px] font-semibold text-[#008069]">
                 <SymbolGlyph symbol="X" size="sm" />
-                <span>Pemain X</span>
+                <span>{playerLabel} X</span>
               </div>
             </div>
           </div>
@@ -827,10 +873,10 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
           >
             <div className="min-w-0 text-right">
               <p className="text-xs font-bold text-[#111B21] truncate">
-                {game.playerO === currentUser.uid ? 'Kamu' : game.toName}
+                {game.playerO === currentUser.uid ? youLabel : game.toName}
               </p>
               <div className="flex items-center justify-end gap-1 text-[11px] font-semibold text-[#D97706]">
-                <span>Pemain O</span>
+                <span>{playerLabel} O</span>
                 <SymbolGlyph symbol="O" size="sm" />
               </div>
             </div>
@@ -878,7 +924,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                 type="button"
                 disabled={!canClick}
                 onClick={() => void handleMultiCellClick(idx)}
-                aria-label={`Kotak ${idx + 1}: ${cell || 'Kosong'}`}
+                aria-label={`${cellLabel} ${idx + 1}: ${cell || emptyLabel}`}
                 className={`aspect-square rounded-xl flex items-center justify-center transition-transform duration-150 ${
                   isWinningCell
                     ? 'bg-[#D9FDD3] ring-2 ring-[#008069]'
@@ -904,7 +950,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
               className="flex-1 py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] disabled:opacity-60 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
             >
               <RotateCcw className="w-4 h-4 shrink-0" />
-              <span>Main Lagi</span>
+              <span>{isEn ? 'Play Again' : 'Main Lagi'}</span>
             </button>
           )}
           <button
@@ -915,7 +961,15 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
               game.winner && !isFinishedByExit ? 'flex-1' : 'w-full'
             } py-2.5 px-4 rounded-xl border border-[#D1D7DB] bg-white hover:bg-[#F0F2F5] disabled:opacity-60 text-[#111B21] text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap`}
           >
-            <span>{isFinishedByExit ? 'Kembali ke Lobby' : 'Keluar'}</span>
+            <span>
+              {isFinishedByExit
+                ? isEn
+                  ? 'Back to Lobby'
+                  : 'Kembali ke Lobby'
+                : isEn
+                  ? 'Leave'
+                  : 'Keluar'}
+            </span>
           </button>
         </div>
       </div>
@@ -923,19 +977,32 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
   };
 
   const renderSoloArena = () => {
-    const botLabel = botDifficulty === 'hard' ? 'Bot Sulit' : 'Bot Mudah';
+    const botLabel =
+      botDifficulty === 'hard'
+        ? isEn
+          ? 'Hard Bot'
+          : 'Bot Sulit'
+        : isEn
+          ? 'Easy Bot'
+          : 'Bot Mudah';
+
     let statusHeadline = '';
     if (soloEvaluation.winner === 'X') {
-      statusHeadline = 'Kamu Menang!';
+      statusHeadline = isEn ? 'You Win!' : 'Kamu Menang!';
     } else if (soloEvaluation.winner === 'O') {
-      statusHeadline = `${botLabel} Menang!`;
+      statusHeadline = isEn ? `${botLabel} Wins!` : `${botLabel} Menang!`;
     } else if (soloEvaluation.winner === 'draw') {
-      statusHeadline = 'Hasil Seri!';
+      statusHeadline = isEn ? 'Draw!' : 'Hasil Seri!';
     } else if (soloTurn === 'X') {
-      statusHeadline = 'Giliran Kamu (X)';
+      statusHeadline = isEn ? 'Your Turn (X)' : 'Giliran Kamu (X)';
     } else {
-      statusHeadline = `${botLabel} sedang melangkah...`;
+      statusHeadline = isEn
+        ? `${botLabel} is moving...`
+        : `${botLabel} sedang melangkah...`;
     }
+
+    const cellLabel = isEn ? 'Square' : 'Kotak';
+    const emptyLabel = isEn ? 'Empty' : 'Kosong';
 
     return (
       <div className="p-5 space-y-5">
@@ -950,11 +1017,17 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
           </button>
 
           <div className="flex items-center gap-2 text-xs text-[#3B4A54] font-semibold tabular-nums">
-            <span className="text-[#008069]">Menang {soloScores.win}</span>
+            <span className="text-[#008069]">
+              {isEn ? 'Win' : 'Menang'} {soloScores.win}
+            </span>
             <span aria-hidden="true" className="text-[#8696A0]">·</span>
-            <span>Seri {soloScores.draw}</span>
+            <span>
+              {isEn ? 'Draw' : 'Seri'} {soloScores.draw}
+            </span>
             <span aria-hidden="true" className="text-[#8696A0]">·</span>
-            <span className="text-[#D97706]">Kalah {soloScores.lose}</span>
+            <span className="text-[#D97706]">
+              {isEn ? 'Loss' : 'Kalah'} {soloScores.lose}
+            </span>
           </div>
         </div>
 
@@ -988,7 +1061,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                 type="button"
                 disabled={!canClick}
                 onClick={() => handleSoloCellClick(idx)}
-                aria-label={`Kotak ${idx + 1}: ${cell || 'Kosong'}`}
+                aria-label={`${cellLabel} ${idx + 1}: ${cell || emptyLabel}`}
                 className={`aspect-square rounded-xl flex items-center justify-center transition-transform duration-150 ${
                   isWinningCell
                     ? 'bg-[#D9FDD3] ring-2 ring-[#008069]'
@@ -1012,14 +1085,14 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
             className="flex-1 py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
           >
             <RotateCcw className="w-4 h-4 shrink-0" />
-            <span>Main Lagi</span>
+            <span>{isEn ? 'Play Again' : 'Main Lagi'}</span>
           </button>
           <button
             type="button"
             onClick={() => setSoloActive(false)}
             className="flex-1 py-2.5 px-4 rounded-xl border border-[#D1D7DB] bg-white hover:bg-[#F0F2F5] text-[#111B21] text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
           >
-            <span>Keluar</span>
+            <span>{isEn ? 'Leave' : 'Keluar'}</span>
           </button>
         </div>
       </div>
@@ -1065,30 +1138,37 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                 isDangerWrong ? 'text-red-600 font-bold' : 'text-[#3B4A54]'
               }
             >
-              Salah: {wrongCount} / {levelConfig.maxWrong}
+              {isEn ? 'Mistakes' : 'Salah'}: {wrongCount} / {levelConfig.maxWrong}
             </span>
             <span aria-hidden="true" className="text-[#8696A0]">·</span>
             <span className="text-[#111B21]">
-              {matchedPairs} / {levelConfig.totalPairs} Pasang
+              {matchedPairs} / {levelConfig.totalPairs}{' '}
+              {isEn ? 'Pairs' : 'Pasang'}
             </span>
           </div>
         </div>
 
         {memoryStatus === 'game_over' ? (
           <div className="rounded-xl px-4 py-2.5 text-center text-sm font-semibold border bg-red-50 border-red-200 text-red-700">
-            Yah, Jatah Salah Habis! (Game Over)
+            {isEn
+              ? 'Out of mistake allowance! (Game Over)'
+              : 'Yah, Jatah Salah Habis! (Game Over)'}
           </div>
         ) : memoryStatus === 'level_won' ? (
           <div className="rounded-xl px-4 py-2.5 text-center text-sm font-semibold border bg-[#D9FDD3] border-[#008069]/30 text-[#005C4B]">
-            Level Selesai!
+            {isEn ? 'Level Cleared!' : 'Level Selesai!'}
           </div>
         ) : memoryStatus === 'all_cleared' ? (
           <div className="rounded-xl px-4 py-2.5 text-center text-sm font-semibold border bg-[#D9FDD3] border-[#008069]/35 text-[#005C4B]">
-            🎉 Selamat! Semua 5 Level Tamat!
+            {isEn
+              ? '🎉 Congrats! All 5 Levels Completed!'
+              : '🎉 Selamat! Semua 5 Level Tamat!'}
           </div>
         ) : (
           <div className="rounded-xl px-4 py-2 text-center text-xs font-medium border bg-[#E7F8F2] border-[#008069]/20 text-[#008069]">
-            Cocokkan {levelConfig.totalPairs} pasang gambar (maks. {levelConfig.maxWrong} kali salah)
+            {isEn
+              ? `Match ${levelConfig.totalPairs} image pairs (max. ${levelConfig.maxWrong} mistakes)`
+              : `Cocokkan ${levelConfig.totalPairs} pasang gambar (maks. ${levelConfig.maxWrong} kali salah)`}
           </div>
         )}
 
@@ -1117,8 +1197,12 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                 onClick={() => handleMemoryCardClick(idx)}
                 aria-label={
                   isOpenCard
-                    ? `Kartu ${idx + 1}: ${card.symbol}`
-                    : `Kartu ${idx + 1}: Tertutup`
+                    ? isEn
+                      ? `Card ${idx + 1}: ${card.symbol}`
+                      : `Kartu ${idx + 1}: ${card.symbol}`
+                    : isEn
+                      ? `Card ${idx + 1}: Hidden`
+                      : `Kartu ${idx + 1}: Tertutup`
                 }
                 className={`aspect-square rounded-xl flex items-center justify-center select-none transition-transform duration-150 ${
                   card.isMatched
@@ -1154,14 +1238,14 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
               className="flex-1 py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
             >
               <RotateCcw className="w-4 h-4 shrink-0" />
-              <span>Ulangi Level Ini</span>
+              <span>{isEn ? 'Retry This Level' : 'Ulangi Level Ini'}</span>
             </button>
             <button
               type="button"
               onClick={exitMemoryToLobby}
               className="flex-1 py-2.5 px-4 rounded-xl border border-[#D1D7DB] bg-white hover:bg-[#F0F2F5] text-[#111B21] text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
             >
-              <span>Kembali ke Lobby</span>
+              <span>{isEn ? 'Back to Lobby' : 'Kembali ke Lobby'}</span>
             </button>
           </div>
         ) : memoryStatus === 'level_won' ? (
@@ -1171,14 +1255,14 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
               onClick={() => startMemoryLevel(memoryLevel + 1)}
               className="flex-1 py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
             >
-              <span>Lanjut Level Berikutnya</span>
+              <span>{isEn ? 'Next Level' : 'Lanjut Level Berikutnya'}</span>
             </button>
             <button
               type="button"
               onClick={exitMemoryToLobby}
               className="flex-1 py-2.5 px-4 rounded-xl border border-[#D1D7DB] bg-white hover:bg-[#F0F2F5] text-[#111B21] text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
             >
-              <span>Kembali ke Lobby</span>
+              <span>{isEn ? 'Back to Lobby' : 'Kembali ke Lobby'}</span>
             </button>
           </div>
         ) : memoryStatus === 'all_cleared' ? (
@@ -1189,14 +1273,14 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
               className="flex-1 py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
             >
               <RotateCcw className="w-4 h-4 shrink-0" />
-              <span>Main Ulang dari Level 1</span>
+              <span>{isEn ? 'Restart from Level 1' : 'Main Ulang dari Level 1'}</span>
             </button>
             <button
               type="button"
               onClick={exitMemoryToLobby}
               className="flex-1 py-2.5 px-4 rounded-xl border border-[#D1D7DB] bg-white hover:bg-[#F0F2F5] text-[#111B21] text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
             >
-              <span>Kembali ke Lobby</span>
+              <span>{isEn ? 'Back to Lobby' : 'Kembali ke Lobby'}</span>
             </button>
           </div>
         ) : (
@@ -1207,14 +1291,14 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
               className="flex-1 py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
             >
               <RotateCcw className="w-4 h-4 shrink-0" />
-              <span>Ulangi Level Ini</span>
+              <span>{isEn ? 'Retry This Level' : 'Ulangi Level Ini'}</span>
             </button>
             <button
               type="button"
               onClick={exitMemoryToLobby}
               className="flex-1 py-2.5 px-4 rounded-xl border border-[#D1D7DB] bg-white hover:bg-[#F0F2F5] text-[#111B21] text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
             >
-              <span>Kembali ke Lobby</span>
+              <span>{isEn ? 'Back to Lobby' : 'Kembali ke Lobby'}</span>
             </button>
           </div>
         )}
@@ -1235,7 +1319,9 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
         {incomingGameInvites.length > 0 && (
           <section className="space-y-2">
             <h3 className="text-xs font-bold uppercase tracking-wider text-[#008069]">
-              Undangan Bermain Masuk ({incomingGameInvites.length})
+              {isEn
+                ? `Incoming Game Invites (${incomingGameInvites.length})`
+                : `Undangan Bermain Masuk (${incomingGameInvites.length})`}
             </h3>
             <div className="space-y-2">
               {incomingGameInvites.map((invite) => {
@@ -1256,13 +1342,21 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                       <div className="min-w-0">
                         <p className="text-xs font-bold text-[#111B21] truncate">
                           {isSnakes
-                            ? `Undangan Ular Tangga dari ${invite.fromName}`
-                            : `Undangan Bermain Tic-Tac-Toe dari ${invite.fromName}`}
+                            ? isEn
+                              ? `Snakes & Ladders Invite from ${invite.fromName}`
+                              : `Undangan Ular Tangga dari ${invite.fromName}`
+                            : isEn
+                              ? `Tic-Tac-Toe Invite from ${invite.fromName}`
+                              : `Undangan Bermain Tic-Tac-Toe dari ${invite.fromName}`}
                         </p>
                         <p className="text-[11px] text-[#54656F] mt-0.5">
                           {isSnakes
-                            ? 'Ular Tangga 100 Kotak Real-Time'
-                            : 'Tic-Tac-Toe 3x3 Real-Time'}
+                            ? isEn
+                              ? 'Real-Time 100-Square Snakes & Ladders'
+                              : 'Ular Tangga 100 Kotak Real-Time'
+                            : isEn
+                              ? 'Real-Time 3x3 Tic-Tac-Toe'
+                              : 'Tic-Tac-Toe 3x3 Real-Time'}
                         </p>
                       </div>
                     </div>
@@ -1274,7 +1368,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                         className="px-3 py-2 rounded-xl bg-[#25D366] hover:bg-[#1FB858] disabled:opacity-60 text-white text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
                       >
                         <Check className="w-3.5 h-3.5" />
-                        <span>Terima</span>
+                        <span>{isEn ? 'Accept' : 'Terima'}</span>
                       </button>
                       <button
                         type="button"
@@ -1282,7 +1376,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                         onClick={() => void handleDeclineInvite(invite.id)}
                         className="px-3 py-2 rounded-xl border border-[#D1D7DB] bg-white hover:bg-red-50 hover:border-red-200 hover:text-red-600 disabled:opacity-60 text-[#54656F] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
                       >
-                        Tolak
+                        {isEn ? 'Decline' : 'Tolak'}
                       </button>
                     </div>
                   </div>
@@ -1297,11 +1391,17 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
             <div className="flex items-center gap-2.5 min-w-0">
               <Clock className="w-5 h-5 text-amber-700 shrink-0" />
               <p className="text-xs font-semibold text-amber-950 truncate">
-                Menunggu {outgoingPendingInvite.toName} menerima undangan{' '}
-                {outgoingPendingInvite.gameType === 'snakesladders'
-                  ? 'Ular Tangga'
-                  : 'Tic-Tac-Toe'}
-                ...
+                {isEn
+                  ? `Waiting for ${outgoingPendingInvite.toName} to accept ${
+                      outgoingPendingInvite.gameType === 'snakesladders'
+                        ? 'Snakes & Ladders'
+                        : 'Tic-Tac-Toe'
+                    }...`
+                  : `Menunggu ${outgoingPendingInvite.toName} menerima undangan ${
+                      outgoingPendingInvite.gameType === 'snakesladders'
+                        ? 'Ular Tangga'
+                        : 'Tic-Tac-Toe'
+                    }...`}
               </p>
             </div>
             <button
@@ -1310,15 +1410,15 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
               onClick={() => void handleCancelPendingInvite()}
               className="px-3 py-1.5 rounded-lg bg-white border border-amber-300 hover:bg-amber-100 text-xs font-semibold text-amber-900 shrink-0 transition-colors cursor-pointer whitespace-nowrap"
             >
-              Batalkan
+              {t.cancel}
             </button>
           </section>
         )}
 
-        {/* Game 01: Ular Tangga 100 Kotak */}
+        {/* Game 01: Snakes & Ladders */}
         <div className="space-y-3">
           <h3 className="text-xs font-bold text-[#54656F]">
-            01. Ular Tangga (100 Kotak)
+            {isEn ? '01. Snakes & Ladders (100 Squares)' : '01. Ular Tangga (100 Kotak)'}
           </h3>
 
           <section className="rounded-2xl border border-[#008069]/25 bg-[#F4FBF7] p-4 space-y-3">
@@ -1328,10 +1428,14 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
               </div>
               <div>
                 <h4 className="font-display text-sm font-bold text-[#111B21]">
-                  Ular Tangga vs Bot (100 Kotak)
+                  {isEn
+                    ? 'Snakes & Ladders vs Bot (100 Squares)'
+                    : 'Ular Tangga vs Bot (100 Kotak)'}
                 </h4>
                 <p className="text-xs text-[#54656F]">
-                  7 Tangga & 7 Ular · Menang dapat +15 Koin Pet
+                  {isEn
+                    ? '7 Ladders & 7 Snakes · Win to earn +15 Pet Coins'
+                    : '7 Tangga & 7 Ular · Menang dapat +15 Koin Pet'}
                 </p>
               </div>
             </div>
@@ -1341,16 +1445,14 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
               onClick={startSnakesSoloGame}
               className="w-full py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap min-h-[40px]"
             >
-              Main Ular Tangga vs Bot
+              {isEn ? 'Play Snakes & Ladders vs Bot' : 'Main Ular Tangga vs Bot'}
             </button>
           </section>
         </div>
 
         {/* Game 02: Tic-Tac-Toe */}
         <div className="space-y-3">
-          <h3 className="text-xs font-bold text-[#54656F]">
-            02. Tic-Tac-Toe
-          </h3>
+          <h3 className="text-xs font-bold text-[#54656F]">02. Tic-Tac-Toe</h3>
 
           <section className="rounded-2xl border border-[#E6ECE9] bg-[#F8FAFB] p-4 space-y-3">
             <div className="flex items-center justify-between gap-2">
@@ -1360,10 +1462,12 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                 </div>
                 <div>
                   <h4 className="font-display text-sm font-bold text-[#111B21]">
-                    Lawan Bot (Solo Mode)
+                    {isEn ? 'vs Bot (Solo Mode)' : 'Lawan Bot (Solo Mode)'}
                   </h4>
                   <p className="text-xs text-[#54656F]">
-                    Main offline cepat melawan AI SSM
+                    {isEn
+                      ? 'Quick offline play against SSM AI'
+                      : 'Main offline cepat melawan AI SSM'}
                   </p>
                 </div>
               </div>
@@ -1380,7 +1484,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                       : 'text-[#54656F] hover:text-[#111B21]'
                   }`}
                 >
-                  Mudah
+                  {isEn ? 'Easy' : 'Mudah'}
                 </button>
                 <button
                   type="button"
@@ -1391,7 +1495,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                       : 'text-[#54656F] hover:text-[#111B21]'
                   }`}
                 >
-                  Sulit
+                  {isEn ? 'Hard' : 'Sulit'}
                 </button>
               </div>
 
@@ -1400,13 +1504,13 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                 onClick={startSoloGame}
                 className="flex-1 py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap min-h-[40px]"
               >
-                Mulai Main
+                {isEn ? 'Start Game' : 'Mulai Main'}
               </button>
             </div>
           </section>
         </div>
 
-        {/* Multiplayer Invite Friend (Ular Tangga / Tic-Tac-Toe) */}
+        {/* Multiplayer Invite Friend */}
         <section className="rounded-2xl border border-[#E6ECE9] bg-white p-4 space-y-3.5">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-[#008069]/10 text-[#008069] flex items-center justify-center shrink-0">
@@ -1414,10 +1518,14 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
             </div>
             <div>
               <h4 className="font-display text-sm font-bold text-[#111B21]">
-                Main Berdua (Undang Teman Online)
+                {isEn
+                  ? '2-Player Match (Invite Online Friend)'
+                  : 'Main Berdua (Undang Teman Online)'}
               </h4>
               <p className="text-xs text-[#54656F]">
-                Pilih game lalu undang teman yang sedang online
+                {isEn
+                  ? 'Pick a game and invite a friend who is currently online'
+                  : 'Pilih game lalu undang teman yang sedang online'}
               </p>
             </div>
           </div>
@@ -1432,7 +1540,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                   : 'text-[#54656F] hover:text-[#111B21]'
               }`}
             >
-              🪜 Ular Tangga (+30)
+              {isEn ? '🪜 Snakes & Ladders (+30)' : '🪜 Ular Tangga (+30)'}
             </button>
             <button
               type="button"
@@ -1449,7 +1557,9 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
 
           {(sortedFriendsWithPresence.length === 0 || onlineFriendsCount === 0) && (
             <div className="rounded-xl bg-[#F8FAFB] border border-[#E6ECE9] px-3.5 py-3 text-xs text-[#54656F] leading-relaxed text-center">
-              Belum ada teman yang sedang online saat ini. Ajak temanmu online atau main Lawan Bot dulu!
+              {isEn
+                ? 'No friends are online right now. Ask a friend to come online or play vs Bot first!'
+                : 'Belum ada teman yang sedang online saat ini. Ajak temanmu online atau main Lawan Bot dulu!'}
             </div>
           )}
 
@@ -1493,7 +1603,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                               isOnline ? 'text-[#008069]' : 'text-[#667781]'
                             }`}
                           >
-                            {isOnline ? 'Online' : 'Offline'}
+                            {isOnline ? t.online : t.offline}
                           </span>
                         </div>
                       </div>
@@ -1516,12 +1626,18 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                       }`}
                     >
                       {!isOnline
-                        ? 'Offline'
+                        ? t.offline
                         : isWaitingThisFriend
-                          ? 'Menunggu...'
+                          ? isEn
+                            ? 'Waiting...'
+                            : 'Menunggu...'
                           : isInviting
-                            ? 'Mengundang...'
-                            : 'Undang Main'}
+                            ? isEn
+                              ? 'Inviting...'
+                              : 'Mengundang...'
+                            : isEn
+                              ? 'Invite to Play'
+                              : 'Undang Main'}
                     </button>
                   </div>
                 );
@@ -1530,10 +1646,10 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
           )}
         </section>
 
-        {/* Game 03: Tebak Gambar / Pairing (Solo Mode) */}
+        {/* Game 03: Memory Pairing */}
         <div className="space-y-3">
           <h3 className="text-xs font-bold text-[#54656F]">
-            03. Tebak Gambar (Memory Pairing)
+            {isEn ? '03. Memory Pairing' : '03. Tebak Gambar (Memory Pairing)'}
           </h3>
 
           <section className="rounded-2xl border border-[#E6ECE9] bg-[#F8FAFB] p-4 space-y-3">
@@ -1544,10 +1660,14 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                 </div>
                 <div className="min-w-0">
                   <h4 className="font-display text-sm font-bold text-[#111B21]">
-                    Tebak Gambar / Pairing (Solo Mode)
+                    {isEn
+                      ? 'Memory Pairing (Solo Mode)'
+                      : 'Tebak Gambar / Pairing (Solo Mode)'}
                   </h4>
                   <p className="text-xs text-[#54656F] tabular-nums">
-                    Progres saat ini: Level {memoryLevel} / 5 · Maks. salah 30%
+                    {isEn
+                      ? `Current progress: Level ${memoryLevel} / 5 · Max mistakes 30%`
+                      : `Progres saat ini: Level ${memoryLevel} / 5 · Maks. salah 30%`}
                   </p>
                 </div>
               </div>
@@ -1558,7 +1678,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
               onClick={() => startMemoryLevel(memoryLevel)}
               className="w-full py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap min-h-[40px]"
             >
-              Mulai Tebak Gambar
+              {isEn ? 'Start Memory Pairing' : 'Mulai Tebak Gambar'}
             </button>
           </section>
         </div>
@@ -1602,15 +1722,23 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
             >
               {activeGame
                 ? activeGame.gameType === 'snakesladders'
-                  ? 'Arena Ular Tangga'
-                  : 'Arena Tic-Tac-Toe'
+                  ? isEn
+                    ? 'Snakes & Ladders Arena'
+                    : 'Arena Ular Tangga'
+                  : 'Tic-Tac-Toe Arena'
                 : snakesSoloActive
-                  ? 'Ular Tangga (100 Kotak)'
+                  ? isEn
+                    ? 'Snakes & Ladders (100 Squares)'
+                    : 'Ular Tangga (100 Kotak)'
                   : soloActive
                     ? 'Tic-Tac-Toe Solo'
                     : memoryActive
-                      ? 'Tebak Gambar Solo'
-                      : 'Arena Game SSM'}
+                      ? isEn
+                        ? 'Memory Pairing Solo'
+                        : 'Tebak Gambar Solo'
+                      : isEn
+                        ? 'SSM Game Hub'
+                        : 'Arena Game SSM'}
             </h2>
           </div>
 
@@ -1628,8 +1756,24 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                   return next;
                 });
               }}
-              aria-label={isSoundEnabled ? 'Matikan suara game' : 'Nyalakan suara game'}
-              title={isSoundEnabled ? 'Suara Aktif' : 'Suara Mati'}
+              aria-label={
+                isSoundEnabled
+                  ? isEn
+                    ? 'Mute game sound'
+                    : 'Matikan suara game'
+                  : isEn
+                    ? 'Unmute game sound'
+                    : 'Nyalakan suara game'
+              }
+              title={
+                isSoundEnabled
+                  ? isEn
+                    ? 'Sound On'
+                    : 'Suara Aktif'
+                  : isEn
+                    ? 'Sound Off'
+                    : 'Suara Mati'
+              }
               className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-white/15 transition-colors cursor-pointer"
             >
               {isSoundEnabled ? (
@@ -1656,7 +1800,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                 setMemoryActive(false);
                 onClose();
               }}
-              aria-label="Tutup Arena Game"
+              aria-label={isEn ? 'Close Game Hub' : 'Tutup Arena Game'}
               className="w-9 h-9 -mr-1.5 rounded-full flex items-center justify-center hover:bg-white/15 transition-colors cursor-pointer"
             >
               <X className="w-5 h-5" />

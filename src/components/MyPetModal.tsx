@@ -3,17 +3,23 @@ import { doc, onSnapshot } from 'firebase/firestore';
 import {
   AlertCircle,
   Check,
+  CheckSquare,
   ChevronRight,
   Clock,
   Coins,
   Compass,
   Crown,
   Dumbbell,
+  Egg,
   Gift,
   Heart,
+  Lock,
   Pencil,
   RefreshCw,
   ShoppingBag,
+  Sparkles,
+  Square,
+  Star,
   Swords,
   Target,
   Trophy,
@@ -57,38 +63,52 @@ import {
   DAILY_MISSIONS,
   DAILY_MISSION_BONUS_XP,
   DAILY_MONSTER_LIMIT,
+  DAILY_TEAM_BATTLE_LIMIT,
   DAILY_TRAINING_LIMIT,
   EXPEDITION_DURATION_MS,
   PET_ACCESSORY_OPTIONS,
   PET_DECAY_INTERVAL_MS,
+  PET_EGG_INCUBATION_MS,
+  PET_EGG_PRICE,
   PET_SCENE_OPTIONS,
   PET_SPECIES_OPTIONS,
   TRAINING_COOLDOWN_MS,
   applyPetDecay,
   applyPetXpAndCoins,
+  buyPetEgg,
   clampInt,
   createDefaultPet,
+  formatCountdownHhMmSs,
   formatCountdownMmSs,
   getEffectiveDailyMonsterCount,
+  getEffectiveDailyTeamBattleCount,
   getExpeditionSession,
   getPetEvolutionStage,
+  getPetSpeciesMeta,
   getPetTimeOfDayInfo,
   getRequiredXpForLevel,
   getTodayLocalDateStr,
   getWibDateAndHour,
+  hatchCompletedEgg,
+  isStarterPetSpecies,
   loadSavedPetScene,
   normalizePet,
   savePetScene,
+  startEggIncubation,
+  switchMainPet,
   type DailyMissionId,
   type PetSceneId,
   type PetTimeOfDayInfo,
 } from '../utils/petUtils';
 import {
   buildBattlePetSnapshot,
+  buildTeamBattleUnits,
   chooseMonsterBotAction,
+  createTeamWildMonsters,
   createWildMonster,
   getWildMonsterDisplayName,
   resolveBattleTurn,
+  type TeamBattleUnit,
 } from '../utils/petBattleUtils';
 import {
   playGameTone,
@@ -106,9 +126,16 @@ import {
 import { Avatar } from './Avatar';
 import { PetBattleArena } from './PetBattleArena';
 import { PetBossRaidArena } from './PetBossRaidArena';
+import { PetCentralShopModal } from './PetCentralShopModal';
 import { PetRunnerGame } from './PetRunnerGame';
+import { PetTeamBattleArena } from './PetTeamBattleArena';
 import { PetTimingTraining } from './PetTimingTraining';
-import { PetHabitatBackground, PetVectorCharacter, WildMonsterVector } from './PetVectorArt';
+import {
+  MysteryEggVector,
+  PetHabitatBackground,
+  PetVectorCharacter,
+  WildMonsterVector,
+} from './PetVectorArt';
 
 // --- Relaxing Lo-Fi Music Box BGM (Web Audio API, zero external MP3 needed) ---
 let cozyBgmCtx: AudioContext | null = null;
@@ -255,6 +282,12 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
   const [bubbleText, setBubbleText] = useState<string | null>(null);
   const [customizeOpen, setCustomizeOpen] = useState(false);
   const [shopOpen, setShopOpen] = useState(false);
+  const [shopInitialCategory, setShopInitialCategory] = useState<'accessories' | 'eggs' | 'more'>('accessories');
+  const [hatchedReveal, setHatchedReveal] = useState<{
+    id: string;
+    name: string;
+    species: PetSpecies;
+  } | null>(null);
   const [draftName, setDraftName] = useState(petState.name);
   const [draftSpecies, setDraftSpecies] = useState<PetSpecies>(petState.species);
   const [scene, setScene] = useState<PetSceneId>(() => loadSavedPetScene());
@@ -273,6 +306,14 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
   const [soloBattle, setSoloBattle] = useState<SoloPetBattleState | null>(null);
   const soloBattleScoredRef = useRef<boolean>(false);
   const lastMonsterSpeciesRef = useRef<BattlePetSpecies | null>(null);
+
+  const [selectedTeamPetIds, setSelectedTeamPetIds] = useState<string[]>([]);
+  const [teamBattleMatch, setTeamBattleMatch] = useState<{
+    allies: TeamBattleUnit[];
+    enemies: TeamBattleUnit[];
+    rewardXp: number;
+    rewardCoins: number;
+  } | null>(null);
 
   const [presenceByPin, setPresenceByPin] = useState<Record<string, PinDirectoryEntry>>({});
   const [battleError, setBattleError] = useState<string | null>(null);
@@ -562,12 +603,14 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
       setBubbleText(null);
       setCustomizeOpen(false);
       setShopOpen(false);
+      setHatchedReveal(null);
       setRewardToast(null);
       setVisitOverlay(null);
       setBattleError(null);
       setBossRaidViewDate(null);
       setPetBattleSoloActive(false);
       setSoloBattle(null);
+      setTeamBattleMatch(null);
       setActiveTrainingGame('none');
       setActiveTab('care');
       stopGameBgm();
@@ -582,12 +625,13 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
     const todayStr = getTodayLocalDateStr(new Date(now));
     const rawDateChanged =
       Boolean(currentUser.pet?.dailyMonsterDate && currentUser.pet.dailyMonsterDate !== todayStr) ||
+      Boolean(currentUser.pet?.teamBattleDate && currentUser.pet.teamBattleDate !== todayStr) ||
       Boolean(currentUser.pet?.missionDate && currentUser.pet.missionDate !== todayStr) ||
       Boolean(currentUser.pet?.trainingDate && currentUser.pet.trainingDate !== todayStr) ||
       Boolean(currentUser.pet?.visitedFriendsDate && currentUser.pet.visitedFriendsDate !== todayStr);
     const basePet = currentUser.pet
       ? normalizePet(currentUser.pet, now)
-      : createDefaultPet(now);
+      : createDefaultPet(now, { randomStarter: true });
     const decayed = applyPetDecay(basePet, now);
 
     petStateRef.current = decayed.pet;
@@ -597,6 +641,22 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
       void saveUserPet(currentUser.uid, decayed.pet);
     }
   }, [isOpen, currentUser.uid, currentUser.pet]);
+
+  useEffect(() => {
+    const pets = petState.pets ?? [];
+    if (pets.length === 0) return;
+    setSelectedTeamPetIds((prev) => {
+      const validIds = prev.filter((id) => pets.some((p) => p.id === id));
+      if (validIds.length >= Math.min(2, pets.length)) {
+        return validIds.slice(0, 3);
+      }
+      const ordered = [
+        ...(petState.activePetId ? [petState.activePetId] : []),
+        ...pets.map((p) => p.id),
+      ];
+      return Array.from(new Set(ordered)).slice(0, 3);
+    });
+  }, [petState.pets, petState.activePetId]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -657,6 +717,7 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
       setBossRaidViewDate(null);
       setPetBattleSoloActive(false);
       setSoloBattle(null);
+      setTeamBattleMatch(null);
       setActiveTrainingGame('none');
       setCustomizeOpen(false);
       setShopOpen(false);
@@ -674,6 +735,7 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
   const isInPetBattleArena =
     isOpen &&
     ((petBattleSoloActive && !activePetBattle) ||
+      Boolean(teamBattleMatch) ||
       isInBossRaidBattle ||
       Boolean(activePetBattle && activePetBattle.status !== 'finished'));
 
@@ -845,9 +907,39 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
 
   const ownedAccessoriesSet = new Set<PetAccessoryId>(petState.ownedAccessories ?? []);
   const equippedAccessory = petState.equippedAccessory ?? null;
+  const petRoster = petState.pets ?? [];
+  const ownedEggs = petState.ownedEggs ?? 0;
+  const isEggIncubating =
+    typeof petState.incubatingEggEndsAt === 'number' && petState.incubatingEggEndsAt > 0;
+  const eggIncubationRemainingMs = isEggIncubating
+    ? Math.max(0, (petState.incubatingEggEndsAt ?? 0) - nowMs)
+    : 0;
+  const isEggReadyToHatch = isEggIncubating && eggIncubationRemainingMs <= 0;
+  const eggIncubationProgressPct = isEggIncubating
+    ? Math.min(
+        100,
+        Math.max(
+          0,
+          Math.round(
+            ((PET_EGG_INCUBATION_MS - eggIncubationRemainingMs) / PET_EGG_INCUBATION_MS) *
+              100
+          )
+        )
+      )
+    : 0;
+  const hasMultiplePets = petRoster.length >= 2;
+  const activePetCompanion =
+    petRoster.find((p) => p.id === petState.activePetId) ?? petRoster[0] ?? null;
+  const canChangeCustomizeSpecies =
+    activePetCompanion?.obtainedFrom !== 'egg' && isStarterPetSpecies(petState.species);
 
   const usedDailyMonster = getEffectiveDailyMonsterCount(petState);
   const remainingDailyMonster = Math.max(0, DAILY_MONSTER_LIMIT - usedDailyMonster);
+  const usedDailyTeamBattle = getEffectiveDailyTeamBattleCount(petState);
+  const remainingDailyTeamBattle = Math.max(
+    0,
+    DAILY_TEAM_BATTLE_LIMIT - usedDailyTeamBattle
+  );
 
   const wibInfo = getWibDateAndHour(nowMs);
   const wibSession = getExpeditionSession(wibInfo.hour);
@@ -980,6 +1072,95 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
     showToast(
       t.petShopBoughtToast.replace('{item}', itemName).replace('{price}', String(item.price))
     );
+  };
+
+  const handleBuyEgg = () => {
+    if (saving) return;
+    if (petStateRef.current.coins < PET_EGG_PRICE) {
+      showToast(t.petShopNotEnoughCoins.replace('{price}', String(PET_EGG_PRICE)));
+      return;
+    }
+
+    unlockGameAudio();
+    if (isSoundEnabled) playGameTone('claim');
+
+    const wasIncubating =
+      typeof petStateRef.current.incubatingEggEndsAt === 'number' &&
+      petStateRef.current.incubatingEggEndsAt > 0;
+
+    commitPetUpdate((prev, now) => buyPetEgg(prev, now).pet);
+    showToast(
+      wasIncubating ? t.petShopEggBoughtBagToast : t.petShopEggBoughtIncubatingToast
+    );
+  };
+
+  const handleStartIncubation = () => {
+    if (saving) return;
+    const prev = petStateRef.current;
+    if ((prev.ownedEggs ?? 0) <= 0 || prev.incubatingEggEndsAt) return;
+    unlockGameAudio();
+    if (isSoundEnabled) playGameTone('move');
+    commitPetUpdate((cur, now) => startEggIncubation(cur, now).pet);
+  };
+
+  const handleHatchEgg = () => {
+    if (saving) return;
+    const nowCheck = Date.now();
+    const cur = petStateRef.current;
+    if (!cur.incubatingEggEndsAt || nowCheck < cur.incubatingEggEndsAt) return;
+
+    unlockGameAudio();
+    if (isSoundEnabled) playGameTone('win');
+
+    let newborn: { id: string; name: string; species: PetSpecies } | null = null;
+    commitPetUpdate((prev, now) => {
+      const res = hatchCompletedEgg(prev, now);
+      if (res.ok && res.hatchedPet) {
+        newborn = {
+          id: res.hatchedPet.id,
+          name: res.hatchedPet.name,
+          species: res.hatchedPet.species,
+        };
+      }
+      return res.pet;
+    });
+
+    if (newborn) {
+      const nb = newborn as { id: string; name: string; species: PetSpecies };
+      const meta = getPetSpeciesMeta(nb.species);
+      const spLabel = language === 'en' ? meta.labelEn : meta.label;
+      setHatchedReveal(nb);
+      triggerReaction('cheer', `🐣 ${nb.name}!`);
+      showToast(
+        t.petHatchedToast
+          .replace('{name}', nb.name)
+          .replace('{species}', spLabel),
+        4500
+      );
+    }
+  };
+
+  const handleSwitchMainPet = (targetPetId: string) => {
+    if (saving) return;
+    const prev = petStateRef.current;
+    if ((prev.pets?.length ?? 1) < 2 || prev.activePetId === targetPetId) return;
+
+    unlockGameAudio();
+    if (isSoundEnabled) playGameTone('move');
+
+    let switchedName = '';
+    const updated = commitPetUpdate((cur, now) => {
+      const res = switchMainPet(cur, targetPetId, now);
+      if (res.switchedTo) {
+        switchedName = res.switchedTo.name;
+      }
+      return res.pet;
+    });
+
+    setDraftName(updated.name);
+    setDraftSpecies(updated.species);
+    triggerReaction('cheer', `★ ${switchedName || updated.name}`);
+    showToast(t.petSwitchedMainToast.replace('{name}', switchedName || updated.name));
   };
 
   const handleStartExpedition = () => {
@@ -1213,12 +1394,17 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
   const handleSaveCustomize = (e: React.FormEvent) => {
     e.preventDefault();
     const cleanName = draftName.trim().slice(0, 30) || 'Mochi';
-    commitPetUpdate((prev, now) => ({
-      ...prev,
-      name: cleanName,
-      species: draftSpecies,
-      lastUpdated: now,
-    }));
+    commitPetUpdate((prev, now) => {
+      const currentActive = (prev.pets ?? []).find((p) => p.id === prev.activePetId);
+      const allowSpeciesChange =
+        currentActive?.obtainedFrom !== 'egg' && isStarterPetSpecies(prev.species);
+      return {
+        ...prev,
+        name: cleanName,
+        species: allowSpeciesChange ? draftSpecies : prev.species,
+        lastUpdated: now,
+      };
+    });
     setCustomizeOpen(false);
     triggerReaction('cheer', t.petCustomizeSavedBubble.replace('{name}', cleanName));
   };
@@ -1333,6 +1519,74 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
       winner: res.attackerWon ? 'player' : null,
       turn: res.attackerWon ? 'player' : 'bot',
     });
+  };
+
+  const toggleTeamPetSelection = (petId: string) => {
+    setSelectedTeamPetIds((prev) => {
+      if (prev.includes(petId)) {
+        if (prev.length <= 2) return prev;
+        return prev.filter((id) => id !== petId);
+      }
+      if (prev.length >= 3) {
+        return [...prev.slice(1), petId];
+      }
+      return [...prev, petId];
+    });
+  };
+
+  const handleStartTeamBattle = () => {
+    if (petRoster.length < 2) {
+      setBattleError(t.petTeamBattleLockedHint);
+      return;
+    }
+    const chosenIds =
+      selectedTeamPetIds.length >= 2 && selectedTeamPetIds.length <= 3
+        ? selectedTeamPetIds
+        : petRoster.slice(0, 3).map((p) => p.id);
+    if (chosenIds.length < 2) {
+      setBattleError(t.petTeamBattleLockedHint);
+      return;
+    }
+
+    unlockGameAudio();
+    const nextNow = Math.max(Date.now(), petStateRef.current.lastUpdated + 1);
+    const latestPet = getLatestNormalizedPet(nextNow);
+    const todayStr = getTodayLocalDateStr(new Date(nextNow));
+    const currentTeamUsed = getEffectiveDailyTeamBattleCount(latestPet, todayStr);
+
+    if (currentTeamUsed >= DAILY_TEAM_BATTLE_LIMIT) {
+      setBattleError(t.petTeamBattleQuotaFull);
+      return;
+    }
+
+    const updatedPet = normalizePet(
+      {
+        ...latestPet,
+        teamBattleCount: currentTeamUsed + 1,
+        teamBattleDate: todayStr,
+        lastUpdated: nextNow,
+      },
+      nextNow
+    );
+    petStateRef.current = updatedPet;
+    setPetState(updatedPet);
+    void saveUserPet(currentUser.uid, updatedPet);
+
+    const allies = buildTeamBattleUnits(updatedPet, chosenIds, nextNow);
+    const enemies = createTeamWildMonsters(allies, language);
+    const isThree = allies.length === 3;
+
+    setTeamBattleMatch({
+      allies,
+      enemies,
+      rewardXp: isThree ? 30 : 20,
+      rewardCoins: isThree ? 35 : 25,
+    });
+    setBattleError(null);
+    if (isSoundEnabled) {
+      stopCozyPetBgm();
+      startBattleBgm();
+    }
   };
 
   const handleInvitePetBattleFriend = async (target: {
@@ -1517,6 +1771,7 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
     setBossRaidViewDate(null);
     setPetBattleSoloActive(false);
     setSoloBattle(null);
+    setTeamBattleMatch(null);
     setActiveTrainingGame('none');
     setActiveTab('care');
     onClose();
@@ -1874,11 +2129,14 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
         )}
       </section>
 
-      {/* Bottom Action Row: Toko Aksesoris & Ganti Nama/Hewan */}
+      {/* Bottom Action Row: Toko Central & Ganti Nama/Hewan */}
       <div className="grid grid-cols-2 gap-2">
         <button
           type="button"
-          onClick={() => setShopOpen(true)}
+          onClick={() => {
+            setShopInitialCategory('accessories');
+            setShopOpen(true);
+          }}
           className="min-h-[42px] px-3 py-2 rounded-xl border border-[#008069]/35 bg-[#F4FBF7] hover:bg-[#E7F8F2] text-[#005C4B] text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
         >
           <ShoppingBag className="w-3.5 h-3.5 text-[#008069] shrink-0" />
@@ -1894,6 +2152,214 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
           <span>{t.petCustomizeBtn}</span>
         </button>
       </div>
+
+      {/* Egg Hatchery & Owned Pets Collection (Pet Utama Switcher) */}
+      <section className="rounded-2xl border border-[#E6ECE9] bg-[#F8FAFB] p-3.5 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
+              <Egg className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <h3 className="font-display text-xs font-bold text-[#111B21] truncate">
+                {t.petHatcheryTitle}
+              </h3>
+              <p className="text-[11px] text-[#54656F] truncate">
+                {t.petHatcheryHint}
+              </p>
+            </div>
+          </div>
+          {ownedEggs > 0 && (
+            <span className="px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 text-[11px] font-bold shrink-0 tabular-nums">
+              {t.petHatcheryBagCount.replace('{n}', String(ownedEggs))}
+            </span>
+          )}
+        </div>
+
+        {/* Hatched Egg Reveal Banner */}
+        {hatchedReveal && (
+          <div className="rounded-xl border border-emerald-300 bg-gradient-to-r from-emerald-50 to-amber-50 p-3 flex items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <PetVectorCharacter
+                species={hatchedReveal.species}
+                level={1}
+                isHappy
+                size={44}
+                className="shrink-0"
+              />
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-[#005C4B] truncate">
+                  🎉 {hatchedReveal.name} ({language === 'en' ? getPetSpeciesMeta(hatchedReveal.species).labelEn : getPetSpeciesMeta(hatchedReveal.species).label})
+                </p>
+                <p className="text-[11px] text-[#008069]">
+                  {t.petEggOriginBadge}
+                </p>
+              </div>
+            </div>
+            {petState.activePetId !== hatchedReveal.id && (
+              <button
+                type="button"
+                onClick={() => handleSwitchMainPet(hatchedReveal.id)}
+                className="px-2.5 py-1.5 rounded-lg bg-[#008069] hover:bg-[#006B57] text-white text-[11px] font-bold shrink-0 cursor-pointer"
+              >
+                {t.petSetMainBtn}
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Incubator Box */}
+        {isEggReadyToHatch ? (
+          <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 flex items-center gap-3">
+            <MysteryEggVector status="ready" size={50} className="shrink-0" />
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <p className="text-xs font-bold text-amber-950">
+                {t.petHatcheryReadyTitle}
+              </p>
+              <p className="text-[11px] text-amber-900 leading-snug">
+                {t.petHatcheryReadyDesc}
+              </p>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={handleHatchEgg}
+                className="w-full min-h-[38px] px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition-colors cursor-pointer"
+              >
+                {t.petHatcheryHatchBtn}
+              </button>
+            </div>
+          </div>
+        ) : isEggIncubating ? (
+          <div className="rounded-xl border border-amber-200 bg-white p-3 flex items-center gap-3">
+            <MysteryEggVector status="incubating" size={48} className="shrink-0" />
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <div className="flex items-center justify-between gap-2 text-xs font-bold text-[#111B21]">
+                <span>{t.petHatcheryIncubatingTitle}</span>
+                <span className="font-mono-pin text-amber-700 tabular-nums">
+                  {formatCountdownHhMmSs(eggIncubationRemainingMs)}
+                </span>
+              </div>
+              <div className="h-2 rounded-full bg-[#E6ECE9] overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-amber-500 transition-all duration-300"
+                  style={{ width: `${eggIncubationProgressPct}%` }}
+                />
+              </div>
+              <p className="text-[11px] text-[#54656F] tabular-nums">
+                {t.petHatcheryRemaining.replace(
+                  '{time}',
+                  formatCountdownHhMmSs(eggIncubationRemainingMs)
+                )}
+              </p>
+            </div>
+          </div>
+        ) : ownedEggs > 0 ? (
+          <div className="rounded-xl border border-amber-200 bg-white p-3 flex items-center gap-3">
+            <MysteryEggVector status="idle" size={46} className="shrink-0" />
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <p className="text-xs font-bold text-[#111B21]">
+                {t.petHatcheryBagCount.replace('{n}', String(ownedEggs))}
+              </p>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={handleStartIncubation}
+                className="w-full min-h-[38px] px-3 py-1.5 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-xs font-bold transition-colors cursor-pointer"
+              >
+                {t.petHatcheryStartIncubateBtn}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="rounded-xl border border-dashed border-[#D1D7DB] bg-white p-3 space-y-2">
+            <p className="text-[11px] text-[#54656F] leading-relaxed">
+              {t.petHatcheryNoEggHint}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setShopInitialCategory('eggs');
+                setShopOpen(true);
+              }}
+              className="w-full min-h-[36px] px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 text-xs font-bold transition-colors cursor-pointer"
+            >
+              {t.petShopEggBuyBtn}
+            </button>
+          </div>
+        )}
+
+        {/* Owned Pet Roster & Main Pet Switcher (Unlocked once >= 2 hatched pets) */}
+        {hasMultiplePets && (
+          <div className="pt-1 space-y-2 border-t border-[#E6ECE9]">
+            <div className="space-y-0.5">
+              <p className="text-xs font-bold text-[#111B21]">
+                {t.petRosterTitle.replace('{n}', String(petRoster.length))}
+              </p>
+              <p className="text-[11px] text-[#54656F]">
+                {t.petRosterMainRuleHint}
+              </p>
+            </div>
+            <div className="space-y-1.5 max-h-56 overflow-y-auto ssm-scroll">
+              {petRoster.map((item) => {
+                const isMain = item.id === petState.activePetId;
+                const itemStage = getPetEvolutionStage(item.species, item.level, language);
+                return (
+                  <div
+                    key={item.id}
+                    className={`rounded-xl border p-2.5 flex items-center justify-between gap-2.5 ${
+                      isMain
+                        ? 'bg-[#E7F8F2] border-[#008069]'
+                        : 'bg-white border-[#E6ECE9]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-10 h-10 rounded-xl bg-[#F8FAFB] border border-[#E6ECE9] flex items-center justify-center shrink-0">
+                        <PetVectorCharacter
+                          species={item.species}
+                          level={item.level}
+                          equippedAccessory={item.equippedAccessory ?? null}
+                          size={36}
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <p className="text-xs font-bold text-[#111B21] truncate">
+                            {item.name}
+                          </p>
+                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[#F0F2F5] text-[#54656F] shrink-0">
+                            {item.obtainedFrom === 'egg'
+                              ? t.petEggOriginBadge
+                              : t.petStarterOriginBadge}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-[#54656F] truncate">
+                          {itemStage.stageTitle} · Lv. {item.level}
+                        </p>
+                      </div>
+                    </div>
+
+                    {isMain ? (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#008069] text-white text-[11px] font-bold shrink-0">
+                        <Star className="w-3 h-3 fill-amber-300 text-amber-300" />
+                        <span>{t.petMainBadge}</span>
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={saving}
+                        onClick={() => handleSwitchMainPet(item.id)}
+                        className="px-2.5 py-1.5 rounded-lg bg-white border border-[#008069] hover:bg-[#F4FBF7] text-[#008069] text-[11px] font-bold shrink-0 transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        {t.petSetMainBtn}
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </section>
     </div>
   );
 
@@ -2369,6 +2835,115 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
           </button>
         </section>
 
+        {/* Team Battle (2–3 Pets) Card */}
+        <section className="rounded-2xl border border-[#E6ECE9] bg-[#F8FAFB] p-4 space-y-3">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
+                <Sparkles className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="font-display text-sm font-bold text-[#111B21]">
+                  {t.petTeamBattleTitle}
+                </h3>
+                <p className="text-[11px] text-[#54656F] leading-snug">
+                  {hasMultiplePets ? t.petTeamBattleDesc : t.petTeamBattleLockedHint}
+                </p>
+              </div>
+            </div>
+            {hasMultiplePets ? (
+              <span className="text-[11px] font-bold text-[#008069] shrink-0 tabular-nums">
+                {t.petTeamBattleQuotaCount
+                  .replace('{n}', String(remainingDailyTeamBattle))
+                  .replace('{max}', String(DAILY_TEAM_BATTLE_LIMIT))}
+              </span>
+            ) : (
+              <Lock className="w-4 h-4 text-[#667781] shrink-0 mt-1" />
+            )}
+          </div>
+
+          {hasMultiplePets ? (
+            <>
+              <p className="text-[11px] font-bold text-[#3B4A54]">
+                {t.petTeamBattleSelectHint.replace('{n}', String(selectedTeamPetIds.length))}
+              </p>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-44 overflow-y-auto ssm-scroll">
+                {petRoster.map((p) => {
+                  const selected = selectedTeamPetIds.includes(p.id);
+                  const isMain = p.id === petState.activePetId;
+                  return (
+                    <button
+                      key={`team-${p.id}`}
+                      type="button"
+                      onClick={() => toggleTeamPetSelection(p.id)}
+                      className={`rounded-xl border p-2 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
+                        selected
+                          ? 'bg-[#E7F8F2] border-[#008069]'
+                          : 'bg-white border-[#E6ECE9] hover:border-[#008069]/45'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <PetVectorCharacter
+                          species={p.species}
+                          level={p.level}
+                          equippedAccessory={p.equippedAccessory ?? null}
+                          size={30}
+                          className="shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-[#111B21] truncate">
+                            {isMain ? `★ ${p.name}` : p.name}
+                          </p>
+                          <p className="text-[10px] text-[#54656F]">Lv.{p.level}</p>
+                        </div>
+                      </div>
+                      {selected ? (
+                        <CheckSquare className="w-4 h-4 text-[#008069] shrink-0" />
+                      ) : (
+                        <Square className="w-4 h-4 text-[#8696A0] shrink-0" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="text-[11px] font-semibold text-[#008069] flex flex-wrap gap-x-3 gap-y-0.5">
+                <span>
+                  {selectedTeamPetIds.length >= 3
+                    ? t.petTeamBattleReward3
+                    : t.petTeamBattleReward2}
+                </span>
+              </div>
+
+              <button
+                type="button"
+                disabled={remainingDailyTeamBattle <= 0 || selectedTeamPetIds.length < 2}
+                onClick={handleStartTeamBattle}
+                className="w-full min-h-[42px] py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-600 disabled:bg-[#E6ECE9] disabled:text-[#667781] text-white text-xs font-bold transition-colors cursor-pointer disabled:cursor-not-allowed tabular-nums"
+              >
+                {remainingDailyTeamBattle <= 0
+                  ? t.petTeamBattleQuotaFull
+                  : t.petTeamBattleStartBtn.replace(
+                      '{n}',
+                      String(Math.min(3, Math.max(2, selectedTeamPetIds.length)))
+                    )}
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setShopInitialCategory('eggs');
+                setShopOpen(true);
+              }}
+              className="w-full min-h-[40px] px-4 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 text-xs font-bold transition-colors cursor-pointer"
+            >
+              {t.petShopEggBuyBtn}
+            </button>
+          )}
+        </section>
+
         <section className="rounded-2xl border border-[#E6ECE9] bg-white p-4 space-y-3.5">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-[#008069]/10 text-[#008069] flex items-center justify-center shrink-0">
@@ -2647,11 +3222,16 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
   const isInActiveSubView =
     Boolean(activePetBattle) ||
     Boolean(bossRaidViewDate) ||
+    Boolean(teamBattleMatch) ||
     (petBattleSoloActive && Boolean(soloBattle)) ||
     activeTrainingGame !== 'none';
 
   const modalWidthClass =
-    activePetBattle || bossRaidViewDate || petBattleSoloActive || activeTrainingGame !== 'none'
+    activePetBattle ||
+    bossRaidViewDate ||
+    teamBattleMatch ||
+    petBattleSoloActive ||
+    activeTrainingGame !== 'none'
       ? 'max-w-lg'
       : 'max-w-md';
 
@@ -2659,13 +3239,15 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
     ? t.petBattleTab
     : bossRaidViewDate
       ? t.bossRaidArenaTitle
-      : petBattleSoloActive
-        ? t.wildMonsterArena
-        : activeTrainingGame === 'runner'
-          ? t.runnerGameTitle
-          : activeTrainingGame === 'timing'
-            ? t.timingGameTitle
-            : t.myPetTitle;
+      : teamBattleMatch
+        ? t.petTeamArenaTitle
+        : petBattleSoloActive
+          ? t.wildMonsterArena
+          : activeTrainingGame === 'runner'
+            ? t.runnerGameTitle
+            : activeTrainingGame === 'timing'
+              ? t.timingGameTitle
+              : t.myPetTitle;
 
   return (
     <div
@@ -2846,6 +3428,29 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
                   }}
                 />
               )
+              : teamBattleMatch
+                ? (
+                  <PetTeamBattleArena
+                    initialAllies={teamBattleMatch.allies}
+                    initialEnemies={teamBattleMatch.enemies}
+                    mainPetName={petState.name}
+                    rewardXp={teamBattleMatch.rewardXp}
+                    rewardCoins={teamBattleMatch.rewardCoins}
+                    isSoundEnabled={isSoundEnabled}
+                    onFinish={(didWin) => {
+                      awardPetAfterBattle({
+                        didWin,
+                        xpGain: teamBattleMatch.rewardXp,
+                        coinsGain: teamBattleMatch.rewardCoins,
+                        isSoloMonster: false,
+                      });
+                    }}
+                    onExit={() => {
+                      setTeamBattleMatch(null);
+                      setActiveTab('battle');
+                    }}
+                  />
+                )
               : petBattleSoloActive && soloBattle
               ? (
                 <PetBattleArena
@@ -2938,150 +3543,18 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
         )}
       </div>
 
-      {/* Accessory Shop Sub-Modal */}
-      {shopOpen && (
-        <div
-          className="fixed inset-0 z-[60] flex items-center justify-center p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="ssm-pet-shop-title"
-        >
-          <div
-            className="fixed inset-0 bg-black/45"
-            onClick={() => setShopOpen(false)}
-            aria-hidden="true"
-          />
-          <div className="relative z-10 w-full max-w-sm bg-white rounded-2xl shadow-2xl border border-black/10 overflow-hidden flex flex-col max-h-[85vh]">
-            <header className="bg-[#008069] text-white px-4 py-3.5 flex items-center justify-between shrink-0">
-              <div className="flex items-center gap-2">
-                <ShoppingBag className="w-4 h-4" />
-                <h4
-                  id="ssm-pet-shop-title"
-                  className="font-display text-sm font-semibold"
-                >
-                  {t.shopModalTitle}
-                </h4>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="px-2 py-0.5 rounded-md bg-white/15 text-xs font-bold tabular-nums">
-                  🪙 {petState.coins}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setShopOpen(false)}
-                  aria-label={t.petShopCloseAria}
-                  className="w-8 h-8 -mr-1 rounded-full flex items-center justify-center hover:bg-white/15 transition-colors cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            </header>
-
-            {/* Live Preview Banner */}
-            <div className="bg-gradient-to-b from-[#E7F8F2] to-[#F8FAFB] border-b border-[#E6ECE9] px-4 py-3 flex items-center gap-3 shrink-0">
-              <div className="w-16 h-16 rounded-2xl bg-white border border-[#E6ECE9] flex items-center justify-center shrink-0">
-                <PetVectorCharacter
-                  species={petState.species}
-                  level={petState.level}
-                  equippedAccessory={equippedAccessory}
-                  isHappy
-                  size={56}
-                />
-              </div>
-              <div className="min-w-0">
-                <p className="text-xs font-bold text-[#111B21] truncate">
-                  {petState.name}
-                </p>
-                <p className="text-[11px] text-[#008069] font-semibold">
-                  {equippedAccessory
-                    ? (() => {
-                        const found = PET_ACCESSORY_OPTIONS.find(
-                          (a) => a.id === equippedAccessory
-                        );
-                        const accName = found
-                          ? language === 'en'
-                            ? found.nameEn
-                            : found.name
-                          : '';
-                        return t.petShopWearing.replace('{item}', accName);
-                      })()
-                    : t.petShopNotWearing}
-                </p>
-                <p className="text-[10px] text-[#54656F] mt-0.5">
-                  {t.petShopPreviewHint}
-                </p>
-              </div>
-            </div>
-
-            {/* Catalog List */}
-            <div className="p-3.5 space-y-2 overflow-y-auto ssm-scroll">
-              {PET_ACCESSORY_OPTIONS.map((item) => {
-                const isOwned = ownedAccessoriesSet.has(item.id);
-                const isEquipped = equippedAccessory === item.id;
-                const canAfford = petState.coins >= item.price;
-                const itemName = language === 'en' ? item.nameEn : item.name;
-                const itemDesc = language === 'en' ? item.descriptionEn : item.description;
-
-                return (
-                  <div
-                    key={item.id}
-                    className={`rounded-xl border p-2.5 flex items-center justify-between gap-2.5 transition-colors ${
-                      isEquipped
-                        ? 'bg-[#E7F8F2] border-[#008069]'
-                        : 'bg-white border-[#E6ECE9]'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="w-11 h-11 rounded-xl bg-[#F8FAFB] border border-[#E6ECE9] flex items-center justify-center shrink-0">
-                        <PetVectorCharacter
-                          species={petState.species}
-                          level={petState.level}
-                          equippedAccessory={item.id}
-                          size={38}
-                        />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold text-[#111B21] truncate">
-                          {item.emoji} {itemName}
-                        </p>
-                        <p className="text-[11px] text-[#54656F] truncate">
-                          {itemDesc}
-                        </p>
-                        {!isOwned && (
-                          <p className="text-[11px] font-bold text-amber-700 mt-0.5 tabular-nums">
-                            {t.petShopPrice.replace('{price}', String(item.price))}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      disabled={(!isOwned && !canAfford) || saving}
-                      onClick={() => handleBuyOrToggleAccessory(item.id)}
-                      className={`min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 whitespace-nowrap transition-colors ${
-                        isEquipped
-                          ? 'bg-white border border-[#008069] text-[#008069] hover:bg-red-50 hover:border-red-300 hover:text-red-600 cursor-pointer'
-                          : isOwned
-                            ? 'bg-[#008069] hover:bg-[#006B57] text-white cursor-pointer'
-                            : canAfford
-                              ? 'bg-amber-500 hover:bg-amber-600 text-white cursor-pointer'
-                              : 'bg-[#F0F2F5] text-[#667781] cursor-not-allowed'
-                      }`}
-                    >
-                      {isEquipped
-                        ? t.petShopUnequipBtn
-                        : isOwned
-                          ? t.petShopEquipBtn
-                          : t.petShopBuyBtn.replace('{price}', String(item.price))}
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Toko Central (Accessories, Pet Eggs, More) */}
+      <PetCentralShopModal
+        key={`${shopOpen ? 'open' : 'closed'}-${shopInitialCategory}`}
+        isOpen={shopOpen}
+        petState={petState}
+        saving={saving}
+        nowMs={nowMs}
+        initialCategory={shopInitialCategory}
+        onClose={() => setShopOpen(false)}
+        onBuyOrToggleAccessory={handleBuyOrToggleAccessory}
+        onBuyEgg={handleBuyEgg}
+      />
 
       {/* Rename & Species Picker Sub-Modal */}
       {customizeOpen && (
@@ -3136,45 +3609,68 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
                 />
               </div>
 
-              <div className="space-y-1.5">
-                <p className="text-xs font-semibold text-[#3B4A54]">
-                  {t.petCustomizeSpeciesLabel}
-                </p>
-                <div className="grid grid-cols-2 gap-2">
-                  {PET_SPECIES_OPTIONS.map((opt) => {
-                    const previewStage = getPetEvolutionStage(opt.id, petState.level, language);
-                    const isSelected = draftSpecies === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => setDraftSpecies(opt.id)}
-                        className={`p-2 rounded-xl border text-left flex items-center gap-2 transition-all cursor-pointer ${
-                          isSelected
-                            ? 'bg-[#E7F8F2] border-[#008069] ring-1 ring-[#008069]'
-                            : 'bg-[#F8FAFB] border-[#E6ECE9] hover:bg-[#F0F2F5]'
-                        }`}
-                      >
-                        <PetVectorCharacter
-                          species={opt.id}
-                          level={petState.level}
-                          equippedAccessory={equippedAccessory}
-                          size={40}
-                          className="shrink-0"
-                        />
-                        <div className="min-w-0">
-                          <p className="text-xs font-bold text-[#111B21] truncate">
-                            {language === 'en' ? opt.labelEn : opt.label}
-                          </p>
-                          <p className="text-[10px] text-[#54656F] truncate">
-                            {previewStage.stageTitle}
-                          </p>
-                        </div>
-                      </button>
-                    );
-                  })}
+              {canChangeCustomizeSpecies ? (
+                <div className="space-y-1.5">
+                  <p className="text-xs font-semibold text-[#3B4A54]">
+                    {t.petCustomizeSpeciesLabel}
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    {PET_SPECIES_OPTIONS.map((opt) => {
+                      const previewStage = getPetEvolutionStage(opt.id, petState.level, language);
+                      const isSelected = draftSpecies === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setDraftSpecies(opt.id)}
+                          className={`p-2 rounded-xl border text-left flex items-center gap-2 transition-all cursor-pointer ${
+                            isSelected
+                              ? 'bg-[#E7F8F2] border-[#008069] ring-1 ring-[#008069]'
+                              : 'bg-[#F8FAFB] border-[#E6ECE9] hover:bg-[#F0F2F5]'
+                          }`}
+                        >
+                          <PetVectorCharacter
+                            species={opt.id}
+                            level={petState.level}
+                            equippedAccessory={equippedAccessory}
+                            size={40}
+                            className="shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-[#111B21] truncate">
+                              {language === 'en' ? opt.labelEn : opt.label}
+                            </p>
+                            <p className="text-[10px] text-[#54656F] truncate">
+                              {previewStage.stageTitle}
+                            </p>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 flex items-center gap-2.5">
+                  <PetVectorCharacter
+                    species={petState.species}
+                    level={petState.level}
+                    equippedAccessory={equippedAccessory}
+                    size={42}
+                    className="shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-[#111B21]">
+                      {language === 'en'
+                        ? getPetSpeciesMeta(petState.species).labelEn
+                        : getPetSpeciesMeta(petState.species).label}{' '}
+                      ({stage.stageTitle})
+                    </p>
+                    <p className="text-[11px] text-amber-900 leading-snug">
+                      {t.petCustomizeEggSpeciesLocked}
+                    </p>
+                  </div>
+                </div>
+              )}
 
               <div className="flex items-center gap-2 pt-1">
                 <button

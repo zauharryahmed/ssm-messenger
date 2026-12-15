@@ -675,18 +675,33 @@ export const PetVectorCharacter: React.FC<PetVectorCharacterProps> = ({
         </>
       )}
 
-      {species !== 'chick' && (
-        <g>
-          <ellipse cx="66" cy={eyeY + 6} rx="3" ry="2" fill={species === 'dog' ? '#1E293B' : '#F43F5E'} />
-          {isSad ? (
-            <path d={`M60 ${eyeY + 14} Q66 ${eyeY + 10} 72 ${eyeY + 14}`} stroke="#1E293B" strokeWidth="2" strokeLinecap="round" fill="none" />
-          ) : isHappy ? (
-            <path d={`M59 ${eyeY + 9} Q66 ${eyeY + 17} 73 ${eyeY + 9} Z`} fill="#FB7185" stroke="#1E293B" strokeWidth="1.6" strokeLinejoin="round" />
-          ) : (
-            <path d={`M60 ${eyeY + 10} Q63 ${eyeY + 13} 66 ${eyeY + 10} Q69 ${eyeY + 13} 72 ${eyeY + 10}`} stroke="#1E293B" strokeWidth="2" strokeLinecap="round" fill="none" />
-          )}
-        </g>
-      )}
+      {species !== 'chick' &&
+        species !== 'owl' &&
+        species !== 'penguin' &&
+        species !== 'phoenix' && (
+          <g>
+            <ellipse
+              cx="66"
+              cy={eyeY + 6}
+              rx="3"
+              ry="2"
+              fill={
+                species === 'dog' || species === 'panda' || species === 'koala'
+                  ? '#1E293B'
+                  : species === 'turtle'
+                    ? '#065F46'
+                    : '#F43F5E'
+              }
+            />
+            {isSad ? (
+              <path d={`M60 ${eyeY + 14} Q66 ${eyeY + 10} 72 ${eyeY + 14}`} stroke="#1E293B" strokeWidth="2" strokeLinecap="round" fill="none" />
+            ) : isHappy ? (
+              <path d={`M59 ${eyeY + 9} Q66 ${eyeY + 17} 73 ${eyeY + 9} Z`} fill="#FB7185" stroke="#1E293B" strokeWidth="1.6" strokeLinejoin="round" />
+            ) : (
+              <path d={`M60 ${eyeY + 10} Q63 ${eyeY + 13} 66 ${eyeY + 10} Q69 ${eyeY + 13} 72 ${eyeY + 10}`} stroke="#1E293B" strokeWidth="2" strokeLinecap="round" fill="none" />
+            )}
+          </g>
+        )}
     </g>
   );
 
@@ -819,6 +834,240 @@ export const PetVectorCharacter: React.FC<PetVectorCharacterProps> = ({
           />
 
           {renderAccessory(30, 72, 50)}
+        </g>
+      );
+    }
+
+    if (species === 'fox') {
+      const coat = tier === 3 ? '#EA580C' : '#F97316';
+      const darkFur = '#9A3412';
+      return (
+        <g>
+          {/* Fluffy fox tail with white tip */}
+          <path d="M35 90 C12 88 10 62 24 54 C30 62 29 74 39 82 Z" fill={coat} stroke={darkFur} strokeWidth="1.1" />
+          <path d="M18 62 C18 57 22 54 25 55 C27 60 25 65 20 66 Z" fill="#FFF7ED" />
+          <ellipse cx="60" cy="88" rx="23" ry="20" fill={coat} />
+          <ellipse cx="64" cy="91" rx="13" ry="14" fill="#FFF7ED" />
+          <ellipse cx="47" cy="106" rx="7" ry="4.5" fill={darkFur} />
+          <ellipse cx="73" cy="106" rx="7" ry="4.5" fill={darkFur} />
+          {/* Pointed ears */}
+          <path d="M37 44 L34 15 L54 32 Z" fill={coat} stroke={darkFur} strokeWidth="1.2" strokeLinejoin="round" />
+          <path d="M39 40 L37 22 L50 33 Z" fill="#FED7AA" />
+          <path d="M70 32 L87 15 L85 44 Z" fill={coat} stroke={darkFur} strokeWidth="1.2" strokeLinejoin="round" />
+          <path d="M73 33 L84 22 L82 40 Z" fill="#FED7AA" />
+          {/* Head + cheek fluff */}
+          <ellipse cx="62" cy="53" rx="26" ry="22" fill={coat} />
+          <path d="M36 56 Q50 67 64 67 Q78 67 88 56 Q80 73 62 74 Q44 73 36 56 Z" fill="#FFF7ED" />
+          {renderFace(51, 58)}
+          {renderAccessory(32, 73, 51)}
+        </g>
+      );
+    }
+
+    if (species === 'panda') {
+      const darkPatch = '#1E293B';
+      return (
+        <g>
+          <circle cx="38" cy="88" r="6" fill={darkPatch} />
+          <ellipse cx="60" cy="88" rx="25" ry="21" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="1.2" />
+          <path d="M36 77 Q60 85 84 77 L82 88 Q60 95 38 88 Z" fill={darkPatch} />
+          <ellipse cx="46" cy="105" rx="7.5" ry="5" fill={darkPatch} />
+          <ellipse cx="74" cy="105" rx="7.5" ry="5" fill={darkPatch} />
+          {/* Round black ears */}
+          <circle cx="40" cy="31" r="9.5" fill={darkPatch} />
+          <circle cx="84" cy="31" r="9.5" fill={darkPatch} />
+          {/* Head */}
+          <ellipse cx="62" cy="53" rx="27" ry="23" fill="#FFFFFF" stroke="#CBD5E1" strokeWidth="1.2" />
+          {/* Eye patches */}
+          <ellipse cx="51" cy="52" rx="7.5" ry="8.5" transform="rotate(-18 51 52)" fill={darkPatch} />
+          <ellipse cx="76" cy="52" rx="7.5" ry="8.5" transform="rotate(18 76 52)" fill={darkPatch} />
+          <circle cx="52" cy="51" r="3" fill="#FFFFFF" />
+          <circle cx="76" cy="51" r="3" fill="#FFFFFF" />
+          <ellipse cx="65" cy="58" rx="3.4" ry="2.2" fill={darkPatch} />
+          <path d="M60 62 Q65 65 70 62" stroke={darkPatch} strokeWidth="2" fill="none" strokeLinecap="round" />
+          {tier === 3 && (
+            <path d="M88 92 L95 72 M95 72 L101 76 M95 72 L91 66" stroke="#16A34A" strokeWidth="2.5" strokeLinecap="round" />
+          )}
+          {renderAccessory(30, 73, 52)}
+        </g>
+      );
+    }
+
+    if (species === 'owl') {
+      const feather = tier === 3 ? '#4338CA' : '#6366F1';
+      const featherDark = '#312E81';
+      return (
+        <g>
+          <ellipse cx="36" cy="84" rx="10" ry="16" transform="rotate(18 36 84)" fill={featherDark} />
+          <ellipse cx="84" cy="84" rx="10" ry="16" transform="rotate(-18 84 84)" fill={featherDark} />
+          <ellipse cx="60" cy="85" rx="24" ry="22" fill={feather} />
+          <ellipse cx="63" cy="88" rx="15" ry="15" fill="#E0E7FF" />
+          <path d="M54 83 Q58 86 62 83 M65 83 Q69 86 73 83 M57 91 Q63 94 69 91" stroke="#818CF8" strokeWidth="1.8" fill="none" strokeLinecap="round" />
+          <path d="M49 105 L46 110 M52 105 L52 111 M70 105 L68 111 M73 105 L76 110" stroke="#F59E0B" strokeWidth="2.5" strokeLinecap="round" />
+          {/* Ear tufts */}
+          <path d="M38 38 L32 22 L48 31 Z" fill={featherDark} />
+          <path d="M74 31 L90 22 L84 38 Z" fill={featherDark} />
+          <circle cx="62" cy="51" r="24.5" fill={feather} />
+          {/* Owl facial disc */}
+          <circle cx="52" cy="51" r="10.5" fill="#EEF2FF" />
+          <circle cx="74" cy="51" r="10.5" fill="#EEF2FF" />
+          {renderFace(50, 58)}
+          <path d="M60 54 L66 54 L63 61 Z" fill="#F59E0B" stroke="#B45309" strokeWidth="1" strokeLinejoin="round" />
+          {renderAccessory(29, 72, 50)}
+        </g>
+      );
+    }
+
+    if (species === 'bunny') {
+      const coat = tier === 3 ? '#F472B6' : '#FDF2F8';
+      const inner = '#FDA4AF';
+      return (
+        <g>
+          <circle cx="34" cy="90" r="7" fill="#FFFFFF" stroke="#FBCFE8" strokeWidth="1.2" />
+          <ellipse cx="60" cy="88" rx="22" ry="20" fill={coat} stroke="#F9A8D4" strokeWidth="1.2" />
+          <ellipse cx="64" cy="91" rx="13" ry="13" fill="#FFFFFF" />
+          <ellipse cx="47" cy="106" rx="7" ry="4.5" fill="#FFFFFF" stroke="#F9A8D4" strokeWidth="1" />
+          <ellipse cx="73" cy="106" rx="7" ry="4.5" fill="#FFFFFF" stroke="#F9A8D4" strokeWidth="1" />
+          {/* Tall bunny ears */}
+          <ellipse cx="46" cy="22" rx="7.5" ry="20" transform="rotate(-12 46 22)" fill={coat} stroke="#F9A8D4" strokeWidth="1.2" />
+          <ellipse cx="46" cy="23" rx="4" ry="13" transform="rotate(-12 46 23)" fill={inner} />
+          <ellipse cx="76" cy="22" rx="7.5" ry="20" transform="rotate(12 76 22)" fill={coat} stroke="#F9A8D4" strokeWidth="1.2" />
+          <ellipse cx="76" cy="23" rx="4" ry="13" transform="rotate(12 76 23)" fill={inner} />
+          <ellipse cx="62" cy="54" rx="25" ry="21" fill={coat} stroke="#F9A8D4" strokeWidth="1.2" />
+          {renderFace(52, 59)}
+          {renderAccessory(33, 73, 52)}
+        </g>
+      );
+    }
+
+    if (species === 'penguin') {
+      const coat = tier === 3 ? '#0F172A' : '#1E293B';
+      return (
+        <g>
+          <ellipse cx="36" cy="84" rx="8.5" ry="15" transform="rotate(20 36 84)" fill={coat} />
+          <ellipse cx="84" cy="84" rx="8.5" ry="15" transform="rotate(-20 84 84)" fill={coat} />
+          <ellipse cx="60" cy="85" rx="24" ry="23" fill={coat} />
+          <ellipse cx="63" cy="87" rx="16" ry="17" fill="#F8FAFC" />
+          <ellipse cx="48" cy="107" rx="8" ry="4" fill="#F97316" />
+          <ellipse cx="72" cy="107" rx="8" ry="4" fill="#F97316" />
+          <circle cx="62" cy="52" r="24" fill={coat} />
+          <path d="M44 53 C44 40 57 39 62 47 C67 39 81 40 81 53 C81 66 72 72 62 72 C52 72 44 66 44 53 Z" fill="#F8FAFC" />
+          {renderFace(51, 58)}
+          <path d="M60 55 L71 58 L60 61 Z" fill="#F59E0B" stroke="#C2410C" strokeWidth="1" strokeLinejoin="round" />
+          {renderAccessory(30, 72, 51)}
+        </g>
+      );
+    }
+
+    if (species === 'koala') {
+      const grey = tier === 3 ? '#64748B' : '#94A3B8';
+      return (
+        <g>
+          <ellipse cx="60" cy="88" rx="23" ry="20" fill={grey} />
+          <ellipse cx="64" cy="91" rx="14" ry="14" fill="#F1F5F9" />
+          <ellipse cx="47" cy="106" rx="7" ry="4.5" fill="#475569" />
+          <ellipse cx="73" cy="106" rx="7" ry="4.5" fill="#475569" />
+          {/* Big fluffy round ears */}
+          <circle cx="34" cy="46" r="14" fill={grey} />
+          <circle cx="34" cy="46" r="8.5" fill="#E2E8F0" />
+          <circle cx="88" cy="46" r="14" fill={grey} />
+          <circle cx="88" cy="46" r="8.5" fill="#E2E8F0" />
+          <ellipse cx="62" cy="53" rx="25" ry="22" fill={grey} />
+          {renderFace(51, 58)}
+          {/* Iconic big oval koala nose overlay */}
+          <ellipse cx="66" cy="55" rx="4.5" ry="6.2" fill="#1E293B" />
+          {renderAccessory(32, 73, 51)}
+        </g>
+      );
+    }
+
+    if (species === 'lion') {
+      const coat = '#FBBF24';
+      const mane = tier === 3 ? '#B45309' : '#D97706';
+      return (
+        <g>
+          <path d="M36 90 Q18 82 22 64" stroke={coat} strokeWidth="7" strokeLinecap="round" fill="none" />
+          <circle cx="22" cy="62" r="5" fill={mane} />
+          <ellipse cx="60" cy="88" rx="23" ry="20" fill={coat} />
+          <ellipse cx="64" cy="91" rx="13" ry="13" fill="#FEF3C7" />
+          <ellipse cx="47" cy="106" rx="7" ry="4.5" fill="#D97706" />
+          <ellipse cx="73" cy="106" rx="7" ry="4.5" fill="#D97706" />
+          {/* Fluffy mane ring */}
+          <circle cx="62" cy="53" r="30" fill={mane} />
+          <circle cx="42" cy="34" r="6" fill={coat} />
+          <circle cx="82" cy="34" r="6" fill={coat} />
+          <ellipse cx="62" cy="53" rx="22.5" ry="20" fill={coat} />
+          {renderFace(51, 58)}
+          {renderAccessory(28, 74, 51)}
+        </g>
+      );
+    }
+
+    if (species === 'unicorn') {
+      const coat = '#F8FAFC';
+      const mane = tier === 3 ? '#A855F7' : '#EC4899';
+      return (
+        <g>
+          {/* Pastel rainbow tail */}
+          <path d="M36 88 C16 84 14 66 26 60" stroke="#EC4899" strokeWidth="7" strokeLinecap="round" fill="none" />
+          <path d="M36 92 C20 90 18 74 28 68" stroke="#38BDF8" strokeWidth="5" strokeLinecap="round" fill="none" />
+          <ellipse cx="60" cy="88" rx="23" ry="20" fill={coat} stroke="#E2E8F0" strokeWidth="1.2" />
+          <ellipse cx="47" cy="106" rx="7" ry="4.5" fill="#C084FC" />
+          <ellipse cx="73" cy="106" rx="7" ry="4.5" fill="#C084FC" />
+          {/* Ears */}
+          <path d="M40 36 L36 18 L51 30 Z" fill={coat} stroke="#CBD5E1" strokeWidth="1.2" />
+          <path d="M72 30 L85 18 L82 36 Z" fill={coat} stroke="#CBD5E1" strokeWidth="1.2" />
+          {/* Mane tufts */}
+          <ellipse cx="45" cy="40" rx="8" ry="6" fill={mane} />
+          <ellipse cx="52" cy="34" rx="8" ry="5" fill="#38BDF8" />
+          <ellipse cx="62" cy="53" rx="25" ry="22" fill={coat} stroke="#E2E8F0" strokeWidth="1.2" />
+          {/* Golden Horn */}
+          <path d="M58 34 L63 11 L68 34 Z" fill="#FBBF24" stroke="#B45309" strokeWidth="1.1" strokeLinejoin="round" />
+          {renderFace(52, 58)}
+          {renderAccessory(26, 73, 52)}
+        </g>
+      );
+    }
+
+    if (species === 'turtle') {
+      const skin = '#34D399';
+      const shell = tier === 3 ? '#0F766E' : '#059669';
+      return (
+        <g>
+          {/* Rounded turtle shell on back */}
+          <ellipse cx="56" cy="84" rx="27" ry="22" fill={shell} stroke="#064E3B" strokeWidth="1.5" />
+          <path d="M38 78 Q56 68 74 78 M36 90 Q56 80 76 90" stroke="#FDE047" strokeWidth="2.2" fill="none" opacity="0.7" />
+          <ellipse cx="64" cy="90" rx="14" ry="14" fill="#A7F3D0" />
+          <ellipse cx="46" cy="106" rx="8" ry="4.5" fill="#047857" />
+          <ellipse cx="73" cy="106" rx="8" ry="4.5" fill="#047857" />
+          {/* Cute round turtle head */}
+          <ellipse cx="64" cy="54" rx="24" ry="21" fill={skin} stroke="#047857" strokeWidth="1.2" />
+          {renderFace(52, 58)}
+          {renderAccessory(33, 73, 52)}
+        </g>
+      );
+    }
+
+    if (species === 'phoenix') {
+      const body = tier === 3 ? '#DC2626' : '#EF4444';
+      const flame = '#FBBF24';
+      return (
+        <g>
+          {/* Flame tail feathers */}
+          <path d="M36 90 C12 88 10 56 26 48 C30 58 28 72 38 80 Z" fill="#F97316" />
+          <path d="M34 92 C16 94 14 70 28 62 C31 70 32 78 38 84 Z" fill={flame} />
+          {/* Fiery wings */}
+          <ellipse cx="37" cy="83" rx="11" ry="15" transform="rotate(24 37 83)" fill="#EA580C" />
+          <ellipse cx="84" cy="83" rx="11" ry="15" transform="rotate(-24 84 83)" fill="#EA580C" />
+          <ellipse cx="60" cy="85" rx="23" ry="21" fill={body} />
+          <ellipse cx="64" cy="88" rx="14" ry="14" fill="#FEF08A" />
+          <path d="M50 105v5M46 110h8M70 105v5M66 110h8" stroke="#EA580C" strokeWidth="3" strokeLinecap="round" />
+          {/* Crown flame crest */}
+          <path d="M50 32 Q56 14 63 26 Q69 12 74 30 Q62 28 50 32 Z" fill={flame} stroke="#EA580C" strokeWidth="1" />
+          <circle cx="62" cy="52" r="23.5" fill={body} />
+          {renderFace(50, 56)}
+          <path d="M61 54 L73 57 L61 61 Z" fill="#FBBF24" stroke="#B45309" strokeWidth="1" strokeLinejoin="round" />
+          {renderAccessory(28, 72, 50)}
         </g>
       );
     }
@@ -1108,6 +1357,76 @@ export const WildMonsterVector: React.FC<WildMonsterVectorProps> = ({
     >
       <ellipse cx="60" cy="109" rx="26" ry="5.5" fill="#111B21" opacity="0.18" />
       {renderMonsterArtwork()}
+    </svg>
+  );
+};
+
+interface MysteryEggVectorProps {
+  status?: 'idle' | 'incubating' | 'ready';
+  size?: number;
+  className?: string;
+}
+
+export const MysteryEggVector: React.FC<MysteryEggVectorProps> = ({
+  status = 'idle',
+  size = 64,
+  className = '',
+}) => {
+  return (
+    <svg
+      viewBox="0 0 120 120"
+      width={size}
+      height={size}
+      className={`select-none overflow-visible ${
+        status === 'ready' ? 'ssm-pet-cheer' : status === 'incubating' ? 'animate-pulse' : ''
+      } ${className}`}
+      aria-hidden="true"
+    >
+      <defs>
+        <radialGradient id="ssmEggGlow" cx="42%" cy="32%" r="65%">
+          <stop offset="0%" stopColor="#FEF9C3" />
+          <stop offset="55%" stopColor="#FDE047" />
+          <stop offset="100%" stopColor="#F59E0B" />
+        </radialGradient>
+      </defs>
+      <ellipse cx="60" cy="107" rx="26" ry="5.5" fill="#111B21" opacity="0.16" />
+      {status !== 'idle' && (
+        <ellipse cx="60" cy="64" rx="37" ry="44" fill="#FDE047" opacity="0.22" />
+      )}
+      <path
+        d="M60 16 C39 16 25 46 25 74 C25 94 40 105 60 105 C80 105 95 94 95 74 C95 46 81 16 60 16 Z"
+        fill="url(#ssmEggGlow)"
+        stroke="#B45309"
+        strokeWidth="2.2"
+      />
+      {/* Mystical spots */}
+      <circle cx="44" cy="48" r="6" fill="#008069" opacity="0.24" />
+      <circle cx="77" cy="56" r="7.5" fill="#008069" opacity="0.22" />
+      <circle cx="51" cy="82" r="5" fill="#008069" opacity="0.22" />
+      {/* Glossy highlight */}
+      <ellipse cx="46" cy="36" rx="5.5" ry="11" transform="rotate(20 46 36)" fill="#FFFFFF" opacity="0.65" />
+      {status === 'ready' ? (
+        <path
+          d="M36 62 L48 54 L57 64 L68 52 L80 62"
+          fill="none"
+          stroke="#78350F"
+          strokeWidth="2.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      ) : (
+        <text
+          x="60"
+          y="72"
+          textAnchor="middle"
+          fontSize="24"
+          fontWeight="800"
+          fill="#78350F"
+          opacity="0.7"
+        >
+          ?
+        </text>
+      )}
     </svg>
   );
 };

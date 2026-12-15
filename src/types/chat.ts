@@ -33,7 +33,33 @@ export interface FriendRequest {
   receiverEntry?: FriendEntry;
 }
 
-export type PetSpecies = 'cat' | 'dog' | 'chick' | 'dragon';
+export type StarterPetSpecies = 'cat' | 'dog' | 'chick' | 'dragon';
+export type EggPetSpecies =
+  | 'fox'
+  | 'panda'
+  | 'owl'
+  | 'bunny'
+  | 'penguin'
+  | 'koala'
+  | 'lion'
+  | 'unicorn'
+  | 'turtle'
+  | 'phoenix';
+export type PetSpecies = StarterPetSpecies | EggPetSpecies;
+
+export interface PetCompanion {
+  id: string;
+  name: string;
+  species: PetSpecies;
+  level: number;
+  xp: number;
+  hunger: number;
+  happiness: number;
+  equippedAccessory?: PetAccessoryId | null;
+  obtainedFrom: 'starter' | 'egg';
+  hatchedAt: number;
+}
+
 export type PetAccessoryId =
   | 'bow_red'
   | 'cowboy_hat'
@@ -53,6 +79,13 @@ export interface UserPet {
   lastUpdated: number;
   ownedAccessories?: PetAccessoryId[];
   equippedAccessory?: PetAccessoryId | null;
+  ownedEggs?: number;
+  incubatingEggStartedAt?: number | null;
+  incubatingEggEndsAt?: number | null;
+  activePetId?: string;
+  pets?: PetCompanion[];
+  teamBattleDate?: string;
+  teamBattleCount?: number;
   dailyMonsterCount?: number;
   dailyMonsterDate?: string;
   critBuff?: number;

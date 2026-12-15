@@ -1,8 +1,30 @@
-import type { PetAccessoryId, PetSpecies, UserPet } from '../types/chat';
+import type {
+  EggPetSpecies,
+  PetAccessoryId,
+  PetCompanion,
+  PetSpecies,
+  StarterPetSpecies,
+  UserPet,
+} from '../types/chat';
 import type { AppLanguage } from '../i18n/translations';
 
-export const PET_SPECIES_OPTIONS: readonly {
+export interface PetSpeciesOption {
   id: PetSpecies;
+  label: string;
+  labelEn: string;
+  baseEmoji: string;
+  obtainedFrom: 'starter' | 'egg';
+}
+
+export const STARTER_PET_SPECIES: readonly StarterPetSpecies[] = [
+  'cat',
+  'dog',
+  'chick',
+  'dragon',
+];
+
+export const PET_SPECIES_OPTIONS: readonly {
+  id: StarterPetSpecies;
   label: string;
   labelEn: string;
   baseEmoji: string;
@@ -12,6 +34,68 @@ export const PET_SPECIES_OPTIONS: readonly {
   { id: 'chick', label: 'Ayam / Elang', labelEn: 'Chick / Eagle', baseEmoji: '🐣' },
   { id: 'dragon', label: 'Naga', labelEn: 'Dragon', baseEmoji: '🐲' },
 ];
+
+export const EGG_PET_SPECIES_OPTIONS: readonly {
+  id: EggPetSpecies;
+  label: string;
+  labelEn: string;
+  baseEmoji: string;
+  defaultName: string;
+}[] = [
+  { id: 'fox', label: 'Rubah Api', labelEn: 'Flame Fox', baseEmoji: '🦊', defaultName: 'Kitsune' },
+  { id: 'panda', label: 'Panda Bambu', labelEn: 'Bamboo Panda', baseEmoji: '🐼', defaultName: 'Bambo' },
+  { id: 'owl', label: 'Burung Hantu', labelEn: 'Moon Owl', baseEmoji: '🦉', defaultName: 'Hoot' },
+  { id: 'bunny', label: 'Kelinci Awan', labelEn: 'Cloud Bunny', baseEmoji: '🐰', defaultName: 'Boba' },
+  { id: 'penguin', label: 'Penguin Es', labelEn: 'Frost Penguin', baseEmoji: '🐧', defaultName: 'Pingu' },
+  { id: 'koala', label: 'Koala Hutan', labelEn: 'Forest Koala', baseEmoji: '🐨', defaultName: 'Koko' },
+  { id: 'lion', label: 'Singa Emas', labelEn: 'Golden Lion', baseEmoji: '🦁', defaultName: 'Leo' },
+  { id: 'unicorn', label: 'Unicorn Pelangi', labelEn: 'Star Unicorn', baseEmoji: '🦄', defaultName: 'Lumi' },
+  { id: 'turtle', label: 'Penyu Samudra', labelEn: 'Ocean Turtle', baseEmoji: '🐢', defaultName: 'Shelly' },
+  { id: 'phoenix', label: 'Burung Phoenix', labelEn: 'Solar Phoenix', baseEmoji: '🔥', defaultName: 'Blaze' },
+];
+
+export const ALL_PET_SPECIES_OPTIONS: readonly PetSpeciesOption[] = [
+  ...PET_SPECIES_OPTIONS.map((item) => ({ ...item, obtainedFrom: 'starter' as const })),
+  ...EGG_PET_SPECIES_OPTIONS.map((item) => ({
+    id: item.id,
+    label: item.label,
+    labelEn: item.labelEn,
+    baseEmoji: item.baseEmoji,
+    obtainedFrom: 'egg' as const,
+  })),
+];
+
+const VALID_PET_SPECIES_SET = new Set<string>(
+  ALL_PET_SPECIES_OPTIONS.map((item) => item.id)
+);
+
+export function isStarterPetSpecies(species: PetSpecies): species is StarterPetSpecies {
+  return (
+    species === 'cat' ||
+    species === 'dog' ||
+    species === 'chick' ||
+    species === 'dragon'
+  );
+}
+
+export function getPetSpeciesMeta(species: PetSpecies): PetSpeciesOption {
+  return (
+    ALL_PET_SPECIES_OPTIONS.find((item) => item.id === species) ??
+    ALL_PET_SPECIES_OPTIONS[0]
+  );
+}
+
+export function rollRandomEggSpecies(): EggPetSpecies {
+  const idx = Math.floor(Math.random() * EGG_PET_SPECIES_OPTIONS.length);
+  return EGG_PET_SPECIES_OPTIONS[idx]?.id ?? 'fox';
+}
+
+export function getDefaultNameForEggSpecies(species: EggPetSpecies): string {
+  return (
+    EGG_PET_SPECIES_OPTIONS.find((item) => item.id === species)?.defaultName ??
+    'Nova'
+  );
+}
 
 export interface PetAccessoryOption {
   id: PetAccessoryId;
@@ -89,9 +173,12 @@ export function isValidPetAccessoryId(val: unknown): val is PetAccessoryId {
 }
 
 export const DAILY_MONSTER_LIMIT = 5;
+export const DAILY_TEAM_BATTLE_LIMIT = 5;
 export const DAILY_TRAINING_LIMIT = 3;
 export const TRAINING_COOLDOWN_MS = 15 * 60 * 1000;
 export const EXPEDITION_DURATION_MS = 30 * 60 * 1000;
+export const PET_EGG_PRICE = 500;
+export const PET_EGG_INCUBATION_MS = 24 * 60 * 60 * 1000;
 
 export type DailyMissionId = 'feed' | 'play' | 'train' | 'monster';
 export type DailyMissionClaimKey = DailyMissionId | 'bonus';
@@ -176,6 +263,14 @@ export function formatCountdownMmSs(remainingMs: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
+export function formatCountdownHhMmSs(remainingMs: number): string {
+  const totalSec = Math.max(0, Math.ceil(remainingMs / 1000));
+  const hours = Math.floor(totalSec / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  const secs = totalSec % 60;
+  return `${String(hours).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
 export function getEffectiveDailyMonsterCount(
   pet: Pick<UserPet, 'dailyMonsterCount' | 'dailyMonsterDate'>,
   todayStr: string = getTodayLocalDateStr()
@@ -186,20 +281,67 @@ export function getEffectiveDailyMonsterCount(
   return clampInt(raw, 0, DAILY_MONSTER_LIMIT);
 }
 
-export function createDefaultPet(now: number = Date.now()): UserPet {
+export function getEffectiveDailyTeamBattleCount(
+  pet: Pick<UserPet, 'teamBattleCount' | 'teamBattleDate'>,
+  todayStr: string = getTodayLocalDateStr()
+): number {
+  if (pet.teamBattleDate !== todayStr) return 0;
+  const raw = pet.teamBattleCount ?? 0;
+  if (!Number.isFinite(raw)) return 0;
+  return clampInt(raw, 0, DAILY_TEAM_BATTLE_LIMIT);
+}
+
+function parseSpeciesString(rawSpeciesStr: string): PetSpecies | null {
+  if (VALID_PET_SPECIES_SET.has(rawSpeciesStr)) {
+    return rawSpeciesStr as PetSpecies;
+  }
+  if (rawSpeciesStr === 'kucing') return 'cat';
+  if (rawSpeciesStr === 'anjing') return 'dog';
+  if (rawSpeciesStr === 'ayam' || rawSpeciesStr === 'elang') return 'chick';
+  if (rawSpeciesStr === 'naga') return 'dragon';
+  return null;
+}
+
+export function createDefaultPet(
+  now: number = Date.now(),
+  options?: { randomStarter?: boolean }
+): UserPet {
   const todayStr = getTodayLocalDateStr(new Date(now));
   const wibTodayStr = getWibDateAndHour(now).dateStr;
-  return {
+  // Strictly limit new accounts to the original 4 starter species (never the 10 egg-exclusive animals)
+  const initialSpecies: StarterPetSpecies = options?.randomStarter
+    ? STARTER_PET_SPECIES[Math.floor(Math.random() * STARTER_PET_SPECIES.length)]
+    : 'cat';
+  const starterPet: PetCompanion = {
+    id: 'starter',
     name: 'Mochi',
-    species: 'cat',
+    species: initialSpecies,
     level: 1,
     xp: 0,
     hunger: 80,
     happiness: 80,
+    equippedAccessory: null,
+    obtainedFrom: 'starter',
+    hatchedAt: Math.floor(now),
+  };
+  return {
+    name: starterPet.name,
+    species: starterPet.species,
+    level: starterPet.level,
+    xp: starterPet.xp,
+    hunger: starterPet.hunger,
+    happiness: starterPet.happiness,
     coins: 50,
     lastUpdated: Math.floor(now),
     ownedAccessories: [],
     equippedAccessory: null,
+    ownedEggs: 0,
+    incubatingEggStartedAt: null,
+    incubatingEggEndsAt: null,
+    activePetId: starterPet.id,
+    pets: [starterPet],
+    teamBattleDate: todayStr,
+    teamBattleCount: 0,
     dailyMonsterCount: 0,
     dailyMonsterDate: todayStr,
     critBuff: 0,
@@ -240,16 +382,7 @@ export function normalizePet(raw: Partial<UserPet> | null | undefined, now: numb
       : typeof (raw as { type?: string }).type === 'string'
       ? (raw as { type?: string }).type!.toLowerCase()
       : '';
-  const validSpecies: PetSpecies =
-    rawSpeciesStr === 'cat' || rawSpeciesStr === 'kucing'
-      ? 'cat'
-      : rawSpeciesStr === 'dog' || rawSpeciesStr === 'anjing'
-      ? 'dog'
-      : rawSpeciesStr === 'chick' || rawSpeciesStr === 'ayam' || rawSpeciesStr === 'elang'
-      ? 'chick'
-      : rawSpeciesStr === 'dragon' || rawSpeciesStr === 'naga'
-      ? 'dragon'
-      : def.species;
+  const validSpecies: PetSpecies = parseSpeciesString(rawSpeciesStr) ?? def.species;
 
   const cleanName =
     typeof raw.name === 'string' && raw.name.trim().length > 0
@@ -326,13 +459,141 @@ export function normalizePet(raw: Partial<UserPet> | null | undefined, now: numb
         ).slice(0, 500)
       : [];
 
+  const topLevelLevel =
+    typeof raw.level === 'number' && Number.isFinite(raw.level) ? clampInt(raw.level, 1, 999) : 1;
+  const topLevelXp =
+    typeof raw.xp === 'number' && Number.isFinite(raw.xp) ? Math.max(0, Math.floor(raw.xp)) : 0;
+  const topLevelHunger =
+    typeof raw.hunger === 'number' && Number.isFinite(raw.hunger)
+      ? clampInt(raw.hunger, 0, 100)
+      : def.hunger;
+  const topLevelHappiness =
+    typeof raw.happiness === 'number' && Number.isFinite(raw.happiness)
+      ? clampInt(raw.happiness, 0, 100)
+      : def.happiness;
+
+  const ownedEggs =
+    typeof raw.ownedEggs === 'number' && Number.isFinite(raw.ownedEggs)
+      ? clampInt(raw.ownedEggs, 0, 99)
+      : 0;
+  const incubatingEggEndsAt =
+    typeof raw.incubatingEggEndsAt === 'number' &&
+    Number.isFinite(raw.incubatingEggEndsAt) &&
+    raw.incubatingEggEndsAt > 0
+      ? Math.floor(raw.incubatingEggEndsAt)
+      : null;
+  const incubatingEggStartedAt =
+    incubatingEggEndsAt !== null &&
+    typeof raw.incubatingEggStartedAt === 'number' &&
+    Number.isFinite(raw.incubatingEggStartedAt) &&
+    raw.incubatingEggStartedAt > 0
+      ? Math.floor(raw.incubatingEggStartedAt)
+      : incubatingEggEndsAt !== null
+        ? Math.max(1, incubatingEggEndsAt - PET_EGG_INCUBATION_MS)
+        : null;
+
+  const isTodayTeamBattle = isDateStr(raw.teamBattleDate) && raw.teamBattleDate === todayStr;
+  const teamBattleCount =
+    isTodayTeamBattle &&
+    typeof raw.teamBattleCount === 'number' &&
+    Number.isFinite(raw.teamBattleCount)
+      ? clampInt(raw.teamBattleCount, 0, DAILY_TEAM_BATTLE_LIMIT)
+      : 0;
+
+  const rawPetsList = Array.isArray(raw.pets) ? raw.pets : [];
+  const seenPetIds = new Set<string>();
+  const normalizedPets: PetCompanion[] = [];
+  for (const item of rawPetsList) {
+    if (!item || typeof item !== 'object') continue;
+    const rawId =
+      typeof item.id === 'string' && item.id.trim().length > 0
+        ? item.id.trim().slice(0, 64)
+        : `pet_${normalizedPets.length + 1}`;
+    if (seenPetIds.has(rawId)) continue;
+    seenPetIds.add(rawId);
+    const parsedSp =
+      typeof item.species === 'string'
+        ? parseSpeciesString(item.species.toLowerCase())
+        : null;
+    const sp: PetSpecies = parsedSp ?? 'cat';
+    const petEquipped =
+      isValidPetAccessoryId(item.equippedAccessory) &&
+      ownedAccessories.includes(item.equippedAccessory)
+        ? item.equippedAccessory
+        : null;
+    normalizedPets.push({
+      id: rawId,
+      name:
+        typeof item.name === 'string' && item.name.trim().length > 0
+          ? item.name.trim().slice(0, 30)
+          : cleanName,
+      species: sp,
+      level:
+        typeof item.level === 'number' && Number.isFinite(item.level)
+          ? clampInt(item.level, 1, 999)
+          : 1,
+      xp:
+        typeof item.xp === 'number' && Number.isFinite(item.xp)
+          ? Math.max(0, Math.floor(item.xp))
+          : 0,
+      hunger:
+        typeof item.hunger === 'number' && Number.isFinite(item.hunger)
+          ? clampInt(item.hunger, 0, 100)
+          : 80,
+      happiness:
+        typeof item.happiness === 'number' && Number.isFinite(item.happiness)
+          ? clampInt(item.happiness, 0, 100)
+          : 80,
+      equippedAccessory: petEquipped,
+      obtainedFrom:
+        item.obtainedFrom === 'egg' || !isStarterPetSpecies(sp) ? 'egg' : 'starter',
+      hatchedAt:
+        typeof item.hatchedAt === 'number' && Number.isFinite(item.hatchedAt)
+          ? Math.floor(item.hatchedAt)
+          : Math.floor(now),
+    });
+  }
+
+  if (normalizedPets.length === 0) {
+    normalizedPets.push({
+      id: 'starter',
+      name: cleanName,
+      species: validSpecies,
+      level: topLevelLevel,
+      xp: topLevelXp,
+      hunger: topLevelHunger,
+      happiness: topLevelHappiness,
+      equippedAccessory,
+      obtainedFrom: isStarterPetSpecies(validSpecies) ? 'starter' : 'egg',
+      hatchedAt: Math.floor(now),
+    });
+  }
+
+  const requestedActiveId =
+    typeof raw.activePetId === 'string' ? raw.activePetId.trim() : '';
+  const activeIdxRaw = normalizedPets.findIndex((p) => p.id === requestedActiveId);
+  const activeIdx = activeIdxRaw >= 0 ? activeIdxRaw : 0;
+  const activePetId = normalizedPets[activeIdx].id;
+
+  // Keep active Pet Utama entry inside pets[] synchronized with top-level active pet stats
+  normalizedPets[activeIdx] = {
+    ...normalizedPets[activeIdx],
+    name: cleanName,
+    species: validSpecies,
+    level: topLevelLevel,
+    xp: topLevelXp,
+    hunger: topLevelHunger,
+    happiness: topLevelHappiness,
+    equippedAccessory,
+  };
+
   return {
     name: cleanName,
     species: validSpecies,
-    level: typeof raw.level === 'number' && Number.isFinite(raw.level) ? clampInt(raw.level, 1, 999) : 1,
-    xp: typeof raw.xp === 'number' && Number.isFinite(raw.xp) ? Math.max(0, Math.floor(raw.xp)) : 0,
-    hunger: typeof raw.hunger === 'number' && Number.isFinite(raw.hunger) ? clampInt(raw.hunger, 0, 100) : def.hunger,
-    happiness: typeof raw.happiness === 'number' && Number.isFinite(raw.happiness) ? clampInt(raw.happiness, 0, 100) : def.happiness,
+    level: topLevelLevel,
+    xp: topLevelXp,
+    hunger: topLevelHunger,
+    happiness: topLevelHappiness,
     coins: typeof raw.coins === 'number' && Number.isFinite(raw.coins) ? Math.max(0, Math.floor(raw.coins)) : def.coins,
     lastUpdated:
       typeof raw.lastUpdated === 'number' && Number.isFinite(raw.lastUpdated)
@@ -340,6 +601,13 @@ export function normalizePet(raw: Partial<UserPet> | null | undefined, now: numb
         : Math.floor(now),
     ownedAccessories,
     equippedAccessory,
+    ownedEggs,
+    incubatingEggStartedAt,
+    incubatingEggEndsAt,
+    activePetId,
+    pets: normalizedPets.slice(0, 30),
+    teamBattleDate: todayStr,
+    teamBattleCount,
     dailyMonsterCount: normalizedMonsterCount,
     dailyMonsterDate: todayStr,
     critBuff:
@@ -455,6 +723,156 @@ export interface PetEvolutionStage {
   stageTitle: string;
 }
 
+export function buyPetEgg(
+  pet: UserPet,
+  now: number = Date.now()
+): { pet: UserPet; ok: boolean; error?: 'coins' } {
+  if (pet.coins < PET_EGG_PRICE) {
+    return { pet, ok: false, error: 'coins' };
+  }
+  const hasActiveIncubation =
+    typeof pet.incubatingEggEndsAt === 'number' && pet.incubatingEggEndsAt > 0;
+  // Auto-start 24h incubation immediately if incubator is currently empty; otherwise store in egg bag
+  if (!hasActiveIncubation) {
+    const startAt = Math.floor(now);
+    return {
+      ok: true,
+      pet: normalizePet(
+        {
+          ...pet,
+          coins: Math.max(0, pet.coins - PET_EGG_PRICE),
+          incubatingEggStartedAt: startAt,
+          incubatingEggEndsAt: startAt + PET_EGG_INCUBATION_MS,
+          lastUpdated: startAt,
+        },
+        now
+      ),
+    };
+  }
+  return {
+    ok: true,
+    pet: normalizePet(
+      {
+        ...pet,
+        coins: Math.max(0, pet.coins - PET_EGG_PRICE),
+        ownedEggs: (pet.ownedEggs ?? 0) + 1,
+        lastUpdated: Math.floor(now),
+      },
+      now
+    ),
+  };
+}
+
+export function startEggIncubation(
+  pet: UserPet,
+  now: number = Date.now()
+): { pet: UserPet; ok: boolean; error?: 'no_egg' | 'already_incubating' } {
+  if (typeof pet.incubatingEggEndsAt === 'number' && pet.incubatingEggEndsAt > 0) {
+    return { pet, ok: false, error: 'already_incubating' };
+  }
+  if ((pet.ownedEggs ?? 0) <= 0) {
+    return { pet, ok: false, error: 'no_egg' };
+  }
+  const startAt = Math.floor(now);
+  return {
+    ok: true,
+    pet: normalizePet(
+      {
+        ...pet,
+        ownedEggs: Math.max(0, (pet.ownedEggs ?? 0) - 1),
+        incubatingEggStartedAt: startAt,
+        incubatingEggEndsAt: startAt + PET_EGG_INCUBATION_MS,
+        lastUpdated: startAt,
+      },
+      now
+    ),
+  };
+}
+
+export function hatchCompletedEgg(
+  pet: UserPet,
+  now: number = Date.now()
+): { pet: UserPet; hatchedPet: PetCompanion | null; ok: boolean; error?: 'none' | 'not_ready' } {
+  if (typeof pet.incubatingEggEndsAt !== 'number' || pet.incubatingEggEndsAt <= 0) {
+    return { pet, hatchedPet: null, ok: false, error: 'none' };
+  }
+  if (now < pet.incubatingEggEndsAt) {
+    return { pet, hatchedPet: null, ok: false, error: 'not_ready' };
+  }
+  const normalized = normalizePet(pet, now);
+  const existingSpecies = new Set((normalized.pets ?? []).map((p) => p.species));
+  const unseenEggPool = EGG_PET_SPECIES_OPTIONS.filter(
+    (opt) => !existingSpecies.has(opt.id)
+  );
+  const chosenSpecies =
+    unseenEggPool.length > 0
+      ? unseenEggPool[Math.floor(Math.random() * unseenEggPool.length)].id
+      : rollRandomEggSpecies();
+  const baseName = getDefaultNameForEggSpecies(chosenSpecies);
+  const hatchedPet: PetCompanion = {
+    id: `egg_${Math.floor(now)}_${Math.random().toString(36).slice(2, 6)}`,
+    name: baseName,
+    species: chosenSpecies,
+    level: 1,
+    xp: 0,
+    hunger: 90,
+    happiness: 90,
+    equippedAccessory: null,
+    obtainedFrom: 'egg',
+    hatchedAt: Math.floor(now),
+  };
+
+  return {
+    ok: true,
+    hatchedPet,
+    pet: normalizePet(
+      {
+        ...normalized,
+        incubatingEggStartedAt: null,
+        incubatingEggEndsAt: null,
+        pets: [...(normalized.pets ?? []), hatchedPet],
+        lastUpdated: Math.floor(now),
+      },
+      now
+    ),
+  };
+}
+
+export function switchMainPet(
+  pet: UserPet,
+  targetPetId: string,
+  now: number = Date.now()
+): { pet: UserPet; switchedTo: PetCompanion | null; ok: boolean } {
+  const normalized = normalizePet(pet, now);
+  const list = normalized.pets ?? [];
+  if (list.length < 2) {
+    return { pet: normalized, switchedTo: null, ok: false };
+  }
+  const target = list.find((p) => p.id === targetPetId);
+  if (!target || target.id === normalized.activePetId) {
+    return { pet: normalized, switchedTo: null, ok: false };
+  }
+  return {
+    ok: true,
+    switchedTo: target,
+    pet: normalizePet(
+      {
+        ...normalized,
+        activePetId: target.id,
+        name: target.name,
+        species: target.species,
+        level: target.level,
+        xp: target.xp,
+        hunger: target.hunger,
+        happiness: target.happiness,
+        equippedAccessory: target.equippedAccessory ?? null,
+        lastUpdated: Math.floor(now),
+      },
+      now
+    ),
+  };
+}
+
 export function getPetEvolutionStage(
   species: PetSpecies,
   level: number,
@@ -463,28 +881,64 @@ export function getPetEvolutionStage(
   const tier: 1 | 2 | 3 = level <= 2 ? 1 : level <= 4 ? 2 : 3;
   const isEn = lang === 'en';
 
-  if (species === 'chick') {
-    if (tier === 1) return { tier, emoji: '🐣', stageTitle: isEn ? 'Baby Chick' : 'Bayi Anak Ayam' };
-    if (tier === 2) return { tier, emoji: '🐤', stageTitle: isEn ? 'Teen Bird' : 'Ayam Remaja' };
-    return { tier, emoji: '🦅', stageTitle: isEn ? 'Crowned Eagle' : 'Elang Bermahkota' };
+  switch (species) {
+    case 'chick':
+      if (tier === 1) return { tier, emoji: '🐣', stageTitle: isEn ? 'Baby Chick' : 'Bayi Anak Ayam' };
+      if (tier === 2) return { tier, emoji: '🐤', stageTitle: isEn ? 'Teen Bird' : 'Ayam Remaja' };
+      return { tier, emoji: '🦅', stageTitle: isEn ? 'Crowned Eagle' : 'Elang Bermahkota' };
+    case 'cat':
+      if (tier === 1) return { tier, emoji: '🐱', stageTitle: isEn ? 'Kitten' : 'Bayi Kucing' };
+      if (tier === 2) return { tier, emoji: '😺', stageTitle: isEn ? 'Young Cat' : 'Kucing Remaja' };
+      return { tier, emoji: '🦁', stageTitle: isEn ? 'Lion King Cat' : 'Kucing Raja' };
+    case 'dog':
+      if (tier === 1) return { tier, emoji: '🐶', stageTitle: isEn ? 'Puppy' : 'Bayi Anjing' };
+      if (tier === 2) return { tier, emoji: '🐕', stageTitle: isEn ? 'Young Hound' : 'Anjing Remaja' };
+      return { tier, emoji: '🐺', stageTitle: isEn ? 'Guardian Wolfhound' : 'Anjing Pengawal' };
+    case 'dragon':
+      if (tier === 1) return { tier, emoji: '🦎', stageTitle: isEn ? 'Baby Dragon' : 'Bayi Naga' };
+      if (tier === 2) return { tier, emoji: '🐲', stageTitle: isEn ? 'Young Dragon' : 'Naga Remaja' };
+      return { tier, emoji: '🐉', stageTitle: isEn ? 'Legend Dragon' : 'Naga Legenda' };
+    case 'fox':
+      if (tier === 1) return { tier, emoji: '🦊', stageTitle: isEn ? 'Fox Kit' : 'Bayi Rubah' };
+      if (tier === 2) return { tier, emoji: '🦊', stageTitle: isEn ? 'Swift Fox' : 'Rubah Lincah' };
+      return { tier, emoji: '🦊', stageTitle: isEn ? 'Nine-Tail Spirit' : 'Rubah Api Legenda' };
+    case 'panda':
+      if (tier === 1) return { tier, emoji: '🐼', stageTitle: isEn ? 'Panda Cub' : 'Bayi Panda' };
+      if (tier === 2) return { tier, emoji: '🐼', stageTitle: isEn ? 'Bamboo Panda' : 'Panda Bambu' };
+      return { tier, emoji: '🐼', stageTitle: isEn ? 'Zen Master Panda' : 'Master Panda' };
+    case 'owl':
+      if (tier === 1) return { tier, emoji: '🦉', stageTitle: isEn ? 'Owlet' : 'Bayi Burung Hantu' };
+      if (tier === 2) return { tier, emoji: '🦉', stageTitle: isEn ? 'Night Owl' : 'Burung Hantu Malam' };
+      return { tier, emoji: '🦉', stageTitle: isEn ? 'Astral Sage Owl' : 'Sage Burung Hantu' };
+    case 'bunny':
+      if (tier === 1) return { tier, emoji: '🐰', stageTitle: isEn ? 'Baby Bunny' : 'Bayi Kelinci' };
+      if (tier === 2) return { tier, emoji: '🐰', stageTitle: isEn ? 'Spring Hare' : 'Kelinci Lincah' };
+      return { tier, emoji: '🐰', stageTitle: isEn ? 'Moon Guardian Hare' : 'Kelinci Rembulan' };
+    case 'penguin':
+      if (tier === 1) return { tier, emoji: '🐧', stageTitle: isEn ? 'Penguin Chick' : 'Bayi Penguin' };
+      if (tier === 2) return { tier, emoji: '🐧', stageTitle: isEn ? 'Frost Penguin' : 'Penguin Salju' };
+      return { tier, emoji: '🐧', stageTitle: isEn ? 'Emperor Penguin' : 'Kaisar Penguin' };
+    case 'koala':
+      if (tier === 1) return { tier, emoji: '🐨', stageTitle: isEn ? 'Koala Joey' : 'Bayi Koala' };
+      if (tier === 2) return { tier, emoji: '🐨', stageTitle: isEn ? 'Leaf Koala' : 'Koala Hutan' };
+      return { tier, emoji: '🐨', stageTitle: isEn ? 'Emerald Elder Koala' : 'Koala Agung' };
+    case 'lion':
+      if (tier === 1) return { tier, emoji: '🦁', stageTitle: isEn ? 'Lion Cub' : 'Anak Singa' };
+      if (tier === 2) return { tier, emoji: '🦁', stageTitle: isEn ? 'Savanna Lion' : 'Singa Muda' };
+      return { tier, emoji: '🦁', stageTitle: isEn ? 'Solar King Lion' : 'Raja Singa Emas' };
+    case 'unicorn':
+      if (tier === 1) return { tier, emoji: '🦄', stageTitle: isEn ? 'Star Foal' : 'Bayi Unicorn' };
+      if (tier === 2) return { tier, emoji: '🦄', stageTitle: isEn ? 'Prism Unicorn' : 'Unicorn Pelangi' };
+      return { tier, emoji: '🦄', stageTitle: isEn ? 'Celestial Alicorn' : 'Unicorn Kahyangan' };
+    case 'turtle':
+      if (tier === 1) return { tier, emoji: '🐢', stageTitle: isEn ? 'Hatchling Turtle' : 'Tukik Penyu' };
+      if (tier === 2) return { tier, emoji: '🐢', stageTitle: isEn ? 'Reef Guardian' : 'Penyu Karang' };
+      return { tier, emoji: '🐢', stageTitle: isEn ? 'Abyssal Titan' : 'Penyu Samudra' };
+    case 'phoenix':
+      if (tier === 1) return { tier, emoji: '🔥', stageTitle: isEn ? 'Ember Chick' : 'Anak Phoenix' };
+      if (tier === 2) return { tier, emoji: '🔥', stageTitle: isEn ? 'Flame Phoenix' : 'Phoenix Bara' };
+      return { tier, emoji: '🔥', stageTitle: isEn ? 'Immortal Sunbird' : 'Phoenix Abadi' };
   }
-
-  if (species === 'cat') {
-    if (tier === 1) return { tier, emoji: '🐱', stageTitle: isEn ? 'Kitten' : 'Bayi Kucing' };
-    if (tier === 2) return { tier, emoji: '😺', stageTitle: isEn ? 'Young Cat' : 'Kucing Remaja' };
-    return { tier, emoji: '🦁', stageTitle: isEn ? 'Lion King Cat' : 'Kucing Raja' };
-  }
-
-  if (species === 'dog') {
-    if (tier === 1) return { tier, emoji: '🐶', stageTitle: isEn ? 'Puppy' : 'Bayi Anjing' };
-    if (tier === 2) return { tier, emoji: '🐕', stageTitle: isEn ? 'Young Hound' : 'Anjing Remaja' };
-    return { tier, emoji: '🐺', stageTitle: isEn ? 'Guardian Wolfhound' : 'Anjing Pengawal' };
-  }
-
-  // dragon
-  if (tier === 1) return { tier, emoji: '🦎', stageTitle: isEn ? 'Baby Dragon' : 'Bayi Naga' };
-  if (tier === 2) return { tier, emoji: '🐲', stageTitle: isEn ? 'Young Dragon' : 'Naga Remaja' };
-  return { tier, emoji: '🐉', stageTitle: isEn ? 'Legend Dragon' : 'Naga Legenda' };
 }
 
 export type PetTimeOfDay = 'morning' | 'day' | 'sunset' | 'night';

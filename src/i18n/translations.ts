@@ -543,6 +543,13 @@ export interface Translations {
   gameMemoryCardTitle: string;
   gameMemoryCardDesc: string;
   gameStartMemoryBtn: string;
+  gameChooseHint: string;
+  gameBackAllGames: string;
+  gameTileSoloOnline: string;
+  gameTileSoloLevels: string;
+  gameInviteThisGameDesc: string;
+  gameSelectLevelLabel: string;
+  gameLevelOptionDetail: string;
   slDiceAriaVal: string;
   slDiceAriaReady: string;
   slCellLabel: string;
@@ -777,6 +784,70 @@ export interface Translations {
   bossRaidTierBasicBadge: string;
   bossRaidTierSpecialBadge: string;
   bossRaidTierMegaBadge: string;
+
+  // Toko Central, Egg Hatchery, Main Pet Roster & Team Battle
+  petShopTabAccessories: string;
+  petShopTabEggs: string;
+  petShopTabMore: string;
+  petShopEggCardTitle: string;
+  petShopEggCardDesc: string;
+  petShopEggPriceTag: string;
+  petShopEggOwnedLabel: string;
+  petShopEggIncubatingNote: string;
+  petShopEggBuyBtn: string;
+  petShopEggPoolTitle: string;
+  petShopEggPoolDesc: string;
+  petShopMoreTitle: string;
+  petShopMoreDesc: string;
+  petShopEggBoughtIncubatingToast: string;
+  petShopEggBoughtBagToast: string;
+  petHatcheryTitle: string;
+  petHatcheryHint: string;
+  petHatcheryBagCount: string;
+  petHatcheryIncubatingTitle: string;
+  petHatcheryRemaining: string;
+  petHatcheryReadyTitle: string;
+  petHatcheryReadyDesc: string;
+  petHatcheryHatchBtn: string;
+  petHatcheryStartIncubateBtn: string;
+  petHatcheryNoEggHint: string;
+  petHatchedToast: string;
+  petRosterTitle: string;
+  petRosterMainRuleHint: string;
+  petMainBadge: string;
+  petEggOriginBadge: string;
+  petStarterOriginBadge: string;
+  petSetMainBtn: string;
+  petSwitchedMainToast: string;
+  petCustomizeEggSpeciesLocked: string;
+  petTeamBattleTitle: string;
+  petTeamBattleLockedHint: string;
+  petTeamBattleDesc: string;
+  petTeamBattleSelectHint: string;
+  petTeamBattleReward2: string;
+  petTeamBattleReward3: string;
+  petTeamBattleStartBtn: string;
+  petTeamBattleQuotaCount: string;
+  petTeamBattleQuotaFull: string;
+  petTeamArenaTitle: string;
+  petTeamRoundLabel: string;
+  petTeamPlanTitle: string;
+  petTeamQueueRuleTip: string;
+  petTeamActiveUnitPrompt: string;
+  petTeamTargetLabel: string;
+  petTeamIntentAttack: string;
+  petTeamIntentSpecial: string;
+  petTeamIntentDefend: string;
+  petTeamActionQueuedAtk: string;
+  petTeamActionQueuedSpc: string;
+  petTeamActionQueuedDef: string;
+  petTeamExecuteBtn: string;
+  petTeamExecutingBtn: string;
+  petTeamUndoBtn: string;
+  petTeamWonBanner: string;
+  petTeamLostBanner: string;
+  petTeamBackBtn: string;
+  petTeamKoBadge: string;
 }
 
 const id: Translations = {
@@ -1156,7 +1227,7 @@ const id: Translations = {
   visitFriendsHeaderTitle: 'Kunjungi Pet Teman',
   visitFriendsHeaderDesc: 'Elus pet teman untuk mendapatkan XP bonus harian.',
   noFriendsYetPet: 'Belum Ada Teman',
-  shopModalTitle: 'Toko Aksesoris Pet',
+  shopModalTitle: 'Toko Central',
   buyAndEquip: 'Beli & Pakai',
   equipped: '✓ Dipakai',
   owned: 'Dimiliki',
@@ -1336,6 +1407,13 @@ const id: Translations = {
   gameMemoryCardTitle: 'Tebak Gambar / Pairing (Solo Mode)',
   gameMemoryCardDesc: 'Progres saat ini: Level {level} / 5 · Maks. salah 30%',
   gameStartMemoryBtn: 'Mulai Tebak Gambar',
+  gameChooseHint: 'Ketuk ikon game untuk memilih mode main & pengaturan',
+  gameBackAllGames: 'Semua Game',
+  gameTileSoloOnline: 'Solo · Online',
+  gameTileSoloLevels: 'Solo · Lv. 1–5',
+  gameInviteThisGameDesc: 'Undang teman yang sedang online untuk bertanding langsung',
+  gameSelectLevelLabel: 'Pilih Level Permainan',
+  gameLevelOptionDetail: '{pairs} pasang gambar · Maks. {max} salah',
   slDiceAriaVal: 'Dadu angka {n}',
   slDiceAriaReady: 'Dadu siap dilempar',
   slCellLabel: 'Kotak {n} / 100',
@@ -1396,7 +1474,7 @@ const id: Translations = {
   petExpReturnedBubble: 'Pulang bawa harta karun! +25 XP 🎁',
   petExpClaimToast: 'Hasil Jelajah diklaim: +25 XP & +15 Koin!',
   petExpClaimLevelUpToast: '+25 XP & +15 Koin · {name} Naik ke Lv.{level}! 🎉',
-  petShopBtn: 'Toko Aksesoris',
+  petShopBtn: 'Toko Central',
   petCustomizeBtn: 'Nama / Hewan',
   petCritBuffActive: 'Buff Aktif: +{n}% Crit Chance',
   petNextBattleLabel: 'Adu Pet Berikutnya',
@@ -1473,7 +1551,7 @@ const id: Translations = {
   petVisitingBtn: 'Mengunjungi...',
   petNoPetBtn: 'Belum Punya Pet',
   petNoPetToast: 'Teman Anda belum memiliki pet untuk dikunjungi',
-  petShopCloseAria: 'Tutup toko aksesoris',
+  petShopCloseAria: 'Tutup Toko Central',
   petShopWearing: 'Memakai: {item}',
   petShopNotWearing: 'Belum memakai aksesoris',
   petShopPreviewHint: 'Tampil di habitat & saat dikunjungi teman!',
@@ -1570,6 +1648,69 @@ const id: Translations = {
   bossRaidTierBasicBadge: 'Serangan Dasar',
   bossRaidTierSpecialBadge: 'Serangan Spesial',
   bossRaidTierMegaBadge: 'SERANGAN BESAR',
+
+  petShopTabAccessories: '🏷️ Aksesoris',
+  petShopTabEggs: '🥚 Telur Pet',
+  petShopTabMore: '✨ Lainnya',
+  petShopEggCardTitle: 'Telur Pet Misterius',
+  petShopEggCardDesc: 'Menetas dalam 24 jam menjadi 1 dari 10 hewan langka eksklusif!',
+  petShopEggPriceTag: 'Harga: 500 Koin · Masa Tetas: 24 Jam',
+  petShopEggOwnedLabel: 'Telur di Tas: {n}',
+  petShopEggIncubatingNote: 'Sedang mengerami telur ({time}). Telur tambahan masuk ke tas.',
+  petShopEggBuyBtn: '🥚 Beli Telur (500 Koin)',
+  petShopEggPoolTitle: '10 Hewan Langka Eksklusif Telur',
+  petShopEggPoolDesc: 'Hanya berasal dari penetasan telur (tidak muncul untuk akun baru).',
+  petShopMoreTitle: 'Item Toko Central Berikutnya',
+  petShopMoreDesc: 'Kategori baru seperti item perawatan spesial, kostum tema, dan booster pet akan menyusul!',
+  petShopEggBoughtIncubatingToast: '🥚 Telur dibeli (-500 Koin) & mulai dierami (24 jam)!',
+  petShopEggBoughtBagToast: '🥚 Telur dibeli (-500 Koin) & disimpan ke tas telur!',
+  petHatcheryTitle: 'Penetasan Telur & Koleksi Pet',
+  petHatcheryHint: 'Beli telur (500 Koin) di Toko Central · Menetas dalam 24 jam',
+  petHatcheryBagCount: '{n} Telur di Tas',
+  petHatcheryIncubatingTitle: 'Telur Sedang Dierami',
+  petHatcheryRemaining: 'Sisa waktu tetas: {time}',
+  petHatcheryReadyTitle: 'Telur Siap Menetas!',
+  petHatcheryReadyDesc: 'Masa penetasan 24 jam selesai! Ketuk untuk membuka hewan acak barumu.',
+  petHatcheryHatchBtn: '🐣 Tetaskan Telur Sekarang!',
+  petHatcheryStartIncubateBtn: '🔥 Mulai Penetasan (24 Jam)',
+  petHatcheryNoEggHint: 'Belum ada telur. Beli di Toko Central (500 Koin) untuk menambah Pet & membuka Team Battle!',
+  petHatchedToast: '🎉 Selamat! Telur menetas menjadi {name} ({species})!',
+  petRosterTitle: 'Koleksi Pet ({n})',
+  petRosterMainRuleHint: 'Hanya 1 Pet Utama aktif: semua Training & perolehan Koin masuk ke Pet Utama ini.',
+  petMainBadge: '★ Pet Utama',
+  petEggOriginBadge: '🥚 Dari Telur',
+  petStarterOriginBadge: '🐾 Starter',
+  petSetMainBtn: 'Jadikan Pet Utama',
+  petSwitchedMainToast: '★ {name} sekarang dipilih sebagai Pet Utama!',
+  petCustomizeEggSpeciesLocked: 'Pet langka hasil penetasan telur (spesies tetap, nama dapat diubah).',
+  petTeamBattleTitle: 'Team Battle (2–3 Pet)',
+  petTeamBattleLockedHint: 'Tetaskan minimal 1 telur (miliki min. 2 Pet) untuk membuka mode Team Battle (maks. 3 Pet)!',
+  petTeamBattleDesc: 'Atur antrian aksi Serang, Spesial, atau Bertahan untuk 2–3 Pet. Hadiah XP & Koin masuk ke Pet Utama!',
+  petTeamBattleSelectHint: 'Pilih 2–3 Pet untuk bertarung ({n}/3 dipilih):',
+  petTeamBattleReward2: 'Menang 2v2: +20 XP & +25 Koin ke Pet Utama',
+  petTeamBattleReward3: 'Menang 3v3: +30 XP & +35 Koin ke Pet Utama',
+  petTeamBattleStartBtn: '⚔️ Mulai Team Battle ({n}v{n})',
+  petTeamBattleQuotaCount: 'Team Harian: {n}/{max}',
+  petTeamBattleQuotaFull: 'Kuota Team Battle Hari Ini Habis (0/5)',
+  petTeamArenaTitle: 'Arena Team Battle',
+  petTeamRoundLabel: 'Ronde {n}',
+  petTeamPlanTitle: 'Susun Antrian Aksi ({done}/{total} Pet Siap)',
+  petTeamQueueRuleTip: 'Aturan Antrian: Bertahan & Pulih jalan duluan (perisai -50% DMG 1 ronde), lalu Serang/Spesial bergantian!',
+  petTeamActiveUnitPrompt: 'Pilih Aksi untuk {name} (Slot #{slot})',
+  petTeamTargetLabel: 'Target Monster:',
+  petTeamIntentAttack: '⚔️ Akan Serang',
+  petTeamIntentSpecial: '🔥 Akan Jurus',
+  petTeamIntentDefend: '🛡️ Akan Bertahan',
+  petTeamActionQueuedAtk: '⚔️ Serang → {target}',
+  petTeamActionQueuedSpc: '🔥 Spesial → {target}',
+  petTeamActionQueuedDef: '🛡️ Bertahan (+15% HP)',
+  petTeamExecuteBtn: '🚀 Jalankan Antrian Aksi Tim!',
+  petTeamExecutingBtn: 'Menjalankan Antrian Aksi...',
+  petTeamUndoBtn: 'Ubah Antrian',
+  petTeamWonBanner: '🏆 Tim Pet Menang! +{xp} XP & +{coins} Koin masuk ke {mainPet}!',
+  petTeamLostBanner: '💀 Semua pet tim tumbang kali ini. Atur ulang strategi & coba lagi!',
+  petTeamBackBtn: 'Kembali ke Hub',
+  petTeamKoBadge: '💀 Tumbang',
 };
 
 const en: Translations = {
@@ -1948,7 +2089,7 @@ const en: Translations = {
   visitFriendsHeaderTitle: 'Visit Friend Pets',
   visitFriendsHeaderDesc: 'Pet your friends’ pets to earn daily bonus XP.',
   noFriendsYetPet: 'No Friends Yet',
-  shopModalTitle: 'Pet Accessory Shop',
+  shopModalTitle: 'Central Shop',
   buyAndEquip: 'Buy & Equip',
   equipped: '✓ Equipped',
   owned: 'Owned',
@@ -2128,6 +2269,13 @@ const en: Translations = {
   gameMemoryCardTitle: 'Memory Match / Pairing (Solo Mode)',
   gameMemoryCardDesc: 'Current progress: Level {level} / 5 · Max 30% mistakes',
   gameStartMemoryBtn: 'Start Memory Match',
+  gameChooseHint: 'Tap a game icon to open play modes & settings',
+  gameBackAllGames: 'All Games',
+  gameTileSoloOnline: 'Solo · Online',
+  gameTileSoloLevels: 'Solo · Lv. 1–5',
+  gameInviteThisGameDesc: 'Invite an online friend for a real-time match',
+  gameSelectLevelLabel: 'Select Game Level',
+  gameLevelOptionDetail: '{pairs} card pairs · Max {max} mistakes',
   slDiceAriaVal: 'Dice rolled {n}',
   slDiceAriaReady: 'Dice ready to roll',
   slCellLabel: 'Cell {n} / 100',
@@ -2188,7 +2336,7 @@ const en: Translations = {
   petExpReturnedBubble: 'Back with treasure! +25 XP 🎁',
   petExpClaimToast: 'Expedition claimed: +25 XP & +15 Coins!',
   petExpClaimLevelUpToast: '+25 XP & +15 Coins · {name} Leveled up to Lv.{level}! 🎉',
-  petShopBtn: 'Accessory Shop',
+  petShopBtn: 'Central Shop',
   petCustomizeBtn: 'Name / Species',
   petCritBuffActive: 'Active Buff: +{n}% Crit Chance',
   petNextBattleLabel: 'Next Pet Battle',
@@ -2265,7 +2413,7 @@ const en: Translations = {
   petVisitingBtn: 'Visiting...',
   petNoPetBtn: 'No Pet Yet',
   petNoPetToast: 'Your friend does not have a pet to visit yet',
-  petShopCloseAria: 'Close accessory shop',
+  petShopCloseAria: 'Close Central Shop',
   petShopWearing: 'Wearing: {item}',
   petShopNotWearing: 'No accessory equipped',
   petShopPreviewHint: 'Visible in habitat & when friends visit!',
@@ -2362,6 +2510,69 @@ const en: Translations = {
   bossRaidTierBasicBadge: 'Basic Attack',
   bossRaidTierSpecialBadge: 'Special Attack',
   bossRaidTierMegaBadge: 'MEGA ATTACK',
+
+  petShopTabAccessories: '🏷️ Accessories',
+  petShopTabEggs: '🥚 Pet Eggs',
+  petShopTabMore: '✨ More',
+  petShopEggCardTitle: 'Mystery Pet Egg',
+  petShopEggCardDesc: 'Hatches in 24 hours into 1 of 10 exclusive rare animals!',
+  petShopEggPriceTag: 'Price: 500 Coins · Hatch Time: 24 Hours',
+  petShopEggOwnedLabel: 'Eggs in Bag: {n}',
+  petShopEggIncubatingNote: 'Incubator active ({time}). Extra eggs are stored in your bag.',
+  petShopEggBuyBtn: '🥚 Buy Egg (500 Coins)',
+  petShopEggPoolTitle: '10 Egg-Exclusive Rare Animals',
+  petShopEggPoolDesc: 'Only obtained from hatching eggs (never rolled for new starter accounts).',
+  petShopMoreTitle: 'Upcoming Central Shop Items',
+  petShopMoreDesc: 'New categories like special pet treats, themed outfits, and boosters are coming soon!',
+  petShopEggBoughtIncubatingToast: '🥚 Egg bought (-500 Coins) & 24h incubation started!',
+  petShopEggBoughtBagToast: '🥚 Egg bought (-500 Coins) & saved to your egg bag!',
+  petHatcheryTitle: 'Egg Hatchery & Pet Collection',
+  petHatcheryHint: 'Buy eggs (500 Coins) in Central Shop · Hatches in 24h',
+  petHatcheryBagCount: '{n} Egg(s) in Bag',
+  petHatcheryIncubatingTitle: 'Egg Incubating',
+  petHatcheryRemaining: 'Time remaining: {time}',
+  petHatcheryReadyTitle: 'Egg Ready to Hatch!',
+  petHatcheryReadyDesc: '24-hour incubation complete! Tap to reveal your new random pet.',
+  petHatcheryHatchBtn: '🐣 Hatch Egg Now!',
+  petHatcheryStartIncubateBtn: '🔥 Start Incubation (24h)',
+  petHatcheryNoEggHint: 'No eggs yet. Buy one in Central Shop (500 Coins) to grow your squad & unlock Team Battle!',
+  petHatchedToast: '🎉 Congrats! Your egg hatched into {name} ({species})!',
+  petRosterTitle: 'Owned Pets ({n})',
+  petRosterMainRuleHint: 'Only 1 Main Pet is active: all Training & Coins go to your selected Main Pet.',
+  petMainBadge: '★ Main Pet',
+  petEggOriginBadge: '🥚 Hatched',
+  petStarterOriginBadge: '🐾 Starter',
+  petSetMainBtn: 'Set as Main Pet',
+  petSwitchedMainToast: '★ {name} is now your Main Pet!',
+  petCustomizeEggSpeciesLocked: 'Egg-hatched exclusive pet (species is fixed, name can be edited).',
+  petTeamBattleTitle: 'Team Battle (2–3 Pets)',
+  petTeamBattleLockedHint: 'Hatch at least 1 egg (own min. 2 Pets) to unlock Team Battle (max 3 Pets)!',
+  petTeamBattleDesc: 'Plan an Attack, Special, or Defend queue for 2–3 Pets. XP & Coin rewards go to your Main Pet!',
+  petTeamBattleSelectHint: 'Pick 2–3 Pets for battle ({n}/3 selected):',
+  petTeamBattleReward2: '2v2 Win: +20 XP & +25 Coins to Main Pet',
+  petTeamBattleReward3: '3v3 Win: +30 XP & +35 Coins to Main Pet',
+  petTeamBattleStartBtn: '⚔️ Start Team Battle ({n}v{n})',
+  petTeamBattleQuotaCount: 'Daily Team: {n}/{max}',
+  petTeamBattleQuotaFull: 'Daily Team Battle Quota Used (0/5)',
+  petTeamArenaTitle: 'Team Battle Arena',
+  petTeamRoundLabel: 'Round {n}',
+  petTeamPlanTitle: 'Plan Action Queue ({done}/{total} Pets Ready)',
+  petTeamQueueRuleTip: 'Queue Rule: Defend & Heal resolves first (-50% DMG shield for the round), then alternating Attacks/Specials!',
+  petTeamActiveUnitPrompt: 'Choose Action for {name} (Slot #{slot})',
+  petTeamTargetLabel: 'Target Monster:',
+  petTeamIntentAttack: '⚔️ Will Attack',
+  petTeamIntentSpecial: '🔥 Will Special',
+  petTeamIntentDefend: '🛡️ Will Defend',
+  petTeamActionQueuedAtk: '⚔️ Attack → {target}',
+  petTeamActionQueuedSpc: '🔥 Special → {target}',
+  petTeamActionQueuedDef: '🛡️ Defend (+15% HP)',
+  petTeamExecuteBtn: '🚀 Execute Team Action Queue!',
+  petTeamExecutingBtn: 'Executing Action Queue...',
+  petTeamUndoBtn: 'Edit Queue',
+  petTeamWonBanner: '🏆 Pet Team Won! +{xp} XP & +{coins} Coins awarded to {mainPet}!',
+  petTeamLostBanner: '💀 Your team fell this time. Adjust your queue & try again!',
+  petTeamBackBtn: 'Back to Hub',
+  petTeamKoBadge: '💀 KO',
 };
 
 export const TRANSLATIONS: Record<AppLanguage, Translations> = { id, en };

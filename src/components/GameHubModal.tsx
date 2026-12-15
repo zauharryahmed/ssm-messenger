@@ -125,6 +125,8 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
   onClearFinishedGame,
 }) => {
   const { t } = useTranslation();
+  const [selectedGame, setSelectedGame] = useState<'snakesladders' | 'tictactoe' | 'memory' | null>(null);
+
   // Solo Bot State (Tic-Tac-Toe)
   const [soloActive, setSoloActive] = useState(false);
   const [botDifficulty, setBotDifficulty] = useState<BotDifficulty>('hard');
@@ -135,7 +137,6 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
 
   // Solo Bot State (Snakes & Ladders 100 Kotak)
   const [snakesSoloActive, setSnakesSoloActive] = useState(false);
-  const [inviteGameMode, setInviteGameMode] = useState<'tictactoe' | 'snakesladders'>('snakesladders');
 
   // Memory Pairing (Tebak Gambar) Solo State
   const [memoryActive, setMemoryActive] = useState(false);
@@ -165,7 +166,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
 
   // Pet Reward Sync & Toast State
   const [petState, setPetState] = useState<UserPet>(() =>
-    currentUser.pet ? normalizePet(currentUser.pet) : createDefaultPet()
+    currentUser.pet ? normalizePet(currentUser.pet) : createDefaultPet(Date.now(), { randomStarter: true })
   );
   const petStateRef = useRef<UserPet>(petState);
   petStateRef.current = petState;
@@ -308,6 +309,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
       clearRewardToastTimer();
       setRewardToast(null);
       setLobbyError(null);
+      setSelectedGame(null);
       setSoloActive(false);
       setSnakesSoloActive(false);
       setMemoryActive(false);
@@ -354,6 +356,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
   useEffect(() => {
     if (activeGame) {
       clearMismatchTimer();
+      setSelectedGame(null);
       setMemoryActive(false);
       setSoloActive(false);
       setSnakesSoloActive(false);
@@ -638,16 +641,19 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     }
   };
 
-  const handleInviteFriend = async (target: {
-    uid: string;
-    displayName: string;
-    photoURL?: string | null;
-  }) => {
+  const handleInviteFriend = async (
+    target: {
+      uid: string;
+      displayName: string;
+      photoURL?: string | null;
+    },
+    mode: 'tictactoe' | 'snakesladders'
+  ) => {
     unlockGameAudio();
     setLobbyError(null);
     setInvitingUid(target.uid);
     try {
-      if (inviteGameMode === 'snakesladders') {
+      if (mode === 'snakesladders') {
         await createSnakesAndLaddersInvite(currentUser, target);
       } else {
         await createGameInvite(currentUser, target);
@@ -1240,9 +1246,274 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     );
   };
 
+  const renderOnlineFriendInviteList = (mode: 'snakesladders' | 'tictactoe') => {
+    return (
+      <section className="rounded-2xl border border-[#E6ECE9] bg-white p-4 space-y-3">
+        <div className="flex items-center gap-2.5">
+          <div className="w-9 h-9 rounded-xl bg-[#008069]/10 text-[#008069] flex items-center justify-center shrink-0">
+            <Users className="w-5 h-5" />
+          </div>
+          <div className="min-w-0">
+            <h4 className="font-display text-sm font-bold text-[#111B21]">
+              {t.gameMultiSectionTitle}
+            </h4>
+            <p className="text-xs text-[#54656F]">{t.gameInviteThisGameDesc}</p>
+          </div>
+        </div>
+
+        {(sortedFriendsWithPresence.length === 0 || onlineFriendsCount === 0) && (
+          <div className="rounded-xl bg-[#F8FAFB] border border-[#E6ECE9] px-3.5 py-3 text-xs text-[#54656F] leading-relaxed text-center">
+            {t.gameNoOnlineFriends}
+          </div>
+        )}
+
+        {sortedFriendsWithPresence.length > 0 && (
+          <div className="divide-y divide-[#F0F2F5] max-h-56 overflow-y-auto ssm-scroll">
+            {sortedFriendsWithPresence.map(({ friend, isOnline }) => {
+              const isWaitingThisFriend = outgoingPendingInvite?.toUid === friend.uid;
+              const isInviting = invitingUid === friend.uid;
+              const canInvite =
+                isOnline && !Boolean(outgoingPendingInvite) && !isInviting;
+
+              return (
+                <div
+                  key={friend.uid}
+                  className="py-2.5 flex items-center justify-between gap-3"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <Avatar
+                      name={friend.displayName}
+                      color={friend.avatarColor}
+                      photoURL={friend.photoURL}
+                      size="sm"
+                      isOnline={isOnline}
+                      showOnlineIndicator
+                    />
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-[#111B21] truncate">
+                        {friend.displayName}
+                      </p>
+                      <div className="flex items-center gap-1.5 mt-0.5">
+                        <span
+                          className={`w-2 h-2 rounded-full shrink-0 ${
+                            isOnline ? 'bg-[#25D366]' : 'bg-[#8696A0]'
+                          }`}
+                          aria-hidden="true"
+                        />
+                        <span
+                          className={`text-[11px] font-medium ${
+                            isOnline ? 'text-[#008069]' : 'text-[#667781]'
+                          }`}
+                        >
+                          {isOnline ? t.online : t.offline}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={!canInvite}
+                    onClick={() =>
+                      void handleInviteFriend(
+                        {
+                          uid: friend.uid,
+                          displayName: friend.displayName,
+                          photoURL: friend.photoURL ?? null,
+                        },
+                        mode
+                      )
+                    }
+                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 min-h-[36px] ${
+                      !isOnline
+                        ? 'bg-[#F0F2F5] text-[#667781] cursor-not-allowed'
+                        : 'bg-[#008069] hover:bg-[#006B57] disabled:opacity-50 text-white cursor-pointer disabled:cursor-not-allowed'
+                    }`}
+                  >
+                    {!isOnline
+                      ? t.offline
+                      : isWaitingThisFriend
+                        ? t.gameWaitingStatus
+                        : isInviting
+                          ? t.gameInvitingStatus
+                          : t.gameInvitePlayBtn}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+    );
+  };
+
+  const renderSelectedGameMenu = () => {
+    const selectedLevelCfg =
+      MEMORY_LEVELS.find((l) => l.level === memoryLevel) || MEMORY_LEVELS[0];
+
+    return (
+      <div className="space-y-4">
+        <div className="flex items-center justify-between gap-2 bg-[#F8FAFB] border border-[#E6ECE9] rounded-xl px-3 py-2">
+          <button
+            type="button"
+            onClick={() => setSelectedGame(null)}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#54656F] hover:text-[#111B21] cursor-pointer whitespace-nowrap min-h-[36px]"
+          >
+            <ArrowLeft className="w-4 h-4 shrink-0" />
+            <span>{t.gameBackAllGames}</span>
+          </button>
+
+          <span className="text-xs font-bold text-[#008069] truncate">
+            {selectedGame === 'snakesladders'
+              ? t.tabSnakesLadders
+              : selectedGame === 'tictactoe'
+                ? t.tabTicTacToe
+                : t.tabMemory}
+          </span>
+        </div>
+
+        {selectedGame === 'snakesladders' && (
+          <div className="space-y-4">
+            <section className="rounded-2xl border border-[#008069]/25 bg-[#F4FBF7] p-4 space-y-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-[#008069]/15 text-[#008069] flex items-center justify-center shrink-0">
+                  <Dices className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h4 className="font-display text-sm font-bold text-[#111B21]">
+                    {t.gameSnakesVsBotTitle}
+                  </h4>
+                  <p className="text-xs text-[#54656F]">{t.gameSnakesVsBotDesc}</p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={startSnakesSoloGame}
+                className="w-full py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap min-h-[42px]"
+              >
+                {t.gamePlaySnakesVsBotBtn}
+              </button>
+            </section>
+
+            {renderOnlineFriendInviteList('snakesladders')}
+          </div>
+        )}
+
+        {selectedGame === 'tictactoe' && (
+          <div className="space-y-4">
+            <section className="rounded-2xl border border-[#E6ECE9] bg-[#F8FAFB] p-4 space-y-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-[#008069]/10 text-[#008069] flex items-center justify-center shrink-0">
+                  <Bot className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h4 className="font-display text-sm font-bold text-[#111B21]">
+                    {t.gameVsBotSoloTitle}
+                  </h4>
+                  <p className="text-xs text-[#54656F]">{t.gameVsBotSoloDesc}</p>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <div className="grid grid-cols-2 p-1 bg-[#E6ECE9] rounded-xl shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setBotDifficulty('easy')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap min-h-[34px] ${
+                      botDifficulty === 'easy'
+                        ? 'bg-white text-[#008069] shadow-2xs'
+                        : 'text-[#54656F] hover:text-[#111B21]'
+                    }`}
+                  >
+                    {t.gameDiffEasy}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBotDifficulty('hard')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap min-h-[34px] ${
+                      botDifficulty === 'hard'
+                        ? 'bg-white text-[#008069] shadow-2xs'
+                        : 'text-[#54656F] hover:text-[#111B21]'
+                    }`}
+                  >
+                    {t.gameDiffHard}
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={startSoloGame}
+                  className="flex-1 py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap min-h-[42px]"
+                >
+                  {t.gameStartPlayBtn}
+                </button>
+              </div>
+            </section>
+
+            {renderOnlineFriendInviteList('tictactoe')}
+          </div>
+        )}
+
+        {selectedGame === 'memory' && (
+          <section className="rounded-2xl border border-[#E6ECE9] bg-[#F8FAFB] p-4 space-y-4">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-[#008069]/10 text-[#008069] flex items-center justify-center shrink-0">
+                <LayoutGrid className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <h4 className="font-display text-sm font-bold text-[#111B21]">
+                  {t.gameMemoryCardTitle}
+                </h4>
+                <p className="text-xs text-[#54656F] tabular-nums">
+                  {t.gameLevelOptionDetail
+                    .replace('{pairs}', String(selectedLevelCfg.totalPairs))
+                    .replace('{max}', String(selectedLevelCfg.maxWrong))}
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-xs font-semibold text-[#54656F]">
+                {t.gameSelectLevelLabel}
+              </p>
+              <div className="grid grid-cols-5 gap-1.5">
+                {MEMORY_LEVELS.map((lvl) => {
+                  const isActive = memoryLevel === lvl.level;
+                  return (
+                    <button
+                      key={lvl.level}
+                      type="button"
+                      onClick={() => setMemoryLevel(lvl.level)}
+                      className={`min-h-[42px] rounded-xl text-xs font-bold tabular-nums transition-colors cursor-pointer border ${
+                        isActive
+                          ? 'bg-[#008069] text-white border-[#008069] shadow-xs'
+                          : 'bg-white text-[#3B4A54] border-[#E6ECE9] hover:border-[#008069]/40'
+                      }`}
+                    >
+                      Lv.{lvl.level}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => startMemoryLevel(memoryLevel)}
+              className="w-full py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap min-h-[44px]"
+            >
+              {t.gameStartMemoryBtn}
+            </button>
+          </section>
+        )}
+      </div>
+    );
+  };
+
   const renderLobby = () => {
     return (
-      <div className="p-5 space-y-5 max-h-[78vh] overflow-y-auto ssm-scroll">
+      <div className="p-4 sm:p-5 space-y-4 max-h-[78vh] overflow-y-auto ssm-scroll">
         {lobbyError && (
           <div className="rounded-xl bg-red-50 border border-red-200 p-3 text-xs text-red-700 flex items-start gap-2">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -1335,253 +1606,98 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
           </section>
         )}
 
-        {/* Game 01: Ular Tangga 100 Kotak */}
-        <div className="space-y-3">
-          <h3 className="text-xs font-bold text-[#54656F]">
-            {t.gameSec1Title}
-          </h3>
+        {selectedGame ? (
+          renderSelectedGameMenu()
+        ) : (
+          <div className="space-y-3">
+            <p className="text-xs text-[#54656F] text-center">{t.gameChooseHint}</p>
 
-          <section className="rounded-2xl border border-[#008069]/25 bg-[#F4FBF7] p-4 space-y-3">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-[#008069]/15 text-[#008069] flex items-center justify-center shrink-0">
-                <Dices className="w-5 h-5" />
-              </div>
-              <div>
-                <h4 className="font-display text-sm font-bold text-[#111B21]">
-                  {t.gameSnakesVsBotTitle}
-                </h4>
-                <p className="text-xs text-[#54656F]">
-                  {t.gameSnakesVsBotDesc}
-                </p>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={startSnakesSoloGame}
-              className="w-full py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap min-h-[40px]"
-            >
-              {t.gamePlaySnakesVsBotBtn}
-            </button>
-          </section>
-        </div>
-
-        {/* Game 02: Tic-Tac-Toe */}
-        <div className="space-y-3">
-          <h3 className="text-xs font-bold text-[#54656F]">
-            {t.gameSec2Title}
-          </h3>
-
-          <section className="rounded-2xl border border-[#E6ECE9] bg-[#F8FAFB] p-4 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-[#008069]/10 text-[#008069] flex items-center justify-center shrink-0">
-                  <Bot className="w-5 h-5" />
-                </div>
-                <div>
-                  <h4 className="font-display text-sm font-bold text-[#111B21]">
-                    {t.gameVsBotSoloTitle}
-                  </h4>
-                  <p className="text-xs text-[#54656F]">
-                    {t.gameVsBotSoloDesc}
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between gap-2 pt-1">
-              <div className="grid grid-cols-2 p-1 bg-[#E6ECE9] rounded-xl shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setBotDifficulty('easy')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
-                    botDifficulty === 'easy'
-                      ? 'bg-white text-[#008069] shadow-2xs'
-                      : 'text-[#54656F] hover:text-[#111B21]'
-                  }`}
-                >
-                  {t.gameDiffEasy}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setBotDifficulty('hard')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
-                    botDifficulty === 'hard'
-                      ? 'bg-white text-[#008069] shadow-2xs'
-                      : 'text-[#54656F] hover:text-[#111B21]'
-                  }`}
-                >
-                  {t.gameDiffHard}
-                </button>
-              </div>
-
+            <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
+              {/* Game Icon 1: Snakes & Ladders */}
               <button
                 type="button"
-                onClick={startSoloGame}
-                className="flex-1 py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap min-h-[40px]"
+                onClick={() => setSelectedGame('snakesladders')}
+                className="group rounded-2xl border border-[#E6ECE9] bg-[#F8FAFB] hover:bg-[#F4FBF7] hover:border-[#008069]/40 active:scale-[0.97] p-3 flex flex-col items-center justify-center gap-2 min-h-[118px] transition-all cursor-pointer"
               >
-                {t.gameStartPlayBtn}
-              </button>
-            </div>
-          </section>
-        </div>
-
-        {/* Multiplayer Invite Friend (Ular Tangga / Tic-Tac-Toe) */}
-        <section className="rounded-2xl border border-[#E6ECE9] bg-white p-4 space-y-3.5">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-[#008069]/10 text-[#008069] flex items-center justify-center shrink-0">
-              <Users className="w-5 h-5" />
-            </div>
-            <div>
-              <h4 className="font-display text-sm font-bold text-[#111B21]">
-                {t.gameMultiSectionTitle}
-              </h4>
-              <p className="text-xs text-[#54656F]">
-                {t.gameMultiSectionDesc}
-              </p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 p-1 bg-[#E6ECE9] rounded-xl">
-            <button
-              type="button"
-              onClick={() => setInviteGameMode('snakesladders')}
-              className={`py-2 px-2.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
-                inviteGameMode === 'snakesladders'
-                  ? 'bg-white text-[#008069] shadow-2xs'
-                  : 'text-[#54656F] hover:text-[#111B21]'
-              }`}
-            >
-              {t.gameModeSnakesChip}
-            </button>
-            <button
-              type="button"
-              onClick={() => setInviteGameMode('tictactoe')}
-              className={`py-2 px-2.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
-                inviteGameMode === 'tictactoe'
-                  ? 'bg-white text-[#008069] shadow-2xs'
-                  : 'text-[#54656F] hover:text-[#111B21]'
-              }`}
-            >
-              {t.gameModeTttChip}
-            </button>
-          </div>
-
-          {(sortedFriendsWithPresence.length === 0 || onlineFriendsCount === 0) && (
-            <div className="rounded-xl bg-[#F8FAFB] border border-[#E6ECE9] px-3.5 py-3 text-xs text-[#54656F] leading-relaxed text-center">
-              {t.gameNoOnlineFriends}
-            </div>
-          )}
-
-          {sortedFriendsWithPresence.length > 0 && (
-            <div className="divide-y divide-[#F0F2F5] max-h-56 overflow-y-auto ssm-scroll">
-              {sortedFriendsWithPresence.map(({ friend, isOnline }) => {
-                const isWaitingThisFriend = outgoingPendingInvite?.toUid === friend.uid;
-                const isInviting = invitingUid === friend.uid;
-                const canInvite =
-                  isOnline &&
-                  !Boolean(outgoingPendingInvite) &&
-                  !isInviting;
-
-                return (
-                  <div
-                    key={friend.uid}
-                    className="py-2.5 flex items-center justify-between gap-3"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <Avatar
-                        name={friend.displayName}
-                        color={friend.avatarColor}
-                        photoURL={friend.photoURL}
-                        size="sm"
-                        isOnline={isOnline}
-                        showOnlineIndicator
-                      />
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold text-[#111B21] truncate">
-                          {friend.displayName}
-                        </p>
-                        <div className="flex items-center gap-1.5 mt-0.5">
-                          <span
-                            className={`w-2 h-2 rounded-full shrink-0 ${
-                              isOnline ? 'bg-[#25D366]' : 'bg-[#8696A0]'
-                            }`}
-                            aria-hidden="true"
-                          />
-                          <span
-                            className={`text-[11px] font-medium ${
-                              isOnline ? 'text-[#008069]' : 'text-[#667781]'
-                            }`}
-                          >
-                            {isOnline ? t.online : t.offline}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      disabled={!canInvite}
-                      onClick={() =>
-                        void handleInviteFriend({
-                          uid: friend.uid,
-                          displayName: friend.displayName,
-                          photoURL: friend.photoURL ?? null,
-                        })
-                      }
-                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 min-h-[36px] ${
-                        !isOnline
-                          ? 'bg-[#F0F2F5] text-[#667781] cursor-not-allowed'
-                          : 'bg-[#008069] hover:bg-[#006B57] disabled:opacity-50 text-white cursor-pointer disabled:cursor-not-allowed'
-                      }`}
-                    >
-                      {!isOnline
-                        ? t.offline
-                        : isWaitingThisFriend
-                          ? t.gameWaitingStatus
-                          : isInviting
-                            ? t.gameInvitingStatus
-                            : t.gameInvitePlayBtn}
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </section>
-
-        {/* Game 03: Tebak Gambar / Pairing (Solo Mode) */}
-        <div className="space-y-3">
-          <h3 className="text-xs font-bold text-[#54656F]">
-            {t.gameSec3Title}
-          </h3>
-
-          <section className="rounded-2xl border border-[#E6ECE9] bg-[#F8FAFB] p-4 space-y-3">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-[#008069]/10 text-[#008069] flex items-center justify-center shrink-0">
-                  <LayoutGrid className="w-5 h-5" />
+                <div className="w-12 h-12 rounded-2xl bg-[#008069]/12 text-[#008069] group-hover:bg-[#008069] group-hover:text-white flex items-center justify-center transition-colors shadow-2xs">
+                  <Dices className="w-6 h-6" />
                 </div>
-                <div className="min-w-0">
-                  <h4 className="font-display text-sm font-bold text-[#111B21]">
-                    {t.gameMemoryCardTitle}
-                  </h4>
-                  <p className="text-xs text-[#54656F] tabular-nums">
-                    {t.gameMemoryCardDesc.replace('{level}', String(memoryLevel))}
+                <div className="text-center space-y-0.5 w-full">
+                  <p className="font-display text-xs font-bold text-[#111B21] leading-tight line-clamp-2">
+                    {t.tabSnakesLadders}
+                  </p>
+                  <p className="text-[10px] text-[#54656F] truncate">
+                    {t.gameTileSoloOnline}
                   </p>
                 </div>
-              </div>
-            </div>
+              </button>
 
-            <button
-              type="button"
-              onClick={() => startMemoryLevel(memoryLevel)}
-              className="w-full py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap min-h-[40px]"
-            >
-              {t.gameStartMemoryBtn}
-            </button>
-          </section>
-        </div>
+              {/* Game Icon 2: Tic-Tac-Toe */}
+              <button
+                type="button"
+                onClick={() => setSelectedGame('tictactoe')}
+                className="group rounded-2xl border border-[#E6ECE9] bg-[#F8FAFB] hover:bg-[#F4FBF7] hover:border-[#008069]/40 active:scale-[0.97] p-3 flex flex-col items-center justify-center gap-2 min-h-[118px] transition-all cursor-pointer"
+              >
+                <div className="w-12 h-12 rounded-2xl bg-amber-500/15 text-amber-700 group-hover:bg-amber-600 group-hover:text-white flex items-center justify-center transition-colors shadow-2xs">
+                  <svg
+                    viewBox="0 0 28 28"
+                    className="w-6 h-6"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M5 5L11 11M11 5L5 11"
+                      stroke="currentColor"
+                      strokeWidth="2.5"
+                      strokeLinecap="round"
+                    />
+                    <circle
+                      cx="20"
+                      cy="20"
+                      r="3.2"
+                      stroke="currentColor"
+                      strokeWidth="2.5"
+                    />
+                    <path
+                      d="M14 4V24M4 14H24"
+                      stroke="currentColor"
+                      strokeWidth="1.6"
+                      strokeLinecap="round"
+                      opacity="0.45"
+                    />
+                  </svg>
+                </div>
+                <div className="text-center space-y-0.5 w-full">
+                  <p className="font-display text-xs font-bold text-[#111B21] leading-tight line-clamp-2">
+                    {t.tabTicTacToe}
+                  </p>
+                  <p className="text-[10px] text-[#54656F] truncate">
+                    {t.gameTileSoloOnline}
+                  </p>
+                </div>
+              </button>
+
+              {/* Game Icon 3: Memory Match */}
+              <button
+                type="button"
+                onClick={() => setSelectedGame('memory')}
+                className="group rounded-2xl border border-[#E6ECE9] bg-[#F8FAFB] hover:bg-[#F4FBF7] hover:border-[#008069]/40 active:scale-[0.97] p-3 flex flex-col items-center justify-center gap-2 min-h-[118px] transition-all cursor-pointer"
+              >
+                <div className="w-12 h-12 rounded-2xl bg-sky-500/15 text-sky-700 group-hover:bg-sky-600 group-hover:text-white flex items-center justify-center transition-colors shadow-2xs">
+                  <LayoutGrid className="w-6 h-6" />
+                </div>
+                <div className="text-center space-y-0.5 w-full">
+                  <p className="font-display text-xs font-bold text-[#111B21] leading-tight line-clamp-2">
+                    {t.tabMemory}
+                  </p>
+                  <p className="text-[10px] text-[#54656F] truncate">
+                    {t.gameTileSoloLevels}
+                  </p>
+                </div>
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     );
   };
@@ -1630,7 +1746,13 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                     ? t.gameSoloModeTemplate.replace('{name}', t.tabTicTacToe)
                     : memoryActive
                       ? t.gameSoloModeTemplate.replace('{name}', t.tabMemory)
-                      : t.gameArenaTitle}
+                      : selectedGame === 'snakesladders'
+                        ? t.tabSnakesLadders
+                        : selectedGame === 'tictactoe'
+                          ? t.tabTicTacToe
+                          : selectedGame === 'memory'
+                            ? t.tabMemory
+                            : t.gameArenaTitle}
             </h2>
           </div>
 
@@ -1671,6 +1793,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                     onClearFinishedGame();
                   }
                 }
+                setSelectedGame(null);
                 setSoloActive(false);
                 setSnakesSoloActive(false);
                 setMemoryActive(false);

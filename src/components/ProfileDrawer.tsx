@@ -96,7 +96,7 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
   onProfileUpdated,
   onAccountDeleted,
 }) => {
-  const { t, language, setLanguage } = useTranslation();
+  const { t, language, setPreference } = useTranslation();
   const [displayName, setDisplayName] = useState(user.displayName);
   const [about, setAbout] = useState(user.about);
   const [copied, setCopied] = useState(false);
@@ -132,7 +132,7 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
     if (otherUid && blockedUsers.includes(otherUid)) {
       const detail = chat.participantDetails?.[otherUid];
       blockedDetailsMap.set(otherUid, {
-        name: detail?.displayName || 'Pengguna SSM',
+        name: detail?.displayName || t.ssmUserFallback,
         pin: detail?.pin || otherUid,
       });
     }
@@ -203,10 +203,18 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
         await updateMyNearbyLocation(user.pin, null);
         onProfileUpdated({ lat: null, lng: null, locationUpdatedAt: null });
         setHideFromRadar(true);
-        setStatusMessage('Lokasi Anda disembunyikan dari pencarian radar 25 KM.');
+        setStatusMessage(
+          language === 'id'
+            ? 'Lokasi Anda disembunyikan dari pencarian radar 25 KM.'
+            : 'Your location is hidden from 25 KM radar search.'
+        );
       } else {
         if (!navigator.geolocation) {
-          throw new Error('Perangkat ini tidak mendukung GPS / Geolokasi.');
+          throw new Error(
+            language === 'id'
+              ? 'Perangkat ini tidak mendukung GPS / Geolokasi.'
+              : 'This device does not support GPS / Geolocation.'
+          );
         }
         await new Promise<void>((resolve, reject) => {
           navigator.geolocation.getCurrentPosition(
@@ -221,7 +229,11 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
                   locationUpdatedAt: nowTs,
                 });
                 setHideFromRadar(false);
-                setStatusMessage('Anda kini kembali tampil di radar 25 KM.');
+                setStatusMessage(
+                  language === 'id'
+                    ? 'Anda kini kembali tampil di radar 25 KM.'
+                    : 'You are visible again on the 25 KM radar.'
+                );
                 resolve();
               } catch (err) {
                 reject(err);
@@ -231,8 +243,12 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
               reject(
                 new Error(
                   geoErr.code === geoErr.PERMISSION_DENIED
-                    ? 'Izin lokasi ditolak. Aktifkan GPS untuk tampil di radar.'
-                    : 'Gagal mengambil lokasi GPS.'
+                    ? language === 'id'
+                      ? 'Izin lokasi ditolak. Aktifkan GPS untuk tampil di radar.'
+                      : 'Location permission denied. Enable GPS to appear on radar.'
+                    : language === 'id'
+                      ? 'Gagal mengambil lokasi GPS.'
+                      : 'Failed to retrieve GPS location.'
                 )
               );
             },
@@ -242,7 +258,11 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
       }
     } catch (err) {
       setErrorMessage(
-        err instanceof Error ? err.message : 'Gagal mengubah pengaturan radar.'
+        err instanceof Error
+          ? err.message
+          : language === 'id'
+            ? 'Gagal mengubah pengaturan radar.'
+            : 'Failed to update radar settings.'
       );
     } finally {
       setSavingRadarPrivacy(false);
@@ -397,7 +417,7 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
-                onClick={() => setLanguage('id')}
+                onClick={() => setPreference('id')}
                 className={`py-2 px-3 rounded-xl text-xs font-semibold border transition-colors cursor-pointer min-h-[40px] ${
                   language === 'id'
                     ? 'bg-[#008069] text-white border-[#008069]'
@@ -408,7 +428,7 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => setLanguage('en')}
+                onClick={() => setPreference('en')}
                 className={`py-2 px-3 rounded-xl text-xs font-semibold border transition-colors cursor-pointer min-h-[40px] ${
                   language === 'en'
                     ? 'bg-[#008069] text-white border-[#008069]'
@@ -425,7 +445,7 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
             <div className="flex items-center gap-2">
               <Lock className="w-4 h-4 text-[#008069]" />
               <p className="text-xs font-bold text-[#111B21]">
-                Pengaturan Privasi
+                {language === 'id' ? 'Pengaturan Privasi' : 'Privacy Settings'}
               </p>
             </div>
 
@@ -441,12 +461,18 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
                 </div>
                 <div className="min-w-0">
                   <p className="text-xs font-bold text-[#111B21]">
-                    Sembunyikan Saya dari Radar
+                    {language === 'id'
+                      ? 'Sembunyikan Saya dari Radar'
+                      : 'Hide Me from Radar'}
                   </p>
                   <p className="text-[11px] text-[#667781] leading-snug mt-0.5">
                     {hideFromRadar
-                      ? 'Aktif: lokasi & profil Anda tidak muncul di pencarian radar 25 KM.'
-                      : 'Nonaktif: Anda dapat ditemukan dalam radius 25 KM saat radar aktif.'}
+                      ? language === 'id'
+                        ? 'Aktif: lokasi & profil Anda tidak muncul di pencarian radar 25 KM.'
+                        : 'Active: your location & profile do not appear in 25 KM radar search.'
+                      : language === 'id'
+                        ? 'Nonaktif: Anda dapat ditemukan dalam radius 25 KM saat radar aktif.'
+                        : 'Inactive: you can be discovered within a 25 KM radius when radar is active.'}
                   </p>
                 </div>
               </div>
@@ -455,7 +481,11 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
                 type="button"
                 role="switch"
                 aria-checked={hideFromRadar}
-                aria-label="Sembunyikan Saya dari Radar"
+                aria-label={
+                  language === 'id'
+                    ? 'Sembunyikan Saya dari Radar'
+                    : 'Hide Me from Radar'
+                }
                 disabled={savingRadarPrivacy}
                 onClick={() => void handleToggleHideFromRadar()}
                 className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer shrink-0 min-h-[34px] flex items-center gap-1 ${
@@ -467,9 +497,9 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
                 {savingRadarPrivacy ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
                 ) : hideFromRadar ? (
-                  'Disembunyikan'
+                  language === 'id' ? 'Disembunyikan' : 'Hidden'
                 ) : (
-                  'Sembunyikan'
+                  language === 'id' ? 'Sembunyikan' : 'Hide'
                 )}
               </button>
             </div>

@@ -35,7 +35,14 @@ export const PetTimingTraining: React.FC<PetTimingTrainingProps> = ({
     'pending',
   ]);
   const [phase, setPhase] = useState<'moving' | 'pause_miss' | 'won' | 'failed'>('moving');
-  const [feedback, setFeedback] = useState<string>(() => t.timingInstruction);
+  const [feedbackMode, setFeedbackMode] = useState<'instruction' | 'won' | 'failed'>('instruction');
+
+  const feedback =
+    feedbackMode === 'won'
+      ? t.timingSuccessMsg.replace('{name}', petName)
+      : feedbackMode === 'failed'
+        ? t.timingFailedMsg
+        : t.timingInstruction;
 
   const animRef = useRef({
     pos: 10,
@@ -56,9 +63,9 @@ export const PetTimingTraining: React.FC<PetTimingTrainingProps> = ({
     setNeedlePos(12);
     setAttemptIndex(0);
     setAttemptResults(['pending', 'pending', 'pending']);
-    setFeedback(t.timingInstruction);
+    setFeedbackMode('instruction');
     setPhase('moving');
-  }, [t]);
+  }, []);
 
   useEffect(() => {
     if (phase !== 'moving') {
@@ -119,7 +126,7 @@ export const PetTimingTraining: React.FC<PetTimingTrainingProps> = ({
 
     if (isHit) {
       setPhase('won');
-      setFeedback(t.timingSuccessMsg.replace('{name}', petName));
+      setFeedbackMode('won');
       if (!completedRef.current) {
         completedRef.current = true;
         if (isSoundEnabled) {
@@ -136,20 +143,20 @@ export const PetTimingTraining: React.FC<PetTimingTrainingProps> = ({
 
     if (attemptIndex + 1 >= MAX_ATTEMPTS) {
       setPhase('failed');
-      setFeedback(t.timingFailedMsg);
+      setFeedbackMode('failed');
       return;
     }
 
     setPhase('pause_miss');
-    setFeedback(t.timingInstruction);
+    setFeedbackMode('instruction');
     pauseTimerRef.current = window.setTimeout(() => {
       animRef.current.lastTs = 0;
       setAttemptIndex((prev) => prev + 1);
-      setFeedback(t.timingInstruction);
+      setFeedbackMode('instruction');
       setPhase('moving');
       pauseTimerRef.current = null;
     }, 650);
-  }, [phase, attemptResults, attemptIndex, petName, isSoundEnabled, onSuccess, t]);
+  }, [phase, attemptResults, attemptIndex, isSoundEnabled, onSuccess]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {

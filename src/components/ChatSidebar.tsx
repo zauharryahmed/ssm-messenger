@@ -127,16 +127,16 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
 
   const headerPetInfo = useMemo(() => {
     if (!currentUser.pet) {
-      return { emoji: '🐾', needsAttention: false, label: 'My Pet' };
+      return { emoji: '🐾', needsAttention: false, label: t.myPetLabel };
     }
     const effective = applyPetDecay(normalizePet(currentUser.pet, nowMs), nowMs).pet;
-    const stage = getPetEvolutionStage(effective.species, effective.level);
+    const stage = getPetEvolutionStage(effective.species, effective.level, language);
     return {
       emoji: stage.emoji,
       needsAttention: effective.hunger < 30 || effective.happiness < 30,
-      label: `My Pet: ${effective.name}`,
+      label: t.myPetWithName.replace('{name}', effective.name),
     };
-  }, [currentUser.pet, nowMs]);
+  }, [currentUser.pet, language, nowMs, t.myPetLabel, t.myPetWithName]);
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -346,14 +346,14 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
           <button
             type="button"
             onClick={onOpenGameHub}
-            aria-label="Arena Game Tic-Tac-Toe"
-            title="Arena Game"
+            aria-label={t.openGameArenaAria}
+            title={t.openGameArenaTitle}
             className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-[#54656F] hover:text-[#008069] hover:bg-black/5 transition-colors cursor-pointer"
           >
             <Gamepad2 className="w-5 h-5" />
             {pendingGameInvitesCount > 0 && (
               <span
-                aria-label={`${pendingGameInvitesCount} undangan game masuk`}
+                aria-label={t.pendingGameInvitesAria.replace('{n}', String(pendingGameInvitesCount))}
                 className="absolute top-1 right-1 min-w-[16px] h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-[#F0F2F5]"
               >
                 {pendingGameInvitesCount}
@@ -372,14 +372,14 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
             </span>
             {pendingPetInvitesCount > 0 ? (
               <span
-                aria-label={`${pendingPetInvitesCount} undangan Adu Pet masuk`}
+                aria-label={t.pendingPetInvitesAria.replace('{n}', String(pendingPetInvitesCount))}
                 className="absolute top-1 right-1 min-w-[16px] h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-[#F0F2F5]"
               >
                 {pendingPetInvitesCount}
               </span>
             ) : headerPetInfo.needsAttention ? (
               <span
-                aria-label="My Pet butuh perhatian"
+                aria-label={t.petNeedsAttentionAria}
                 className="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-amber-500 ring-2 ring-[#F0F2F5]"
               />
             ) : null}
@@ -387,8 +387,8 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
           <button
             type="button"
             onClick={onOpenNearby}
-            aria-label="User Sekitar (Radius 25 KM)"
-            title="User Sekitar (25 KM)"
+            aria-label={t.nearbyUsersAria}
+            title={t.nearbyUsersTitle}
             className="w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-[#54656F] hover:text-[#008069] hover:bg-black/5 transition-colors cursor-pointer"
           >
             <Radar className="w-5 h-5" />
@@ -431,8 +431,8 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={activeTab === 'chats' ? t.searchChatsPlaceholder : 'Cari teman tersimpan...'}
-            aria-label={t.searchChatsPlaceholder}
+            placeholder={activeTab === 'chats' ? t.searchChatsPlaceholder : t.searchFriendsPlaceholder}
+            aria-label={activeTab === 'chats' ? t.searchChatsPlaceholder : t.searchFriendsPlaceholder}
             className="w-full pl-10 pr-9 py-2 rounded-xl bg-[#F0F2F5] text-sm text-[#111B21] placeholder:text-[#667781] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#008069]/20 transition-all min-h-[40px]"
           />
           {searchQuery && (
@@ -456,7 +456,7 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
               activeTab === 'chats' ? 'bg-white text-[#008069] shadow-xs' : 'text-[#54656F] hover:text-[#111B21]'
             }`}
           >
-            Chats ({filteredChats.length})
+            {t.tabChatsCount.replace('{n}', String(filteredChats.length))}
           </button>
           <button
             type="button"
@@ -465,7 +465,7 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
               activeTab === 'friends' ? 'bg-white text-[#008069] shadow-xs' : 'text-[#54656F] hover:text-[#111B21]'
             }`}
           >
-            <span>Friends ({currentUser.friends?.length || 0})</span>
+            <span>{t.tabFriendsCount.replace('{n}', String(currentUser.friends?.length || 0))}</span>
             {incomingFriendRequests.length > 0 && (
               <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#25D366] text-white text-[10px] font-bold flex items-center justify-center">
                 {incomingFriendRequests.length}
@@ -549,7 +549,7 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
                 const otherUid =
                   chat.participants.find((uid) => uid !== currentUser.uid) || '';
                 const other = chat.participantDetails?.[otherUid] || {
-                  displayName: 'Kontak SSM',
+                  displayName: t.contactFallbackName,
                   pin: '',
                   avatarColor: '#008069',
                   about: '',
@@ -635,7 +635,7 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
             <div className="border-b border-[#E6ECE9] bg-[#F7FBF8]">
               <div className="px-4 py-2.5 flex items-center justify-between border-b border-[#E6ECE9]/70">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-[#008069]">
-                  Permintaan Pertemanan
+                  {t.friendRequestsTitle}
                 </span>
                 <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-[#25D366] text-white text-[11px] font-bold flex items-center justify-center">
                   {incomingFriendRequests.length}
@@ -674,23 +674,23 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
                           type="button"
                           onClick={() => void handleAcceptRequest(req)}
                           disabled={isBusy}
-                          aria-label="Terima permintaan teman"
-                          title="Terima"
+                          aria-label={t.acceptFriendRequestAria}
+                          title={t.accept}
                           className="px-3 py-1.5 rounded-xl bg-[#25D366] hover:bg-[#1FB858] disabled:opacity-60 text-white text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
                         >
                           <Check className="w-3.5 h-3.5" />
-                          <span>{isBusy ? '...' : 'Terima'}</span>
+                          <span>{isBusy ? '...' : t.accept}</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => void handleDeclineRequest(req.id)}
                           disabled={isBusy}
-                          aria-label="Tolak permintaan teman"
-                          title="Tolak"
+                          aria-label={t.declineFriendRequestAria}
+                          title={t.decline}
                           className="px-2.5 py-1.5 rounded-xl border border-[#D1D7DB] bg-white hover:bg-red-50 hover:border-red-200 hover:text-red-600 disabled:opacity-60 text-[#54656F] text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
                         >
                           <X className="w-3.5 h-3.5" />
-                          <span>Tolak</span>
+                          <span>{t.decline}</span>
                         </button>
                       </div>
                     </div>
@@ -704,7 +704,7 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
           {incomingFriendRequests.length > 0 && filteredFriends.length > 0 && (
             <div className="px-4 py-2 bg-[#F8FAFB] border-b border-[#F0F2F5]">
               <span className="text-[11px] font-bold uppercase tracking-wider text-[#54656F]">
-                Daftar Teman ({filteredFriends.length})
+                {t.friendsListCount.replace('{n}', String(filteredFriends.length))}
               </span>
             </div>
           )}
@@ -714,12 +714,10 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
               <div className="px-6 py-12 text-center">
                 <Users className="w-10 h-10 text-[#8696A0] mx-auto mb-3" />
                 <p className="text-sm font-semibold text-[#111B21]">
-                  {searchQuery.trim() ? 'Teman tidak ditemukan' : 'Belum ada teman tersimpan'}
+                  {searchQuery.trim() ? t.noFriendsFoundTitle : t.noFriendsSavedTitle}
                 </p>
                 <p className="text-xs text-[#667781] mt-1.5 leading-relaxed">
-                  {searchQuery.trim()
-                    ? 'Coba cari dengan nama atau PIN lain.'
-                    : 'Tambahkan teman melalui menu Add Contact dengan PIN atau scan QR.'}
+                  {searchQuery.trim() ? t.tryOtherNameOrPin : t.addFriendViaMenuHint}
                 </p>
               </div>
             ) : null
@@ -757,14 +755,14 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
                       disabled={startingChatUid === friend.uid}
                       className="px-3.5 py-2 rounded-xl bg-[#008069] hover:bg-[#006B57] disabled:opacity-60 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
                     >
-                      <span>{startingChatUid === friend.uid ? 'Membuka...' : 'Chat'}</span>
+                      <span>{startingChatUid === friend.uid ? t.openingBtn : t.chatBtn}</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => void handleRemoveFriend(friend.uid)}
                       disabled={removingFriendUid === friend.uid}
-                      aria-label={`Hapus ${friend.displayName} dari teman`}
-                      title="Hapus dari Teman"
+                      aria-label={t.removeFriendAria.replace('{name}', friend.displayName)}
+                      title={t.removeFromFriends}
                       className="w-9 h-9 rounded-xl border border-[#E2E6E9] hover:border-red-200 hover:bg-red-50 text-[#667781] hover:text-red-600 disabled:opacity-50 flex items-center justify-center transition-colors cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" />
@@ -789,9 +787,11 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
             onClick={() => setChatToDelete(null)}
           />
           <div className="relative z-10 w-full max-w-sm bg-white rounded-2xl shadow-2xl p-5 space-y-4">
-            <h3 className="font-display text-base font-bold text-[#111B21]">Hapus Chat</h3>
+            <h3 className="font-display text-base font-bold text-[#111B21]">
+              {t.deleteChatTitle}
+            </h3>
             <p className="text-xs text-[#54656F] leading-relaxed">
-              Apakah Anda yakin ingin menghapus riwayat obrolan ini dari perangkat Anda? Obrolan di perangkat lawan bicara akan tetap utuh.
+              {t.deleteChatConfirmDesc}
             </p>
             <div className="flex items-center justify-end gap-2 pt-2">
               <button
@@ -799,7 +799,7 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
                 onClick={() => setChatToDelete(null)}
                 className="px-4 py-2.5 rounded-xl border border-[#D1D7DB] text-xs font-semibold text-[#111B21] cursor-pointer"
               >
-                Batal
+                {t.cancel}
               </button>
               <button
                 type="button"
@@ -807,7 +807,7 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
                 disabled={deletingChat}
                 className="px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
               >
-                {deletingChat ? 'Menghapus...' : 'Hapus'}
+                {deletingChat ? t.deleting : t.delete}
               </button>
             </div>
           </div>

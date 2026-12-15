@@ -139,7 +139,7 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
             setNearbyUsers(list);
           } catch (err) {
             setErrorMsg(
-              err instanceof Error ? err.message : 'Failed to load nearby users.'
+              err instanceof Error ? err.message : t.nearbyErrLoadFailed
             );
           } finally {
             setLoading(false);
@@ -174,7 +174,7 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
       setIsVisibleOnRadar(false);
     } catch (err) {
       setErrorMsg(
-        err instanceof Error ? err.message : 'Failed to hide location.'
+        err instanceof Error ? err.message : t.nearbyErrHideFailed
       );
     } finally {
       setHidingLocation(false);
@@ -199,7 +199,7 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
         const chatId = await acceptChatRequest(currentUser, incomingChatReq);
         onChatStarted(chatId);
       } catch (err) {
-        setErrorMsg(err instanceof Error ? err.message : 'Failed to accept chat request.');
+        setErrorMsg(err instanceof Error ? err.message : t.nearbyErrAcceptChat);
       } finally {
         setBusyUid(null);
       }
@@ -224,12 +224,12 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
       (r) => r.toUid === target.uid && r.status === 'pending'
     );
     if (alreadySent) {
-      setErrorMsg('Chat request already sent. Waiting for approval.');
+      setErrorMsg(t.nearbyErrChatAlreadySent);
       return;
     }
 
     setRequestTarget(target);
-    setRequestNote(`Hi ${target.displayName}, can we chat on SSM?`);
+    setRequestNote(t.nearbyDefaultGreeting.replace('{name}', target.displayName));
   };
 
   const handleConfirmSendChatRequest = async (e: React.FormEvent) => {
@@ -242,7 +242,7 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
       setRequestTarget(null);
       setRequestNote('');
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to send chat request.');
+      setErrorMsg(err instanceof Error ? err.message : t.nearbyErrSendChat);
     } finally {
       setBusyUid(null);
     }
@@ -270,7 +270,7 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
       }
     } catch (err) {
       setErrorMsg(
-        err instanceof Error ? err.message : 'Failed to process friend request.'
+        err instanceof Error ? err.message : t.nearbyErrFriendReq
       );
     } finally {
       setBusyUid(null);
@@ -287,7 +287,7 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="Nearby Users 25 KM"
+      aria-label={t.nearbyTitle}
     >
       <div
         className="fixed inset-0 bg-black/50 backdrop-blur-[1px]"
@@ -303,10 +303,10 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
             </div>
             <div className="min-w-0">
               <h2 className="font-display text-base font-bold truncate">
-                Nearby Users (25 KM)
+                {t.nearbyTitle}
               </h2>
               <p className="text-[11px] text-white/85 truncate">
-                Find SSM users around you
+                {t.nearbySubtitle}
               </p>
             </div>
           </div>
@@ -326,13 +326,15 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
           <div className="flex items-center gap-1.5 text-xs text-[#3B4A54] min-w-0">
             <Navigation className="w-3.5 h-3.5 text-[#008069] shrink-0" />
             {!isVisibleOnRadar ? (
-              <span className="truncate">Location hidden from radar</span>
+              <span className="truncate">{t.nearbyLocationHidden}</span>
             ) : myCoords ? (
               <span className="truncate">
-                Radar active ({myCoords.lat.toFixed(3)}, {myCoords.lng.toFixed(3)})
+                {t.nearbyRadarActiveCoords
+                  .replace('{lat}', myCoords.lat.toFixed(3))
+                  .replace('{lng}', myCoords.lng.toFixed(3))}
               </span>
             ) : (
-              <span className="truncate">Detecting GPS location...</span>
+              <span className="truncate">{t.nearbyDetectingGps}</span>
             )}
           </div>
 
@@ -342,22 +344,22 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
                 type="button"
                 onClick={handleHideMyLocation}
                 disabled={hidingLocation || loading}
-                title="Hide my location from radar"
+                title={t.nearbyHideTitle}
                 className="px-2.5 py-1.5 rounded-lg border border-[#D1D7DB] bg-white hover:bg-red-50 hover:text-red-600 hover:border-red-200 text-[#54656F] text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
               >
                 <EyeOff className="w-3.5 h-3.5" />
-                <span>Hide</span>
+                <span>{t.hideBtn}</span>
               </button>
             ) : (
               <button
                 type="button"
                 onClick={() => void handleShowMyLocation()}
                 disabled={hidingLocation || loading}
-                title="Show my location on radar"
+                title={t.nearbyShowTitle}
                 className="px-2.5 py-1.5 rounded-lg border border-[#008069]/30 bg-white hover:bg-[#E7F6F2] text-[#008069] text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
               >
                 <Radar className="w-3.5 h-3.5" />
-                <span>Show</span>
+                <span>{t.nearbyShowBtn}</span>
               </button>
             )}
 
@@ -368,7 +370,7 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
               className="px-2.5 py-1.5 rounded-lg bg-[#008069] hover:bg-[#006B57] disabled:opacity-60 text-white text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-              <span>Scan</span>
+              <span>{t.nearbyScanBtn}</span>
             </button>
           </div>
         </div>
@@ -387,10 +389,10 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
             <div className="py-12 flex flex-col items-center justify-center text-center">
               <Loader2 className="w-8 h-8 text-[#008069] animate-spin mb-2.5" />
               <p className="text-sm font-semibold text-[#111B21]">
-                Scanning users within 25 KM...
+                {t.nearbyScanning}
               </p>
               <p className="text-xs text-[#667781] mt-1">
-                Fetching device GPS coordinates
+                {t.nearbyFetchingGps}
               </p>
             </div>
           ) : visibleUsers.length === 0 ? (
@@ -399,10 +401,10 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
                 <MapPin className="w-6 h-6" />
               </div>
               <p className="text-sm font-bold text-[#111B21]">
-                No users found within 25 KM
+                {t.nearbyEmptyTitle}
               </p>
               <p className="text-xs text-[#667781] leading-relaxed">
-                Other users will appear here after they open Nearby Users and enable their location.
+                {t.nearbyEmptyDesc}
               </p>
             </div>
           ) : (
@@ -445,7 +447,7 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
                         {user.about || t.defaultAbout}
                       </p>
                       <p className="text-[10px] text-[#8696A0] mt-0.5">
-                        PIN hidden ·{' '}
+                        {t.nearbyPinHidden} ·{' '}
                         {formatUpdatedAgo(user.locationUpdatedAt, {
                           justNow: t.justNow,
                           minutesAgo: t.minutesAgo,
@@ -458,7 +460,7 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
                   <div className="flex items-center gap-1.5 shrink-0">
                     {isFriend ? (
                       <span
-                        title="Already Friends"
+                        title={t.nearbyAlreadyFriendsTitle}
                         className="w-9 h-9 rounded-xl bg-[#D9FDD3] text-[#005C4B] flex items-center justify-center"
                       >
                         <Check className="w-4 h-4" />
@@ -468,15 +470,15 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
                         type="button"
                         disabled={isBusy}
                         onClick={() => handleFriendAction(user)}
-                        title="Accept Friend Request"
+                        title={t.acceptFriendRequestBtn}
                         className="px-2.5 h-9 rounded-xl bg-[#25D366] hover:bg-[#1FB858] text-white text-xs font-semibold flex items-center gap-1 cursor-pointer"
                       >
                         <Check className="w-3.5 h-3.5" />
-                        <span>Accept</span>
+                        <span>{t.accept}</span>
                       </button>
                     ) : isOutgoingPending ? (
                       <span
-                        title="Request Sent"
+                        title={t.nearbyRequestSentTitle}
                         className="w-9 h-9 rounded-xl bg-[#F0F2F5] text-[#667781] flex items-center justify-center"
                       >
                         <Clock className="w-4 h-4" />
@@ -486,7 +488,7 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
                         type="button"
                         disabled={isBusy}
                         onClick={() => handleFriendAction(user)}
-                        title="Add Friend"
+                        title={t.nearbyAddFriendTitle}
                         className="w-9 h-9 rounded-xl border border-[#D1D7DB] bg-white hover:bg-[#F0F2F5] text-[#008069] flex items-center justify-center cursor-pointer"
                       >
                         <UserPlus className="w-4 h-4" />
@@ -504,11 +506,11 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
                       if (isOutgoingChatPending && !isFriend) {
                         return (
                           <span
-                            title="Chat Request Sent"
+                            title={t.nearbyChatReqSentTitle}
                             className="px-2.5 h-9 rounded-xl bg-[#F0F2F5] text-[#667781] text-xs font-semibold flex items-center gap-1"
                           >
                             <Clock className="w-3.5 h-3.5" />
-                            <span>Pending</span>
+                            <span>{t.nearbyPending}</span>
                           </span>
                         );
                       }
@@ -520,20 +522,20 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
                           onClick={() => handleOpenChatWithUser(user)}
                           title={
                             isFriend
-                              ? 'Open Chat'
+                              ? t.nearbyOpenChatTitle
                               : isIncomingChatPending
-                                ? 'Accept Chat Request'
-                                : 'Send Chat Request'
+                                ? t.nearbyAcceptChatTitle
+                                : t.nearbySendChatReqTitle
                           }
                           className="px-2.5 h-9 rounded-xl bg-[#008069] hover:bg-[#006B57] disabled:opacity-60 text-white text-xs font-semibold flex items-center gap-1 cursor-pointer"
                         >
                           <MessageSquare className="w-3.5 h-3.5" />
                           <span>
                             {isFriend
-                              ? 'Chat'
+                              ? t.chatBtn
                               : isIncomingChatPending
-                                ? 'Accept Chat'
-                                : 'Req Chat'}
+                                ? t.nearbyAcceptChatBtn
+                                : t.nearbyReqChatBtn}
                           </span>
                         </button>
                       );
@@ -551,7 +553,7 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
             className="fixed inset-0 z-[60] flex items-center justify-center p-4"
             role="dialog"
             aria-modal="true"
-            aria-label="Send Chat Request"
+            aria-label={t.nearbySendChatReqTitle}
           >
             <div
               className="fixed inset-0 bg-black/55"
@@ -563,27 +565,28 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
             >
               <div className="flex items-center justify-between gap-2">
                 <h3 className="font-display text-sm font-bold text-[#111B21]">
-                  Chat Request to {requestTarget.displayName}
+                  {t.nearbyChatReqModalTitle.replace('{name}', requestTarget.displayName)}
                 </h3>
                 <button
                   type="button"
                   onClick={() => !busyUid && setRequestTarget(null)}
+                  aria-label={t.close}
                   className="w-8 h-8 rounded-full flex items-center justify-center text-[#54656F] hover:bg-[#F0F2F5] cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
               <p className="text-xs text-[#54656F] leading-relaxed">
-                Since you are not friends yet, send a chat request first. The chat will open after{' '}
+                {t.nearbyChatReqModalDescPrefix}{' '}
                 <span className="font-semibold text-[#111B21]">{requestTarget.displayName}</span>{' '}
-                accepts it.
+                {t.nearbyChatReqModalDescSuffix}
               </p>
               <textarea
                 rows={2}
                 maxLength={180}
                 value={requestNote}
                 onChange={(e) => setRequestNote(e.target.value)}
-                placeholder="Write a short greeting..."
+                placeholder={t.nearbyChatReqPlaceholder}
                 className="w-full px-3 py-2 rounded-xl border border-[#D1D7DB] text-xs text-[#111B21] focus:outline-none focus:ring-2 focus:ring-[#008069]/30"
               />
               <div className="flex items-center justify-end gap-2 pt-1">
@@ -600,7 +603,7 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
                   disabled={Boolean(busyUid)}
                   className="px-4 py-2 rounded-xl bg-[#008069] hover:bg-[#006B57] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
                 >
-                  {busyUid ? t.processing : 'Send Request'}
+                  {busyUid ? t.processing : t.nearbySendRequestBtn}
                 </button>
               </div>
             </form>

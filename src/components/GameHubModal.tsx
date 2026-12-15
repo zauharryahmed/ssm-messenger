@@ -124,7 +124,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
   onClose,
   onClearFinishedGame,
 }) => {
-  const { t, language } = useTranslation();
+  const { t } = useTranslation();
   // Solo Bot State (Tic-Tac-Toe)
   const [soloActive, setSoloActive] = useState(false);
   const [botDifficulty, setBotDifficulty] = useState<BotDifficulty>('hard');
@@ -280,7 +280,11 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     void saveUserPet(currentUser.uid, nextPet);
 
     clearRewardToastTimer();
-    setRewardToast(`+${coinsGain} Koin untuk ${nextPet.name}!`);
+    setRewardToast(
+      t.gameCoinRewardToast
+        .replace('{coins}', String(coinsGain))
+        .replace('{pet}', nextPet.name)
+    );
     rewardToastTimerRef.current = window.setTimeout(() => {
       setRewardToast(null);
       rewardToastTimerRef.current = null;
@@ -649,7 +653,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
         await createGameInvite(currentUser, target);
       }
     } catch (err) {
-      setLobbyError(err instanceof Error ? err.message : 'Gagal mengirim undangan.');
+      setLobbyError(err instanceof Error ? err.message : t.gameErrSendInvite);
     } finally {
       setInvitingUid(null);
     }
@@ -661,7 +665,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     try {
       await cancelGameInvite(outgoingPendingInvite.id);
     } catch (err) {
-      setLobbyError(err instanceof Error ? err.message : 'Gagal membatalkan undangan.');
+      setLobbyError(err instanceof Error ? err.message : t.gameErrCancelInvite);
     } finally {
       setProcessingInviteId(null);
     }
@@ -677,7 +681,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
         startGameBgm();
       }
     } catch (err) {
-      setLobbyError(err instanceof Error ? err.message : 'Gagal menerima undangan.');
+      setLobbyError(err instanceof Error ? err.message : t.gameErrAcceptInvite);
     } finally {
       setProcessingInviteId(null);
     }
@@ -689,7 +693,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     try {
       await declineGameInvite(inviteId);
     } catch (err) {
-      setLobbyError(err instanceof Error ? err.message : 'Gagal menolak undangan.');
+      setLobbyError(err instanceof Error ? err.message : t.gameErrDeclineInvite);
     } finally {
       setProcessingInviteId(null);
     }
@@ -731,7 +735,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
         evalResult.winner
       );
     } catch (err) {
-      setLobbyError(err instanceof Error ? err.message : 'Gagal mengirim langkah.');
+      setLobbyError(err instanceof Error ? err.message : t.gameErrSendMove);
     } finally {
       setSubmittingMove(false);
     }
@@ -747,7 +751,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
       const nextStarter = activeGame.winner === 'X' ? playerO : playerX;
       await rematchTicTacToeGame(activeGame, nextStarter);
     } catch (err) {
-      setLobbyError(err instanceof Error ? err.message : 'Gagal memulai ulang.');
+      setLobbyError(err instanceof Error ? err.message : t.gameErrRematch);
     } finally {
       setSubmittingMove(false);
     }
@@ -763,7 +767,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
       }
       onClearFinishedGame();
     } catch (err) {
-      setLobbyError(err instanceof Error ? err.message : 'Gagal keluar dari arena.');
+      setLobbyError(err instanceof Error ? err.message : t.gameErrExitArena);
     } finally {
       setSubmittingMove(false);
     }
@@ -778,17 +782,17 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
 
     let statusHeadline = '';
     if (isFinishedByExit) {
-      statusHeadline = `${opponentName} telah keluar dari permainan`;
+      statusHeadline = t.gameOpponentLeft.replace('{name}', opponentName);
     } else if (game.winner === 'draw') {
-      statusHeadline = 'Hasil Seri!';
+      statusHeadline = t.draw;
     } else if (game.winner === mySymbol) {
-      statusHeadline = 'Kamu Menang!';
+      statusHeadline = t.youWin;
     } else if (game.winner) {
-      statusHeadline = `${opponentName} Menang!`;
+      statusHeadline = t.gameOpponentWon.replace('{name}', opponentName);
     } else if (isMyTurn) {
-      statusHeadline = `Giliran Kamu (${mySymbol})`;
+      statusHeadline = t.gameYourTurnSymbol.replace('{symbol}', mySymbol);
     } else {
-      statusHeadline = `Giliran ${opponentName}`;
+      statusHeadline = t.gameOpponentTurn.replace('{name}', opponentName);
     }
 
     return (
@@ -809,11 +813,11 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
             />
             <div className="min-w-0">
               <p className="text-xs font-bold text-[#111B21] truncate">
-                {game.playerX === currentUser.uid ? 'Kamu' : game.fromName}
+                {game.playerX === currentUser.uid ? t.youLabel : game.fromName}
               </p>
               <div className="flex items-center gap-1 text-[11px] font-semibold text-[#008069]">
                 <SymbolGlyph symbol="X" size="sm" />
-                <span>Pemain X</span>
+                <span>{t.gamePlayerX}</span>
               </div>
             </div>
           </div>
@@ -829,10 +833,10 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
           >
             <div className="min-w-0 text-right">
               <p className="text-xs font-bold text-[#111B21] truncate">
-                {game.playerO === currentUser.uid ? 'Kamu' : game.toName}
+                {game.playerO === currentUser.uid ? t.youLabel : game.toName}
               </p>
               <div className="flex items-center justify-end gap-1 text-[11px] font-semibold text-[#D97706]">
-                <span>Pemain O</span>
+                <span>{t.gamePlayerO}</span>
                 <SymbolGlyph symbol="O" size="sm" />
               </div>
             </div>
@@ -880,7 +884,9 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                 type="button"
                 disabled={!canClick}
                 onClick={() => void handleMultiCellClick(idx)}
-                aria-label={`Kotak ${idx + 1}: ${cell || 'Kosong'}`}
+                aria-label={t.gameBoardCellAria
+                  .replace('{n}', String(idx + 1))
+                  .replace('{val}', cell || t.gameBoardCellEmpty)}
                 className={`aspect-square rounded-xl flex items-center justify-center transition-transform duration-150 ${
                   isWinningCell
                     ? 'bg-[#D9FDD3] ring-2 ring-[#008069]'
@@ -906,7 +912,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
               className="flex-1 py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] disabled:opacity-60 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
             >
               <RotateCcw className="w-4 h-4 shrink-0" />
-              <span>Main Lagi</span>
+              <span>{t.rematch}</span>
             </button>
           )}
           <button
@@ -917,7 +923,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
               game.winner && !isFinishedByExit ? 'flex-1' : 'w-full'
             } py-2.5 px-4 rounded-xl border border-[#D1D7DB] bg-white hover:bg-[#F0F2F5] disabled:opacity-60 text-[#111B21] text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap`}
           >
-            <span>{isFinishedByExit ? 'Kembali ke Lobby' : 'Keluar'}</span>
+            <span>{isFinishedByExit ? t.backToLobby : t.exit}</span>
           </button>
         </div>
       </div>
@@ -925,18 +931,18 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
   };
 
   const renderSoloArena = () => {
-    const botLabel = botDifficulty === 'hard' ? 'Bot Sulit' : 'Bot Mudah';
+    const botLabel = botDifficulty === 'hard' ? t.botHard : t.botEasy;
     let statusHeadline = '';
     if (soloEvaluation.winner === 'X') {
-      statusHeadline = 'Kamu Menang!';
+      statusHeadline = t.youWin;
     } else if (soloEvaluation.winner === 'O') {
-      statusHeadline = `${botLabel} Menang!`;
+      statusHeadline = t.gameOpponentWon.replace('{name}', botLabel);
     } else if (soloEvaluation.winner === 'draw') {
-      statusHeadline = 'Hasil Seri!';
+      statusHeadline = t.draw;
     } else if (soloTurn === 'X') {
-      statusHeadline = 'Giliran Kamu (X)';
+      statusHeadline = t.gameYourTurnSymbol.replace('{symbol}', 'X');
     } else {
-      statusHeadline = `${botLabel} sedang melangkah...`;
+      statusHeadline = t.gameBotTurn.replace('{bot}', botLabel);
     }
 
     return (
@@ -948,15 +954,15 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#54656F] hover:text-[#111B21] cursor-pointer whitespace-nowrap shrink-0 min-h-[36px]"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Lobby</span>
+            <span>{t.lobbyTitle}</span>
           </button>
 
           <div className="flex items-center gap-2 text-xs text-[#3B4A54] font-semibold tabular-nums">
-            <span className="text-[#008069]">Menang {soloScores.win}</span>
+            <span className="text-[#008069]">{t.gameScoreWin.replace('{n}', String(soloScores.win))}</span>
             <span aria-hidden="true" className="text-[#8696A0]">·</span>
-            <span>Seri {soloScores.draw}</span>
+            <span>{t.gameScoreDraw.replace('{n}', String(soloScores.draw))}</span>
             <span aria-hidden="true" className="text-[#8696A0]">·</span>
-            <span className="text-[#D97706]">Kalah {soloScores.lose}</span>
+            <span className="text-[#D97706]">{t.gameScoreLose.replace('{n}', String(soloScores.lose))}</span>
           </div>
         </div>
 
@@ -990,7 +996,9 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                 type="button"
                 disabled={!canClick}
                 onClick={() => handleSoloCellClick(idx)}
-                aria-label={`Kotak ${idx + 1}: ${cell || 'Kosong'}`}
+                aria-label={t.gameBoardCellAria
+                  .replace('{n}', String(idx + 1))
+                  .replace('{val}', cell || t.gameBoardCellEmpty)}
                 className={`aspect-square rounded-xl flex items-center justify-center transition-transform duration-150 ${
                   isWinningCell
                     ? 'bg-[#D9FDD3] ring-2 ring-[#008069]'
@@ -1014,14 +1022,14 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
             className="flex-1 py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
           >
             <RotateCcw className="w-4 h-4 shrink-0" />
-            <span>Main Lagi</span>
+            <span>{t.rematch}</span>
           </button>
           <button
             type="button"
             onClick={() => setSoloActive(false)}
             className="flex-1 py-2.5 px-4 rounded-xl border border-[#D1D7DB] bg-white hover:bg-[#F0F2F5] text-[#111B21] text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
           >
-            <span>Keluar</span>
+            <span>{t.exit}</span>
           </button>
         </div>
       </div>
@@ -1056,41 +1064,47 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#54656F] hover:text-[#111B21] cursor-pointer whitespace-nowrap shrink-0 min-h-[34px]"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Lobby</span>
+            <span>{t.lobbyTitle}</span>
           </button>
 
           <div className="flex flex-wrap items-center gap-2 text-xs font-semibold tabular-nums">
-            <span className="text-[#008069]">Level {memoryLevel} / 5</span>
+            <span className="text-[#008069]">{t.playMemoryLevel.replace('{n}', String(memoryLevel))} / 5</span>
             <span aria-hidden="true" className="text-[#8696A0]">·</span>
             <span
               className={
                 isDangerWrong ? 'text-red-600 font-bold' : 'text-[#3B4A54]'
               }
             >
-              Salah: {wrongCount} / {levelConfig.maxWrong}
+              {t.memoryWrongProgress
+                .replace('{wrong}', String(wrongCount))
+                .replace('{max}', String(levelConfig.maxWrong))}
             </span>
             <span aria-hidden="true" className="text-[#8696A0]">·</span>
             <span className="text-[#111B21]">
-              {matchedPairs} / {levelConfig.totalPairs} Pasang
+              {t.memoryPairsProgress
+                .replace('{matched}', String(matchedPairs))
+                .replace('{total}', String(levelConfig.totalPairs))}
             </span>
           </div>
         </div>
 
         {memoryStatus === 'game_over' ? (
           <div className="rounded-xl px-4 py-2.5 text-center text-sm font-semibold border bg-red-50 border-red-200 text-red-700">
-            Yah, Jatah Salah Habis! (Game Over)
+            {t.memoryGameOver}
           </div>
         ) : memoryStatus === 'level_won' ? (
           <div className="rounded-xl px-4 py-2.5 text-center text-sm font-semibold border bg-[#D9FDD3] border-[#008069]/30 text-[#005C4B]">
-            Level Selesai!
+            {t.memoryLevelWon}
           </div>
         ) : memoryStatus === 'all_cleared' ? (
           <div className="rounded-xl px-4 py-2.5 text-center text-sm font-semibold border bg-[#D9FDD3] border-[#008069]/35 text-[#005C4B]">
-            🎉 Selamat! Semua 5 Level Tamat!
+            {t.memoryAllCleared}
           </div>
         ) : (
           <div className="rounded-xl px-4 py-2 text-center text-xs font-medium border bg-[#E7F8F2] border-[#008069]/20 text-[#008069]">
-            Cocokkan {levelConfig.totalPairs} pasang gambar (maks. {levelConfig.maxWrong} kali salah)
+            {t.memoryMatchHint
+              .replace('{total}', String(levelConfig.totalPairs))
+              .replace('{max}', String(levelConfig.maxWrong))}
           </div>
         )}
 
@@ -1119,8 +1133,10 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                 onClick={() => handleMemoryCardClick(idx)}
                 aria-label={
                   isOpenCard
-                    ? `Kartu ${idx + 1}: ${card.symbol}`
-                    : `Kartu ${idx + 1}: Tertutup`
+                    ? t.memoryCardOpenAria
+                        .replace('{n}', String(idx + 1))
+                        .replace('{symbol}', card.symbol)
+                    : t.memoryCardClosedAria.replace('{n}', String(idx + 1))
                 }
                 className={`aspect-square rounded-xl flex items-center justify-center select-none transition-transform duration-150 ${
                   card.isMatched
@@ -1156,14 +1172,14 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
               className="flex-1 py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
             >
               <RotateCcw className="w-4 h-4 shrink-0" />
-              <span>Ulangi Level Ini</span>
+              <span>{t.memoryRetryLevel}</span>
             </button>
             <button
               type="button"
               onClick={exitMemoryToLobby}
               className="flex-1 py-2.5 px-4 rounded-xl border border-[#D1D7DB] bg-white hover:bg-[#F0F2F5] text-[#111B21] text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
             >
-              <span>Kembali ke Lobby</span>
+              <span>{t.backToLobby}</span>
             </button>
           </div>
         ) : memoryStatus === 'level_won' ? (
@@ -1173,14 +1189,14 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
               onClick={() => startMemoryLevel(memoryLevel + 1)}
               className="flex-1 py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
             >
-              <span>Lanjut Level Berikutnya</span>
+              <span>{t.memoryNextLevel}</span>
             </button>
             <button
               type="button"
               onClick={exitMemoryToLobby}
               className="flex-1 py-2.5 px-4 rounded-xl border border-[#D1D7DB] bg-white hover:bg-[#F0F2F5] text-[#111B21] text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
             >
-              <span>Kembali ke Lobby</span>
+              <span>{t.backToLobby}</span>
             </button>
           </div>
         ) : memoryStatus === 'all_cleared' ? (
@@ -1191,14 +1207,14 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
               className="flex-1 py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
             >
               <RotateCcw className="w-4 h-4 shrink-0" />
-              <span>Main Ulang dari Level 1</span>
+              <span>{t.memoryRestartLevel1}</span>
             </button>
             <button
               type="button"
               onClick={exitMemoryToLobby}
               className="flex-1 py-2.5 px-4 rounded-xl border border-[#D1D7DB] bg-white hover:bg-[#F0F2F5] text-[#111B21] text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
             >
-              <span>Kembali ke Lobby</span>
+              <span>{t.backToLobby}</span>
             </button>
           </div>
         ) : (
@@ -1209,14 +1225,14 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
               className="flex-1 py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
             >
               <RotateCcw className="w-4 h-4 shrink-0" />
-              <span>Ulangi Level Ini</span>
+              <span>{t.memoryRetryLevel}</span>
             </button>
             <button
               type="button"
               onClick={exitMemoryToLobby}
               className="flex-1 py-2.5 px-4 rounded-xl border border-[#D1D7DB] bg-white hover:bg-[#F0F2F5] text-[#111B21] text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
             >
-              <span>Kembali ke Lobby</span>
+              <span>{t.backToLobby}</span>
             </button>
           </div>
         )}
@@ -1237,7 +1253,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
         {incomingGameInvites.length > 0 && (
           <section className="space-y-2">
             <h3 className="text-xs font-bold uppercase tracking-wider text-[#008069]">
-              Undangan Bermain Masuk ({incomingGameInvites.length})
+              {t.gameIncomingInvitesCount.replace('{n}', String(incomingGameInvites.length))}
             </h3>
             <div className="space-y-2">
               {incomingGameInvites.map((invite) => {
@@ -1257,14 +1273,13 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                       />
                       <div className="min-w-0">
                         <p className="text-xs font-bold text-[#111B21] truncate">
-                          {isSnakes
-                            ? `Undangan Ular Tangga dari ${invite.fromName}`
-                            : `Undangan Bermain Tic-Tac-Toe dari ${invite.fromName}`}
+                          {(isSnakes ? t.inviteBannerSnakes : t.inviteBannerTicTacToe).replace(
+                            '{name}',
+                            invite.fromName
+                          )}
                         </p>
                         <p className="text-[11px] text-[#54656F] mt-0.5">
-                          {isSnakes
-                            ? 'Ular Tangga 100 Kotak Real-Time'
-                            : 'Tic-Tac-Toe 3x3 Real-Time'}
+                          {isSnakes ? t.gameSnakesSubTitle : t.gameTttSubTitle}
                         </p>
                       </div>
                     </div>
@@ -1276,7 +1291,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                         className="px-3 py-2 rounded-xl bg-[#25D366] hover:bg-[#1FB858] disabled:opacity-60 text-white text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
                       >
                         <Check className="w-3.5 h-3.5" />
-                        <span>Terima</span>
+                        <span>{t.accept}</span>
                       </button>
                       <button
                         type="button"
@@ -1284,7 +1299,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                         onClick={() => void handleDeclineInvite(invite.id)}
                         className="px-3 py-2 rounded-xl border border-[#D1D7DB] bg-white hover:bg-red-50 hover:border-red-200 hover:text-red-600 disabled:opacity-60 text-[#54656F] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
                       >
-                        Tolak
+                        {t.decline}
                       </button>
                     </div>
                   </div>
@@ -1299,11 +1314,14 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
             <div className="flex items-center gap-2.5 min-w-0">
               <Clock className="w-5 h-5 text-amber-700 shrink-0" />
               <p className="text-xs font-semibold text-amber-950 truncate">
-                Menunggu {outgoingPendingInvite.toName} menerima undangan{' '}
-                {outgoingPendingInvite.gameType === 'snakesladders'
-                  ? 'Ular Tangga'
-                  : 'Tic-Tac-Toe'}
-                ...
+                {t.gameWaitingInvite
+                  .replace('{name}', outgoingPendingInvite.toName)
+                  .replace(
+                    '{game}',
+                    outgoingPendingInvite.gameType === 'snakesladders'
+                      ? t.tabSnakesLadders
+                      : t.tabTicTacToe
+                  )}
               </p>
             </div>
             <button
@@ -1312,7 +1330,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
               onClick={() => void handleCancelPendingInvite()}
               className="px-3 py-1.5 rounded-lg bg-white border border-amber-300 hover:bg-amber-100 text-xs font-semibold text-amber-900 shrink-0 transition-colors cursor-pointer whitespace-nowrap"
             >
-              Batalkan
+              {t.gameCancelInviteBtn}
             </button>
           </section>
         )}
@@ -1320,7 +1338,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
         {/* Game 01: Ular Tangga 100 Kotak */}
         <div className="space-y-3">
           <h3 className="text-xs font-bold text-[#54656F]">
-            01. Ular Tangga (100 Kotak)
+            {t.gameSec1Title}
           </h3>
 
           <section className="rounded-2xl border border-[#008069]/25 bg-[#F4FBF7] p-4 space-y-3">
@@ -1330,10 +1348,10 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
               </div>
               <div>
                 <h4 className="font-display text-sm font-bold text-[#111B21]">
-                  Ular Tangga vs Bot (100 Kotak)
+                  {t.gameSnakesVsBotTitle}
                 </h4>
                 <p className="text-xs text-[#54656F]">
-                  7 Tangga & 7 Ular · Menang dapat +15 Koin Pet
+                  {t.gameSnakesVsBotDesc}
                 </p>
               </div>
             </div>
@@ -1343,7 +1361,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
               onClick={startSnakesSoloGame}
               className="w-full py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap min-h-[40px]"
             >
-              Main Ular Tangga vs Bot
+              {t.gamePlaySnakesVsBotBtn}
             </button>
           </section>
         </div>
@@ -1351,7 +1369,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
         {/* Game 02: Tic-Tac-Toe */}
         <div className="space-y-3">
           <h3 className="text-xs font-bold text-[#54656F]">
-            02. Tic-Tac-Toe
+            {t.gameSec2Title}
           </h3>
 
           <section className="rounded-2xl border border-[#E6ECE9] bg-[#F8FAFB] p-4 space-y-3">
@@ -1362,10 +1380,10 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                 </div>
                 <div>
                   <h4 className="font-display text-sm font-bold text-[#111B21]">
-                    Lawan Bot (Solo Mode)
+                    {t.gameVsBotSoloTitle}
                   </h4>
                   <p className="text-xs text-[#54656F]">
-                    Main offline cepat melawan AI SSM
+                    {t.gameVsBotSoloDesc}
                   </p>
                 </div>
               </div>
@@ -1382,7 +1400,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                       : 'text-[#54656F] hover:text-[#111B21]'
                   }`}
                 >
-                  Mudah
+                  {t.gameDiffEasy}
                 </button>
                 <button
                   type="button"
@@ -1393,7 +1411,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                       : 'text-[#54656F] hover:text-[#111B21]'
                   }`}
                 >
-                  Sulit
+                  {t.gameDiffHard}
                 </button>
               </div>
 
@@ -1402,7 +1420,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                 onClick={startSoloGame}
                 className="flex-1 py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap min-h-[40px]"
               >
-                Mulai Main
+                {t.gameStartPlayBtn}
               </button>
             </div>
           </section>
@@ -1416,10 +1434,10 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
             </div>
             <div>
               <h4 className="font-display text-sm font-bold text-[#111B21]">
-                Main Berdua (Undang Teman Online)
+                {t.gameMultiSectionTitle}
               </h4>
               <p className="text-xs text-[#54656F]">
-                Pilih game lalu undang teman yang sedang online
+                {t.gameMultiSectionDesc}
               </p>
             </div>
           </div>
@@ -1434,7 +1452,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                   : 'text-[#54656F] hover:text-[#111B21]'
               }`}
             >
-              🪜 Ular Tangga (+30)
+              {t.gameModeSnakesChip}
             </button>
             <button
               type="button"
@@ -1445,13 +1463,13 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                   : 'text-[#54656F] hover:text-[#111B21]'
               }`}
             >
-              ⭕ Tic-Tac-Toe
+              {t.gameModeTttChip}
             </button>
           </div>
 
           {(sortedFriendsWithPresence.length === 0 || onlineFriendsCount === 0) && (
             <div className="rounded-xl bg-[#F8FAFB] border border-[#E6ECE9] px-3.5 py-3 text-xs text-[#54656F] leading-relaxed text-center">
-              Belum ada teman yang sedang online saat ini. Ajak temanmu online atau main Lawan Bot dulu!
+              {t.gameNoOnlineFriends}
             </div>
           )}
 
@@ -1495,7 +1513,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                               isOnline ? 'text-[#008069]' : 'text-[#667781]'
                             }`}
                           >
-                            {isOnline ? 'Online' : 'Offline'}
+                            {isOnline ? t.online : t.offline}
                           </span>
                         </div>
                       </div>
@@ -1518,12 +1536,12 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                       }`}
                     >
                       {!isOnline
-                        ? 'Offline'
+                        ? t.offline
                         : isWaitingThisFriend
-                          ? 'Menunggu...'
+                          ? t.gameWaitingStatus
                           : isInviting
-                            ? 'Mengundang...'
-                            : 'Undang Main'}
+                            ? t.gameInvitingStatus
+                            : t.gameInvitePlayBtn}
                     </button>
                   </div>
                 );
@@ -1535,7 +1553,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
         {/* Game 03: Tebak Gambar / Pairing (Solo Mode) */}
         <div className="space-y-3">
           <h3 className="text-xs font-bold text-[#54656F]">
-            03. Tebak Gambar (Memory Pairing)
+            {t.gameSec3Title}
           </h3>
 
           <section className="rounded-2xl border border-[#E6ECE9] bg-[#F8FAFB] p-4 space-y-3">
@@ -1546,10 +1564,10 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                 </div>
                 <div className="min-w-0">
                   <h4 className="font-display text-sm font-bold text-[#111B21]">
-                    Tebak Gambar / Pairing (Solo Mode)
+                    {t.gameMemoryCardTitle}
                   </h4>
                   <p className="text-xs text-[#54656F] tabular-nums">
-                    Progres saat ini: Level {memoryLevel} / 5 · Maks. salah 30%
+                    {t.gameMemoryCardDesc.replace('{level}', String(memoryLevel))}
                   </p>
                 </div>
               </div>
@@ -1560,7 +1578,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
               onClick={() => startMemoryLevel(memoryLevel)}
               className="w-full py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap min-h-[40px]"
             >
-              Mulai Tebak Gambar
+              {t.gameStartMemoryBtn}
             </button>
           </section>
         </div>
@@ -1604,14 +1622,14 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
             >
               {activeGame
                 ? activeGame.gameType === 'snakesladders'
-                  ? `Arena ${t.tabSnakesLadders}`
-                  : `Arena ${t.tabTicTacToe}`
+                  ? t.gameArenaHeaderTemplate.replace('{name}', t.tabSnakesLadders)
+                  : t.gameArenaHeaderTemplate.replace('{name}', t.tabTicTacToe)
                 : snakesSoloActive
-                  ? `${t.tabSnakesLadders} (100 Kotak)`
+                  ? t.gameSnakesSoloTitle
                   : soloActive
-                    ? `${t.tabTicTacToe} Solo`
+                    ? t.gameSoloModeTemplate.replace('{name}', t.tabTicTacToe)
                     : memoryActive
-                      ? `${t.tabMemory} Solo`
+                      ? t.gameSoloModeTemplate.replace('{name}', t.tabMemory)
                       : t.gameArenaTitle}
             </h2>
           </div>
@@ -1630,8 +1648,8 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                   return next;
                 });
               }}
-              aria-label={isSoundEnabled ? 'Matikan suara game' : 'Nyalakan suara game'}
-              title={isSoundEnabled ? 'Suara Aktif' : 'Suara Mati'}
+              aria-label={isSoundEnabled ? t.gameSoundMuteAria : t.gameSoundUnmuteAria}
+              title={isSoundEnabled ? t.gameSoundOnTitle : t.gameSoundOffTitle}
               className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-white/15 transition-colors cursor-pointer"
             >
               {isSoundEnabled ? (
@@ -1658,7 +1676,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                 setMemoryActive(false);
                 onClose();
               }}
-              aria-label="Tutup Arena Game"
+              aria-label={t.gameArenaCloseAria}
               className="w-9 h-9 -mr-1.5 rounded-full flex items-center justify-center hover:bg-white/15 transition-colors cursor-pointer"
             >
               <X className="w-5 h-5" />

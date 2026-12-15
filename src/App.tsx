@@ -1526,11 +1526,12 @@ function MessengerApp() {
                 size="sm"
               />
               <p className="text-xs font-semibold text-[#111B21] line-clamp-2 leading-snug">
-                {bannerInvite.gameType === 'petbattle'
-                  ? `Undangan Adu Pet dari ${bannerInvite.fromName}`
+                {(bannerInvite.gameType === 'petbattle'
+                  ? t.inviteBannerPetBattle
                   : bannerInvite.gameType === 'snakesladders'
-                    ? `Undangan Ular Tangga dari ${bannerInvite.fromName}`
-                    : `Undangan Bermain Tic-Tac-Toe dari ${bannerInvite.fromName}`}
+                    ? t.inviteBannerSnakes
+                    : t.inviteBannerTicTacToe
+                ).replace('{name}', bannerInvite.fromName)}
               </p>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
@@ -1553,7 +1554,7 @@ function MessengerApp() {
                 }}
                 className="px-3 py-1.5 rounded-xl bg-[#25D366] hover:bg-[#1FB858] disabled:opacity-60 text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap min-h-[34px]"
               >
-                Terima
+                {t.accept}
               </button>
               <button
                 type="button"
@@ -1568,7 +1569,7 @@ function MessengerApp() {
                 }}
                 className="px-2.5 py-1.5 rounded-xl border border-[#D1D7DB] bg-white hover:bg-red-50 hover:border-red-200 hover:text-red-600 disabled:opacity-60 text-[#54656F] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap min-h-[34px]"
               >
-                Tolak
+                {t.decline}
               </button>
             </div>
           </div>

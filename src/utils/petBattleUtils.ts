@@ -6,6 +6,7 @@ import type {
   UserPet,
   WildMonsterSpecies,
 } from '../types/chat';
+import type { AppLanguage } from '../i18n/translations';
 import { applyPetDecay, createDefaultPet, normalizePet } from './petUtils';
 
 export function buildBattlePetSnapshot(
@@ -36,8 +37,10 @@ export function buildBattlePetSnapshot(
 export interface WildMonsterMeta {
   species: WildMonsterSpecies;
   name: string;
+  nameEn: string;
   emoji: string;
   specialName: string;
+  specialNameEn: string;
   specialEmoji: string;
 }
 
@@ -45,36 +48,46 @@ export const WILD_MONSTER_ROSTER: readonly WildMonsterMeta[] = [
   {
     species: 'wolf',
     name: 'Serigala Rimba',
+    nameEn: 'Forest Wolf',
     emoji: '🐺',
     specialName: 'Taring Angin',
+    specialNameEn: 'Wind Fang',
     specialEmoji: '💨',
   },
   {
     species: 'scorpion',
     name: 'Kalajengking Gurun',
+    nameEn: 'Desert Scorpion',
     emoji: '🦂',
     specialName: 'Sengatan Racun',
+    specialNameEn: 'Venom Sting',
     specialEmoji: '☠️',
   },
   {
     species: 'bat',
     name: 'Kelelawar Gua',
+    nameEn: 'Cave Bat',
     emoji: '🦇',
     specialName: 'Gelombang Malam',
+    specialNameEn: 'Night Wave',
     specialEmoji: '🌙',
   },
   {
     species: 'croc',
     name: 'Buaya Rawa',
+    nameEn: 'Swamp Croc',
     emoji: '🐊',
     specialName: 'Rahang Lumpur',
+    specialNameEn: 'Mud Jaws',
     specialEmoji: '🌊',
   },
   {
     species: 'gorilla',
     name: 'Gorilla Batu',
+    nameEn: 'Stone Gorilla',
     emoji: '🦍',
     specialName: 'Hantaman Gempa',
+    specialNameEn: 'Quake Slam',
     specialEmoji: '🪨',
   },
 ];
@@ -90,10 +103,21 @@ export function isWildMonsterSpecies(species: BattlePetSpecies): boolean {
   );
 }
 
+export function getWildMonsterDisplayName(
+  species: BattlePetSpecies,
+  fallbackName: string,
+  lang: AppLanguage = 'id'
+): string {
+  const meta = WILD_MONSTER_ROSTER.find((m) => m.species === species);
+  if (!meta) return fallbackName;
+  return `${meta.emoji} ${lang === 'en' ? meta.nameEn : meta.name}`;
+}
+
 export function createWildMonster(
   playerLevel: number,
   playerMaxHp?: number,
-  excludeSpecies?: BattlePetSpecies | null
+  excludeSpecies?: BattlePetSpecies | null,
+  lang: AppLanguage = 'id'
 ): BattlePetSnapshot {
   const level = Math.max(1, Math.floor(playerLevel));
   const pool = excludeSpecies
@@ -109,9 +133,10 @@ export function createWildMonster(
   // Wild monster always has +10% higher Max HP than the player's pet
   const maxHp = Math.round(referencePlayerMaxHp * 1.1);
   const baseAtk = 15 + level * 4;
+  const displayName = lang === 'en' ? chosen.nameEn : chosen.name;
 
   return {
-    name: `${chosen.emoji} ${chosen.name}`,
+    name: `${chosen.emoji} ${displayName}`,
     species: chosen.species,
     level,
     hunger: 80,
@@ -128,28 +153,32 @@ export interface SpecialMoveMeta {
   emoji: string;
 }
 
-export function getSpecialMoveInfo(species: BattlePetSpecies): SpecialMoveMeta {
+export function getSpecialMoveInfo(
+  species: BattlePetSpecies,
+  lang: AppLanguage = 'id'
+): SpecialMoveMeta {
+  const isEn = lang === 'en';
   switch (species) {
     case 'cat':
-      return { name: 'Cakar Kilat', emoji: '⚡' };
+      return { name: isEn ? 'Lightning Claw' : 'Cakar Kilat', emoji: '⚡' };
     case 'dog':
-      return { name: 'Gonggongan Sonik', emoji: '🔊' };
+      return { name: isEn ? 'Sonic Bark' : 'Gonggongan Sonik', emoji: '🔊' };
     case 'chick':
-      return { name: 'Angin Topan', emoji: '🌪️' };
+      return { name: isEn ? 'Tempest Wind' : 'Angin Topan', emoji: '🌪️' };
     case 'dragon':
-      return { name: 'Semburan Api', emoji: '🔥' };
+      return { name: isEn ? 'Fire Breath' : 'Semburan Api', emoji: '🔥' };
     case 'wolf':
-      return { name: 'Taring Angin', emoji: '💨' };
+      return { name: isEn ? 'Wind Fang' : 'Taring Angin', emoji: '💨' };
     case 'scorpion':
-      return { name: 'Sengatan Racun', emoji: '☠️' };
+      return { name: isEn ? 'Venom Sting' : 'Sengatan Racun', emoji: '☠️' };
     case 'bat':
-      return { name: 'Gelombang Malam', emoji: '🌙' };
+      return { name: isEn ? 'Night Wave' : 'Gelombang Malam', emoji: '🌙' };
     case 'croc':
-      return { name: 'Rahang Lumpur', emoji: '🌊' };
+      return { name: isEn ? 'Mud Jaws' : 'Rahang Lumpur', emoji: '🌊' };
     case 'gorilla':
-      return { name: 'Hantaman Gempa', emoji: '🪨' };
+      return { name: isEn ? 'Quake Slam' : 'Hantaman Gempa', emoji: '🪨' };
     default:
-      return { name: 'Cakar Bayangan', emoji: '🌑' };
+      return { name: isEn ? 'Shadow Claw' : 'Cakar Bayangan', emoji: '🌑' };
   }
 }
 
@@ -164,6 +193,7 @@ export interface TurnResolutionParams {
   actorUid: string;
   actorSide: 'left' | 'right';
   seq: number;
+  lang?: AppLanguage;
 }
 
 export interface TurnResolutionResult {
@@ -191,7 +221,15 @@ export function resolveBattleTurn(
     actorUid,
     actorSide,
     seq,
+    lang = 'id',
   } = params;
+  const isEn = lang === 'en';
+  const attackerDisplayName = isWildMonsterSpecies(attacker.species)
+    ? getWildMonsterDisplayName(attacker.species, attacker.name, lang)
+    : attacker.name;
+  const defenderDisplayName = isWildMonsterSpecies(defender.species)
+    ? getWildMonsterDisplayName(defender.species, defender.name, lang)
+    : defender.name;
 
   if (action === 'defend') {
     const healAmount = Math.max(1, Math.round(attacker.maxHp * 0.15));
@@ -214,16 +252,18 @@ export function resolveBattleTurn(
         heal: actualHeal,
         isCritical: false,
         wasBlocked: false,
-        moveName: 'Bertahan & Pulih',
+        moveName: isEn ? 'Defend & Heal' : 'Bertahan & Pulih',
         seq,
       },
-      logText: `${attacker.name} memasang perisai 🛡️ & memulihkan +${actualHeal} HP!`,
+      logText: isEn
+        ? `${attackerDisplayName} raised a shield 🛡️ & healed +${actualHeal} HP!`
+        : `${attackerDisplayName} memasang perisai 🛡️ & memulihkan +${actualHeal} HP!`,
       attackerWon: false,
     };
   }
 
   if (action === 'special') {
-    const move = getSpecialMoveInfo(attacker.species);
+    const move = getSpecialMoveInfo(attacker.species, lang);
     let rawDamage = attacker.effectiveAtk * 1.6;
     if (defenderDefending) {
       rawDamage *= 0.5;
@@ -250,8 +290,12 @@ export function resolveBattleTurn(
         seq,
       },
       logText: defenderDefending
-        ? `${attacker.name} memakai ${move.name} ${move.emoji}! Perisai ${defender.name} menahan separuh serangan (-${damage} HP).`
-        : `${attacker.name} melancarkan ${move.name} ${move.emoji} ke ${defender.name} (-${damage} HP)!`,
+        ? isEn
+          ? `${attackerDisplayName} used ${move.name} ${move.emoji}! ${defenderDisplayName}'s shield blocked half the hit (-${damage} HP).`
+          : `${attackerDisplayName} memakai ${move.name} ${move.emoji}! Perisai ${defenderDisplayName} menahan separuh serangan (-${damage} HP).`
+        : isEn
+          ? `${attackerDisplayName} unleashed ${move.name} ${move.emoji} on ${defenderDisplayName} (-${damage} HP)!`
+          : `${attackerDisplayName} melancarkan ${move.name} ${move.emoji} ke ${defenderDisplayName} (-${damage} HP)!`,
       attackerWon: nextDefenderHp <= 0,
     };
   }
@@ -283,12 +327,16 @@ export function resolveBattleTurn(
       heal: 0,
       isCritical,
       wasBlocked: defenderDefending,
-      moveName: 'Serang Biasa',
+      moveName: isEn ? 'Standard Attack' : 'Serang Biasa',
       seq,
     },
-    logText: `${attacker.name} menyerang ${defender.name}${
-      isCritical ? ' (CRITICAL!)' : ''
-    }${defenderDefending ? ' meski ditahan perisai' : ''} (-${damage} HP)!`,
+    logText: isEn
+      ? `${attackerDisplayName} attacked ${defenderDisplayName}${
+          isCritical ? ' (CRITICAL!)' : ''
+        }${defenderDefending ? ' through shield' : ''} (-${damage} HP)!`
+      : `${attackerDisplayName} menyerang ${defenderDisplayName}${
+          isCritical ? ' (CRITICAL!)' : ''
+        }${defenderDefending ? ' meski ditahan perisai' : ''} (-${damage} HP)!`,
     attackerWon: nextDefenderHp <= 0,
   };
 }

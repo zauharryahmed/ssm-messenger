@@ -129,7 +129,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
   const otherUid =
     activeChat?.participants.find((uid) => uid !== currentUser.uid) || '';
   const fallbackContact = activeChat?.participantDetails?.[otherUid] || {
-    displayName: 'Kontak SSM',
+    displayName: t.contactFallbackName,
     pin: '',
     avatarColor: '#008069',
     about: '',
@@ -452,7 +452,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
               className="px-4 py-2.5 rounded-xl border border-[#D1D7DB] bg-white hover:bg-[#F0F2F5] text-[#111B21] text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer min-h-[44px] whitespace-nowrap"
             >
               <QrCode className="w-4 h-4 text-[#008069]" />
-              <span>Lihat PIN &amp; QR Saya</span>
+              <span>{t.viewMyPinQr}</span>
             </button>
           </div>
         </div>
@@ -586,7 +586,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
       message.senderId === currentUser.uid ? currentUser.displayName : displayContactName;
     let preview = message.text;
     if (message.type === 'image') {
-      preview = message.text ? `📷 ${message.text}` : '📷 Foto';
+      preview = message.text ? `📷 ${message.text}` : t.photoLabel;
     } else if (message.type === 'location') {
       preview = `📍 ${t.msgSharedLocation}`;
     }
@@ -861,7 +861,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
                     <>
                       <div className="w-full py-2 px-4 rounded-xl bg-[#D9FDD3] text-[#005C4B] border border-[#008069]/30 text-xs font-semibold flex items-center justify-center gap-2">
                         <Check className="w-4 h-4 shrink-0" />
-                        <span>Sudah Berteman</span>
+                        <span>{t.alreadyFriends}</span>
                       </div>
                       <button
                         type="button"
@@ -879,7 +879,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
                         className="w-full py-2.5 px-4 rounded-xl border border-red-200 bg-red-50 hover:bg-red-100 disabled:opacity-60 text-red-700 text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
                       >
                         <span>
-                          {friendActionLoading ? 'Menghapus...' : 'Hapus dari Teman'}
+                          {friendActionLoading ? t.deleting : t.removeFromFriends}
                         </span>
                       </button>
                     </>
@@ -902,8 +902,8 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
                       <Check className="w-4 h-4 shrink-0" />
                       <span>
                         {friendActionLoading
-                          ? 'Memproses...'
-                          : 'Terima Permintaan Teman'}
+                          ? t.processing
+                          : t.acceptFriendRequestBtn}
                       </span>
                     </button>
                   ) : outgoingReq ? (
@@ -913,7 +913,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
                       className="w-full py-2.5 px-4 rounded-xl bg-[#F0F2F5] text-[#54656F] border border-[#D1D7DB] text-xs font-semibold flex items-center justify-center gap-2 cursor-not-allowed"
                     >
                       <Clock className="w-4 h-4 shrink-0" />
-                      <span>Permintaan Terkirim (Pending)</span>
+                      <span>{t.friendRequestPending}</span>
                     </button>
                   ) : (
                     <button
@@ -940,7 +940,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
                     >
                       <UserPlus className="w-4 h-4" />
                       <span>
-                        {friendActionLoading ? 'Mengirim...' : 'Tambahkan Teman'}
+                        {friendActionLoading ? t.sendingRequest : t.addFriendBtn}
                       </span>
                     </button>
                   )}

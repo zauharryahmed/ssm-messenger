@@ -341,7 +341,8 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({
                   </button>
                 </div>
                 <p className="mt-1.5 text-xs text-[#667781]">
-                  PIN SSM Anda tersedia di menu <span className="font-semibold text-[#111B21]">Profil &amp; QR</span>.
+                  {t.pinLocationHintPrefix}{' '}
+                  <span className="font-semibold text-[#111B21]">{t.pinLocationHintBold}</span>.
                 </p>
               </div>
             </form>
@@ -436,7 +437,7 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({
                       className="py-2.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 bg-[#D9FDD3] text-[#005C4B] border border-[#008069]/30 cursor-default min-h-[42px]"
                     >
                       <Check className="w-4 h-4 shrink-0" />
-                      <span>Sudah Berteman</span>
+                      <span>{t.alreadyFriends}</span>
                     </button>
                   ) : incomingReq ? (
                     <button
@@ -450,7 +451,7 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({
                           setErrorMsg(
                             err instanceof Error
                               ? err.message
-                              : 'Gagal menerima permintaan teman.'
+                              : t.errAcceptFriendFailed
                           );
                         } finally {
                           setAddingFriend(false);
@@ -461,7 +462,7 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({
                     >
                       <Check className="w-4 h-4 shrink-0" />
                       <span>
-                        {addingFriend ? 'Memproses...' : 'Terima Permintaan Teman'}
+                        {addingFriend ? t.processing : t.acceptFriendRequestBtn}
                       </span>
                     </button>
                   ) : outgoingReq ? (
@@ -471,7 +472,7 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({
                       className="py-2.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 bg-[#F0F2F5] text-[#54656F] border border-[#D1D7DB] cursor-not-allowed min-h-[42px]"
                     >
                       <Clock className="w-4 h-4 shrink-0" />
-                      <span>Permintaan Terkirim (Pending)</span>
+                      <span>{t.friendRequestPending}</span>
                     </button>
                   ) : (
                     <button
@@ -492,7 +493,7 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({
                           setErrorMsg(
                             err instanceof Error
                               ? err.message
-                              : 'Gagal mengirim permintaan teman.'
+                              : t.errSendFriendFailed
                           );
                         } finally {
                           setAddingFriend(false);
@@ -502,7 +503,7 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({
                       className="py-2.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer min-h-[42px] bg-white border border-[#008069] text-[#008069] hover:bg-[#008069]/8"
                     >
                       <UserPlus className="w-4 h-4 shrink-0" />
-                      <span>{addingFriend ? 'Mengirim...' : 'Tambahkan Teman'}</span>
+                      <span>{addingFriend ? t.sendingRequest : t.addFriendBtn}</span>
                     </button>
                   )}
 

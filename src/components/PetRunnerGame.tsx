@@ -326,7 +326,7 @@ export const PetRunnerGame: React.FC<PetRunnerGameProps> = ({
             triggerJump();
           }
         }}
-        aria-label="Arena Lari Rintangan, ketuk untuk melompat"
+        aria-label={t.runnerStageAria}
         className="relative rounded-2xl overflow-hidden border border-[#E6ECE9] bg-gradient-to-b from-[#BAE6FD] via-[#E0F2FE] to-[#DCFCE7] select-none cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#008069]"
       >
         <svg viewBox="0 0 360 185" className="w-full h-auto block" aria-hidden="true">

@@ -40,13 +40,17 @@ interface ProfileDrawerProps {
   onAccountDeleted: () => void;
 }
 
-function compressImageToDataUrl(file: File, maxSize = 240): Promise<string> {
+function compressImageToDataUrl(
+  file: File,
+  errors: { readErr: string; invalidErr: string; canvasErr: string },
+  maxSize = 240
+): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Gagal membaca file gambar.'));
+    reader.onerror = () => reject(new Error(errors.readErr));
     reader.onload = () => {
       const img = new Image();
-      img.onerror = () => reject(new Error('Format gambar tidak valid.'));
+      img.onerror = () => reject(new Error(errors.invalidErr));
       img.onload = () => {
         const canvas = document.createElement('canvas');
         let { width, height } = img;
@@ -65,7 +69,7 @@ function compressImageToDataUrl(file: File, maxSize = 240): Promise<string> {
         canvas.height = height;
         const ctx = canvas.getContext('2d');
         if (!ctx) {
-          reject(new Error('Canvas tidak didukung browser.'));
+          reject(new Error(errors.canvasErr));
           return;
         }
         ctx.drawImage(img, 0, 0, width, height);
@@ -163,7 +167,11 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
     setStatusMessage(null);
 
     try {
-      const compressedDataUrl = await compressImageToDataUrl(file);
+      const compressedDataUrl = await compressImageToDataUrl(file, {
+        readErr: t.errReadImageFile,
+        invalidErr: t.errInvalidImageFormat,
+        canvasErr: t.errCanvasUnsupported,
+      });
       await updateProfilePhoto(user.uid, user.pin, compressedDataUrl);
       onProfileUpdated({ photoURL: compressedDataUrl });
       setStatusMessage(t.photoUpdatedSuccess);

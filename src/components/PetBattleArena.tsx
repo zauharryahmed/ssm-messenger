@@ -7,7 +7,12 @@ import type {
   PetBattleLastAction,
   PetSpecies,
 } from '../types/chat';
-import { getSpecialMoveInfo, isWildMonsterSpecies } from '../utils/petBattleUtils';
+import { useTranslation } from '../i18n/LanguageContext';
+import {
+  getSpecialMoveInfo,
+  getWildMonsterDisplayName,
+  isWildMonsterSpecies,
+} from '../utils/petBattleUtils';
 import { getPetTimeOfDayInfo } from '../utils/petUtils';
 import { playGameTone, type GameSoundType } from '../utils/ticTacToeUtils';
 import { BattleArenaBackground, PetBattleVfxOverlay } from './PetBattleVfx';
@@ -93,20 +98,24 @@ export const PetBattleArena: React.FC<PetBattleArenaProps> = ({
   lastLog,
   submitting = false,
   rematchDisabled = false,
-  rematchLabel = 'Main Lagi',
+  rematchLabel,
   isSoundEnabled,
   onAction,
   onRematch,
   onExit,
 }) => {
+  const { t, language } = useTranslation();
   const [animatingAction, setAnimatingAction] = useState<PetBattleLastAction | null>(null);
   const [lungeSide, setLungeSide] = useState<'left' | 'right' | null>(null);
   const [hitSide, setHitSide] = useState<'left' | 'right' | null>(null);
   const lastSeqRef = useRef<number>(0);
   const animTimerRef = useRef<number | null>(null);
 
-  const timeInfo = getPetTimeOfDayInfo();
-  const specialMove = getSpecialMoveInfo(leftPet.species);
+  const timeInfo = getPetTimeOfDayInfo(new Date(), language);
+  const specialMove = getSpecialMoveInfo(leftPet.species, language);
+  const displayRightPetName = isWildMonsterSpecies(rightPet.species)
+    ? getWildMonsterDisplayName(rightPet.species, rightPet.name, language)
+    : rightPet.name;
 
   useEffect(() => {
     if (!lastAction || lastAction.seq === 0) {
@@ -167,17 +176,17 @@ export const PetBattleArena: React.FC<PetBattleArenaProps> = ({
 
   let statusText = '';
   if (isFinishedByExit) {
-    statusText = `${rightOwnerLabel} meninggalkan arena duel`;
+    statusText = t.petBattleOpponentLeft.replace('{name}', rightOwnerLabel);
   } else if (isFinished) {
     statusText = didIWin
-      ? `${leftPet.name} Menang Duel! 🏆`
-      : `${rightPet.name} Mengungguli Duel!`;
+      ? t.petBattlePetWonStatus.replace('{name}', leftPet.name)
+      : t.petBattlePetAheadStatus.replace('{name}', displayRightPetName);
   } else if (isBotThinking) {
-    statusText = `${rightPet.name} sedang bersiap menyerang...`;
+    statusText = t.petBattleEnemyPreparing.replace('{name}', displayRightPetName);
   } else if (isMyTurn) {
-    statusText = `Giliran ${leftPet.name} — Pilih Aksi!`;
+    statusText = t.petBattleYourPetTurn.replace('{name}', leftPet.name);
   } else {
-    statusText = `Menunggu giliran ${rightOwnerLabel}...`;
+    statusText = t.petBattleWaitingOpponent.replace('{name}', rightOwnerLabel);
   }
 
   const canAct = !isFinished && !isFinishedByExit && isMyTurn && !isBotThinking && !submitting;
@@ -194,7 +203,7 @@ export const PetBattleArena: React.FC<PetBattleArenaProps> = ({
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#54656F] hover:text-[#111B21] cursor-pointer whitespace-nowrap shrink-0 min-h-[32px]"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>{mode === 'bot' ? 'Lobby' : 'Keluar'}</span>
+          <span>{mode === 'bot' ? t.lobbyTitle : t.exit}</span>
         </button>
 
         <span
@@ -228,7 +237,7 @@ export const PetBattleArena: React.FC<PetBattleArenaProps> = ({
                     {leftPet.name}
                   </span>
                   {leftDefending && (
-                    <span title="Bertahan (-50% Damage)" aria-label="Bertahan">
+                    <span title={t.petBattleDefendingTitle} aria-label={t.petBattleDefendingAria}>
                       🛡️
                     </span>
                   )}
@@ -241,7 +250,7 @@ export const PetBattleArena: React.FC<PetBattleArenaProps> = ({
               {(leftPet.isFitBonus || (leftPet.critBuffPct ?? 0) > 0) && (
                 <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold leading-tight">
                   {leftPet.isFitBonus && (
-                    <span className="text-amber-700">Bugar! +15% ATK 🔥</span>
+                    <span className="text-amber-700">{t.petFitBonusBadge}</span>
                   )}
                   {(leftPet.critBuffPct ?? 0) > 0 && (
                     <span className="text-emerald-700">+{leftPet.critBuffPct}% Crit ⚡</span>
@@ -275,19 +284,19 @@ export const PetBattleArena: React.FC<PetBattleArenaProps> = ({
                 </span>
                 <div className="flex items-center gap-1 min-w-0 justify-end">
                   {rightDefending && (
-                    <span title="Bertahan (-50% Damage)" aria-label="Bertahan">
+                    <span title={t.petBattleDefendingTitle} aria-label={t.petBattleDefendingAria}>
                       🛡️
                     </span>
                   )}
                   <span className="text-xs font-bold text-[#111B21] truncate">
-                    {rightPet.name}
+                    {displayRightPetName}
                   </span>
                 </div>
               </div>
 
               {rightPet.isFitBonus && (
                 <p className="text-[10px] font-bold text-amber-700 leading-tight">
-                  Bugar! +15% ATK 🔥
+                  {t.petFitBonusBadge}
                 </p>
               )}
 
@@ -379,7 +388,7 @@ export const PetBattleArena: React.FC<PetBattleArenaProps> = ({
 
       {/* Battle Log Strip */}
       <div className="rounded-xl bg-[#F8FAFB] border border-[#E6ECE9] px-3.5 py-2.5 text-xs font-medium text-[#3B4A54] text-center leading-relaxed min-h-[40px] flex items-center justify-center">
-        {lastLog || 'Pertarungan dimulai! Pilih serangan pertamamu.'}
+        {lastLog || t.petBattleDefaultLog}
       </div>
 
       {/* Turn Controls or End-of-Duel Controls */}
@@ -395,10 +404,10 @@ export const PetBattleArena: React.FC<PetBattleArenaProps> = ({
             }`}
           >
             {isFinishedByExit
-              ? `${rightOwnerLabel} keluar dari pertarungan`
+              ? t.petBattleOpponentExitedBanner.replace('{name}', rightOwnerLabel)
               : didIWin
-                ? `🎉 ${leftPet.name} Menang! Hebat sekali!`
-                : `Yah, ${leftPet.name} kalah kali ini. Coba lagi!`}
+                ? t.petBattleWonBanner.replace('{name}', leftPet.name)
+                : t.petBattleLostBanner.replace('{name}', leftPet.name)}
           </div>
 
           <div className="flex items-center justify-center gap-3">
@@ -410,7 +419,7 @@ export const PetBattleArena: React.FC<PetBattleArenaProps> = ({
                 className="flex-1 py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] disabled:bg-[#E2E8F0] disabled:text-[#667781] text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:cursor-not-allowed whitespace-nowrap"
               >
                 <RotateCcw className="w-4 h-4 shrink-0" />
-                <span>{rematchLabel}</span>
+                <span>{rematchLabel ?? t.rematch}</span>
               </button>
             )}
             <button
@@ -421,7 +430,7 @@ export const PetBattleArena: React.FC<PetBattleArenaProps> = ({
                 !isFinishedByExit ? 'flex-1' : 'w-full'
               } py-2.5 px-4 rounded-xl border border-[#D1D7DB] bg-white hover:bg-[#F0F2F5] disabled:opacity-60 text-[#111B21] text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap`}
             >
-              <span>{isFinishedByExit ? 'Kembali ke Lobby' : 'Keluar'}</span>
+              <span>{isFinishedByExit ? t.backToLobby : t.exit}</span>
             </button>
           </div>
         </div>
@@ -436,7 +445,7 @@ export const PetBattleArena: React.FC<PetBattleArenaProps> = ({
           >
             <Swords className="w-4 h-4 shrink-0" />
             <span className="text-[11px] font-bold leading-tight text-center">
-              Serang Biasa
+              {t.standardAttack}
             </span>
           </button>
 
@@ -450,7 +459,7 @@ export const PetBattleArena: React.FC<PetBattleArenaProps> = ({
             <Zap className="w-4 h-4 shrink-0" />
             <span className="text-[11px] font-bold leading-tight text-center">
               {specialLocked
-                ? `Cooldown (${leftCooldown})`
+                ? t.petBattleSpecialCooldown.replace('{n}', String(leftCooldown))
                 : `${specialMove.name} ${specialMove.emoji}`}
             </span>
           </button>
@@ -464,7 +473,7 @@ export const PetBattleArena: React.FC<PetBattleArenaProps> = ({
           >
             <Shield className="w-4 h-4 shrink-0" />
             <span className="text-[11px] font-bold leading-tight text-center">
-              Bertahan & Pulih
+              {t.defendHeal}
             </span>
           </button>
         </div>

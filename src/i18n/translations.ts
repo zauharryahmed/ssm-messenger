@@ -392,6 +392,326 @@ export interface Translations {
   msgSentStatus: string;
   notifNewMessageTitle: string;
   notifNewMessageBody: string;
+
+  // Sidebar, ChatWindow, AddContact, ProfileDrawer extras, App banners
+  youLabel: string;
+  chatBtn: string;
+  openingBtn: string;
+  openGameArenaAria: string;
+  openGameArenaTitle: string;
+  pendingGameInvitesAria: string;
+  pendingPetInvitesAria: string;
+  petNeedsAttentionAria: string;
+  myPetLabel: string;
+  myPetWithName: string;
+  nearbyUsersAria: string;
+  nearbyUsersTitle: string;
+  searchFriendsPlaceholder: string;
+  tabChatsCount: string;
+  tabFriendsCount: string;
+  contactFallbackName: string;
+  friendRequestsTitle: string;
+  acceptFriendRequestAria: string;
+  declineFriendRequestAria: string;
+  friendsListCount: string;
+  noFriendsFoundTitle: string;
+  noFriendsSavedTitle: string;
+  tryOtherNameOrPin: string;
+  addFriendViaMenuHint: string;
+  removeFriendAria: string;
+  removeFromFriends: string;
+  deleteChatTitle: string;
+  deleteChatConfirmDesc: string;
+  deleting: string;
+  viewMyPinQr: string;
+  photoLabel: string;
+  alreadyFriends: string;
+  acceptFriendRequestBtn: string;
+  friendRequestPending: string;
+  sendingRequest: string;
+  addFriendBtn: string;
+  errAcceptFriendFailed: string;
+  errSendFriendFailed: string;
+  pinLocationHintPrefix: string;
+  pinLocationHintBold: string;
+  errReadImageFile: string;
+  errInvalidImageFormat: string;
+  errCanvasUnsupported: string;
+  inviteBannerPetBattle: string;
+  inviteBannerSnakes: string;
+  inviteBannerTicTacToe: string;
+
+  // Nearby Users Modal
+  nearbyTitle: string;
+  nearbySubtitle: string;
+  nearbyLocationHidden: string;
+  nearbyRadarActiveCoords: string;
+  nearbyDetectingGps: string;
+  nearbyHideTitle: string;
+  nearbyShowTitle: string;
+  nearbyShowBtn: string;
+  nearbyScanBtn: string;
+  nearbyScanning: string;
+  nearbyFetchingGps: string;
+  nearbyEmptyTitle: string;
+  nearbyEmptyDesc: string;
+  nearbyPinHidden: string;
+  nearbyAlreadyFriendsTitle: string;
+  nearbyRequestSentTitle: string;
+  nearbyAddFriendTitle: string;
+  nearbyChatReqSentTitle: string;
+  nearbyPending: string;
+  nearbyOpenChatTitle: string;
+  nearbyAcceptChatTitle: string;
+  nearbySendChatReqTitle: string;
+  nearbyAcceptChatBtn: string;
+  nearbyReqChatBtn: string;
+  nearbyChatReqModalTitle: string;
+  nearbyChatReqModalDescPrefix: string;
+  nearbyChatReqModalDescSuffix: string;
+  nearbyChatReqPlaceholder: string;
+  nearbySendRequestBtn: string;
+  nearbyDefaultGreeting: string;
+  nearbyErrLoadFailed: string;
+  nearbyErrHideFailed: string;
+  nearbyErrAcceptChat: string;
+  nearbyErrChatAlreadySent: string;
+  nearbyErrSendChat: string;
+  nearbyErrFriendReq: string;
+
+  // Game Hub & Snakes and Ladders extras
+  gameSoundOnTitle: string;
+  gameSoundOffTitle: string;
+  gameSoundMuteAria: string;
+  gameSoundUnmuteAria: string;
+  gameArenaCloseAria: string;
+  gameArenaHeaderTemplate: string;
+  gameSoloModeTemplate: string;
+  gameSnakesSoloTitle: string;
+  gameCoinRewardToast: string;
+  gameErrSendInvite: string;
+  gameErrCancelInvite: string;
+  gameErrAcceptInvite: string;
+  gameErrDeclineInvite: string;
+  gameErrSendMove: string;
+  gameErrRematch: string;
+  gameErrExitArena: string;
+  gameOpponentLeft: string;
+  gameOpponentWon: string;
+  gameYourTurnSymbol: string;
+  gameOpponentTurn: string;
+  gameBotTurn: string;
+  gamePlayerX: string;
+  gamePlayerO: string;
+  gameBoardCellAria: string;
+  gameBoardCellEmpty: string;
+  gameScoreWin: string;
+  gameScoreDraw: string;
+  gameScoreLose: string;
+  memoryWrongProgress: string;
+  memoryPairsProgress: string;
+  memoryMatchHint: string;
+  memoryCardOpenAria: string;
+  memoryCardClosedAria: string;
+  memoryRetryLevel: string;
+  memoryNextLevel: string;
+  memoryRestartLevel1: string;
+  gameIncomingInvitesCount: string;
+  gameSnakesSubTitle: string;
+  gameTttSubTitle: string;
+  gameWaitingInvite: string;
+  gameCancelInviteBtn: string;
+  gameSec1Title: string;
+  gameSnakesVsBotTitle: string;
+  gameSnakesVsBotDesc: string;
+  gamePlaySnakesVsBotBtn: string;
+  gameSec2Title: string;
+  gameVsBotSoloTitle: string;
+  gameVsBotSoloDesc: string;
+  gameDiffEasy: string;
+  gameDiffHard: string;
+  gameStartPlayBtn: string;
+  gameMultiSectionTitle: string;
+  gameMultiSectionDesc: string;
+  gameModeSnakesChip: string;
+  gameModeTttChip: string;
+  gameNoOnlineFriends: string;
+  gameWaitingStatus: string;
+  gameInvitingStatus: string;
+  gameInvitePlayBtn: string;
+  gameSec3Title: string;
+  gameMemoryCardTitle: string;
+  gameMemoryCardDesc: string;
+  gameStartMemoryBtn: string;
+  slDiceAriaVal: string;
+  slDiceAriaReady: string;
+  slCellLabel: string;
+  slStartHint: string;
+  slMultiStartHint: string;
+  slMultiYouWon: string;
+  slYourTurnRoll: string;
+  slWaitingRoll: string;
+  slRollingDice: string;
+  slBotMoving: string;
+  slYouPos: string;
+  slBotPos: string;
+  slSoloWon: string;
+  slSoloBotWon: string;
+  slYourTurnP1: string;
+  slBotTurnBanner: string;
+  slRolledDice: string;
+  slBouncedTo: string;
+  slClimbedLadder: string;
+  slBittenSnake: string;
+
+  // My Pet & Battle Arena extras
+  petCoinsDisplay: string;
+  petSoundMuteAria: string;
+  petSoundUnmuteAria: string;
+  petCloseAria: string;
+  petNavAria: string;
+  petIncomingBanner: string;
+  petViewBtn: string;
+  petExpeditionBadge: string;
+  petSwitchHabitatAria: string;
+  petSwitchHabitatTitle: string;
+  petSadBubble: string;
+  petHungryFullBubble: string;
+  petFedBubble: string;
+  petHappyFullBubble: string;
+  petPlayedBubble: string;
+  petStatHunger: string;
+  petStatHappiness: string;
+  petFeedTitleFull: string;
+  petFeedTitleGain: string;
+  petFeedBtnFull: string;
+  petFeedBtnAction: string;
+  petPlayTitleFull: string;
+  petPlayTitleGain: string;
+  petPlayBtnFull: string;
+  petPlayBtnAction: string;
+  petExpTitle: string;
+  petExpSchedule: string;
+  petExpUsedToday: string;
+  petExpClaimBtn: string;
+  petExpRunningLabel: string;
+  petExpOpensMorning: string;
+  petExpQuotaFull: string;
+  petExpSessionDoneMorning: string;
+  petExpSessionDoneAfternoon: string;
+  petExpStartBtn: string;
+  petExpStartedBubble: string;
+  petExpReturnedBubble: string;
+  petExpClaimToast: string;
+  petExpClaimLevelUpToast: string;
+  petShopBtn: string;
+  petCustomizeBtn: string;
+  petCritBuffActive: string;
+  petNextBattleLabel: string;
+  petTrainHeader: string;
+  petRunnerCardTitle: string;
+  petRunnerCardDescPrefix: string;
+  petRunnerCardReward: string;
+  petRunnerQuotaFull: string;
+  petRunnerStartBtn: string;
+  petTimingCardTitle: string;
+  petTimingCardDescPrefix: string;
+  petTimingCardReward: string;
+  petTimingQuotaFull: string;
+  petTimingStartBtn: string;
+  petCooldownLabel: string;
+  petMissionsSectionTitle: string;
+  petMissionsResetHint: string;
+  petMissionRewardLine: string;
+  petMissionProgressBtn: string;
+  petMissionClaimIconBtn: string;
+  petBonusClaimedBtn: string;
+  petBonusClaimBtn: string;
+  petRunnerDoneToast: string;
+  petRunnerLevelUpToast: string;
+  petTimingDoneToast: string;
+  petTimingLevelUpToast: string;
+  petMissionClaimedToast: string;
+  petMissionClaimedLevelUpToast: string;
+  petBonusClaimedToast: string;
+  petBonusClaimedLevelUpToast: string;
+  petBattleHubTitle: string;
+  petDailyMonsterCounter: string;
+  petIncomingDuelCount: string;
+  petIncomingDuelFrom: string;
+  petIncomingDuelReward: string;
+  petOutgoingDuelWaiting: string;
+  petWildMonsterCardTitle: string;
+  petFitBonusBadge: string;
+  petWildMonsterRulePrefix: string;
+  petWildMonsterRuleReward: string;
+  petWildMonsterRuleLimit: string;
+  petWildMonsterRemainingBtn: string;
+  petWildMonsterEmptyBtn: string;
+  petWildMonsterQuotaErr: string;
+  petInviteFriendTitle: string;
+  petInviteFriendDescPrefix: string;
+  petInviteFriendDescReward: string;
+  petNoOnlineFriends: string;
+  petInviteDuelBtn: string;
+  petBattleRewardToast: string;
+  petBattleRewardLevelUpToast: string;
+  petMonsterAppeared: string;
+  petDuelStarted: string;
+  petWildMonsterOwner: string;
+  petRematchCount: string;
+  petRematchQuotaEmpty: string;
+  petErrSendDuel: string;
+  petErrCancelDuel: string;
+  petErrAcceptDuel: string;
+  petErrDeclineDuel: string;
+  petErrSendBattleAction: string;
+  petErrRematchDuel: string;
+  petErrExitDuel: string;
+  petFriendsRefreshAria: string;
+  petFriendsPetHint: string;
+  petHeartBubble: string;
+  petGreetToast: string;
+  petGreetLevelUpToast: string;
+  petGreetBanner: string;
+  petNoFriendsDesc: string;
+  petVisitActionBtn: string;
+  petVisitingBtn: string;
+  petNoPetBtn: string;
+  petNoPetToast: string;
+  petShopCloseAria: string;
+  petShopWearing: string;
+  petShopNotWearing: string;
+  petShopPreviewHint: string;
+  petShopPrice: string;
+  petShopUnequipBtn: string;
+  petShopEquipBtn: string;
+  petShopBuyBtn: string;
+  petShopNotEnoughCoins: string;
+  petShopUnequippedBubble: string;
+  petShopEquippedBubble: string;
+  petShopBoughtBubble: string;
+  petShopBoughtToast: string;
+  petCustomizeHeader: string;
+  petCustomizeCloseAria: string;
+  petCustomizeNameLabel: string;
+  petCustomizeNamePlaceholder: string;
+  petCustomizeSpeciesLabel: string;
+  petCustomizeSavedBubble: string;
+  petBattleDefendingTitle: string;
+  petBattleDefendingAria: string;
+  petBattleOpponentLeft: string;
+  petBattlePetWonStatus: string;
+  petBattlePetAheadStatus: string;
+  petBattleEnemyPreparing: string;
+  petBattleYourPetTurn: string;
+  petBattleWaitingOpponent: string;
+  petBattleDefaultLog: string;
+  petBattleOpponentExitedBanner: string;
+  petBattleWonBanner: string;
+  petBattleLostBanner: string;
+  petBattleSpecialCooldown: string;
+  runnerStageAria: string;
 }
 
 const id: Translations = {
@@ -799,6 +1119,328 @@ const id: Translations = {
   timingFocusBtn: 'Fokus Jurus! (Ketuk / Spasi)',
   timingRetry: 'Coba Lagi',
   timingBackToMission: 'Kembali ke Latihan & Misi',
+
+  youLabel: 'Kamu',
+  chatBtn: 'Chat',
+  openingBtn: 'Membuka...',
+  openGameArenaAria: 'Arena Game SSM',
+  openGameArenaTitle: 'Arena Game',
+  pendingGameInvitesAria: '{n} undangan game masuk',
+  pendingPetInvitesAria: '{n} undangan Adu Pet masuk',
+  petNeedsAttentionAria: 'My Pet butuh perhatian',
+  myPetLabel: 'My Pet',
+  myPetWithName: 'My Pet: {name}',
+  nearbyUsersAria: 'User Sekitar (Radius 25 KM)',
+  nearbyUsersTitle: 'User Sekitar (25 KM)',
+  searchFriendsPlaceholder: 'Cari teman tersimpan...',
+  tabChatsCount: 'Chats ({n})',
+  tabFriendsCount: 'Friends ({n})',
+  contactFallbackName: 'Kontak SSM',
+  friendRequestsTitle: 'Permintaan Pertemanan',
+  acceptFriendRequestAria: 'Terima permintaan teman',
+  declineFriendRequestAria: 'Tolak permintaan teman',
+  friendsListCount: 'Daftar Teman ({n})',
+  noFriendsFoundTitle: 'Teman tidak ditemukan',
+  noFriendsSavedTitle: 'Belum ada teman tersimpan',
+  tryOtherNameOrPin: 'Coba cari dengan nama atau PIN lain.',
+  addFriendViaMenuHint: 'Tambahkan teman melalui menu Tambah Kontak dengan PIN atau scan QR.',
+  removeFriendAria: 'Hapus {name} dari teman',
+  removeFromFriends: 'Hapus dari Teman',
+  deleteChatTitle: 'Hapus Chat',
+  deleteChatConfirmDesc:
+    'Apakah Anda yakin ingin menghapus riwayat obrolan ini dari perangkat Anda? Obrolan di perangkat lawan bicara akan tetap utuh.',
+  deleting: 'Menghapus...',
+  viewMyPinQr: 'Lihat PIN & QR Saya',
+  photoLabel: '📷 Foto',
+  alreadyFriends: 'Sudah Berteman',
+  acceptFriendRequestBtn: 'Terima Permintaan Teman',
+  friendRequestPending: 'Permintaan Terkirim (Pending)',
+  sendingRequest: 'Mengirim...',
+  addFriendBtn: 'Tambahkan Teman',
+  errAcceptFriendFailed: 'Gagal menerima permintaan teman.',
+  errSendFriendFailed: 'Gagal mengirim permintaan teman.',
+  pinLocationHintPrefix: 'PIN SSM Anda tersedia di menu',
+  pinLocationHintBold: 'Profil & QR',
+  errReadImageFile: 'Gagal membaca file gambar.',
+  errInvalidImageFormat: 'Format gambar tidak valid.',
+  errCanvasUnsupported: 'Canvas tidak didukung browser.',
+  inviteBannerPetBattle: 'Undangan Adu Pet dari {name}',
+  inviteBannerSnakes: 'Undangan Ular Tangga dari {name}',
+  inviteBannerTicTacToe: 'Undangan Bermain Tic-Tac-Toe dari {name}',
+
+  nearbyTitle: 'User Sekitar (25 KM)',
+  nearbySubtitle: 'Temukan pengguna SSM di sekitar Anda',
+  nearbyLocationHidden: 'Lokasi disembunyikan dari radar',
+  nearbyRadarActiveCoords: 'Radar aktif ({lat}, {lng})',
+  nearbyDetectingGps: 'Mendeteksi lokasi GPS...',
+  nearbyHideTitle: 'Sembunyikan lokasi saya dari radar',
+  nearbyShowTitle: 'Tampilkan lokasi saya di radar',
+  nearbyShowBtn: 'Tampilkan',
+  nearbyScanBtn: 'Pindai',
+  nearbyScanning: 'Memindai pengguna dalam radius 25 KM...',
+  nearbyFetchingGps: 'Mengambil koordinat GPS perangkat',
+  nearbyEmptyTitle: 'Tidak ada pengguna ditemukan dalam 25 KM',
+  nearbyEmptyDesc:
+    'Pengguna lain akan muncul di sini setelah membuka User Sekitar dan mengaktifkan lokasi.',
+  nearbyPinHidden: 'PIN tersembunyi',
+  nearbyAlreadyFriendsTitle: 'Sudah Berteman',
+  nearbyRequestSentTitle: 'Permintaan Terkirim',
+  nearbyAddFriendTitle: 'Tambahkan Teman',
+  nearbyChatReqSentTitle: 'Permintaan Chat Terkirim',
+  nearbyPending: 'Menunggu',
+  nearbyOpenChatTitle: 'Buka Obrolan',
+  nearbyAcceptChatTitle: 'Terima Permintaan Chat',
+  nearbySendChatReqTitle: 'Kirim Permintaan Chat',
+  nearbyAcceptChatBtn: 'Terima Chat',
+  nearbyReqChatBtn: 'Minta Chat',
+  nearbyChatReqModalTitle: 'Permintaan Chat ke {name}',
+  nearbyChatReqModalDescPrefix:
+    'Karena kalian belum berteman, kirim permintaan chat terlebih dahulu. Obrolan akan terbuka setelah',
+  nearbyChatReqModalDescSuffix: 'menerimanya.',
+  nearbyChatReqPlaceholder: 'Tulis sapaan singkat...',
+  nearbySendRequestBtn: 'Kirim Permintaan',
+  nearbyDefaultGreeting: 'Hai {name}, boleh kita chat di SSM?',
+  nearbyErrLoadFailed: 'Gagal memuat pengguna sekitar.',
+  nearbyErrHideFailed: 'Gagal menyembunyikan lokasi.',
+  nearbyErrAcceptChat: 'Gagal menerima permintaan chat.',
+  nearbyErrChatAlreadySent: 'Permintaan chat sudah dikirim. Menunggu persetujuan.',
+  nearbyErrSendChat: 'Gagal mengirim permintaan chat.',
+  nearbyErrFriendReq: 'Gagal memproses permintaan teman.',
+
+  gameSoundOnTitle: 'Suara Aktif',
+  gameSoundOffTitle: 'Suara Mati',
+  gameSoundMuteAria: 'Matikan suara game',
+  gameSoundUnmuteAria: 'Nyalakan suara game',
+  gameArenaCloseAria: 'Tutup Arena Game',
+  gameArenaHeaderTemplate: 'Arena {name}',
+  gameSoloModeTemplate: '{name} Solo',
+  gameSnakesSoloTitle: 'Ular Tangga (100 Kotak)',
+  gameCoinRewardToast: '+{coins} Koin untuk {pet}!',
+  gameErrSendInvite: 'Gagal mengirim undangan.',
+  gameErrCancelInvite: 'Gagal membatalkan undangan.',
+  gameErrAcceptInvite: 'Gagal menerima undangan.',
+  gameErrDeclineInvite: 'Gagal menolak undangan.',
+  gameErrSendMove: 'Gagal mengirim langkah.',
+  gameErrRematch: 'Gagal memulai ulang.',
+  gameErrExitArena: 'Gagal keluar dari arena.',
+  gameOpponentLeft: '{name} telah keluar dari permainan',
+  gameOpponentWon: '{name} Menang!',
+  gameYourTurnSymbol: 'Giliran Kamu ({symbol})',
+  gameOpponentTurn: 'Giliran {name}',
+  gameBotTurn: '{bot} sedang melangkah...',
+  gamePlayerX: 'Pemain X',
+  gamePlayerO: 'Pemain O',
+  gameBoardCellAria: 'Kotak {n}: {val}',
+  gameBoardCellEmpty: 'Kosong',
+  gameScoreWin: 'Menang {n}',
+  gameScoreDraw: 'Seri {n}',
+  gameScoreLose: 'Kalah {n}',
+  memoryWrongProgress: 'Salah: {wrong} / {max}',
+  memoryPairsProgress: '{matched} / {total} Pasang',
+  memoryMatchHint: 'Cocokkan {total} pasang gambar (maks. {max} kali salah)',
+  memoryCardOpenAria: 'Kartu {n}: {symbol}',
+  memoryCardClosedAria: 'Kartu {n}: Tertutup',
+  memoryRetryLevel: 'Ulangi Level Ini',
+  memoryNextLevel: 'Lanjut Level Berikutnya',
+  memoryRestartLevel1: 'Main Ulang dari Level 1',
+  gameIncomingInvitesCount: 'Undangan Bermain Masuk ({n})',
+  gameSnakesSubTitle: 'Ular Tangga 100 Kotak Real-Time',
+  gameTttSubTitle: 'Tic-Tac-Toe 3x3 Real-Time',
+  gameWaitingInvite: 'Menunggu {name} menerima undangan {game}...',
+  gameCancelInviteBtn: 'Batalkan',
+  gameSec1Title: '01. Ular Tangga (100 Kotak)',
+  gameSnakesVsBotTitle: 'Ular Tangga vs Bot (100 Kotak)',
+  gameSnakesVsBotDesc: '7 Tangga & 7 Ular · Menang dapat +15 Koin Pet',
+  gamePlaySnakesVsBotBtn: 'Main Ular Tangga vs Bot',
+  gameSec2Title: '02. Tic-Tac-Toe',
+  gameVsBotSoloTitle: 'Lawan Bot (Solo Mode)',
+  gameVsBotSoloDesc: 'Main offline cepat melawan AI SSM',
+  gameDiffEasy: 'Mudah',
+  gameDiffHard: 'Sulit',
+  gameStartPlayBtn: 'Mulai Main',
+  gameMultiSectionTitle: 'Main Berdua (Undang Teman Online)',
+  gameMultiSectionDesc: 'Pilih game lalu undang teman yang sedang online',
+  gameModeSnakesChip: '🪜 Ular Tangga (+30)',
+  gameModeTttChip: '⭕ Tic-Tac-Toe',
+  gameNoOnlineFriends:
+    'Belum ada teman yang sedang online saat ini. Ajak temanmu online atau main Lawan Bot dulu!',
+  gameWaitingStatus: 'Menunggu...',
+  gameInvitingStatus: 'Mengundang...',
+  gameInvitePlayBtn: 'Undang Main',
+  gameSec3Title: '03. Tebak Gambar (Memory Pairing)',
+  gameMemoryCardTitle: 'Tebak Gambar / Pairing (Solo Mode)',
+  gameMemoryCardDesc: 'Progres saat ini: Level {level} / 5 · Maks. salah 30%',
+  gameStartMemoryBtn: 'Mulai Tebak Gambar',
+  slDiceAriaVal: 'Dadu angka {n}',
+  slDiceAriaReady: 'Dadu siap dilempar',
+  slCellLabel: 'Kotak {n} / 100',
+  slStartHint: 'Giliran kamu! Tekan "Lempar Dadu" untuk mulai.',
+  slMultiStartHint: 'Pertandingan dimulai! Capai kotak 100 lebih dulu.',
+  slMultiYouWon: '🎉 Kamu Menang Mencapai Kotak 100!',
+  slYourTurnRoll: 'Giliran Kamu Lempar Dadu!',
+  slWaitingRoll: 'Menunggu {name} melempar dadu...',
+  slRollingDice: 'Mengocok Dadu...',
+  slBotMoving: 'Bot Berjalan...',
+  slYouPos: 'Kamu: {n}',
+  slBotPos: 'Bot: {n}',
+  slSoloWon: '🎉 Selamat! Kamu Mencapai Kotak 100!',
+  slSoloBotWon: 'Bot Mencapai Kotak 100 Lebih Dulu!',
+  slYourTurnP1: 'Giliran Kamu (P1)',
+  slBotTurnBanner: 'Giliran Bot SSM...',
+  slRolledDice: '{actor} melempar dadu {dice} ({from} → {landed})',
+  slBouncedTo: ' memantul ke {n}',
+  slClimbedLadder: ' 🪜 naik tangga ke {n}!',
+  slBittenSnake: ' 🐍 digigit ular turun ke {n}!',
+
+  petCoinsDisplay: '{n} Koin',
+  petSoundMuteAria: 'Matikan suara pet',
+  petSoundUnmuteAria: 'Nyalakan suara pet',
+  petCloseAria: 'Tutup My Pet',
+  petNavAria: 'Navigasi fitur My Pet',
+  petIncomingBanner: '⚔️ {name} mengajak Adu Pet! ({count})',
+  petViewBtn: 'Lihat →',
+  petExpeditionBadge: 'Jelajah {time}',
+  petSwitchHabitatAria: 'Pindah lokasi habitat (Saat ini: {label})',
+  petSwitchHabitatTitle: 'Klik untuk ganti lokasi (Saat ini: {label})',
+  petSadBubble: 'Aku lapar / butuh main nih!',
+  petHungryFullBubble: 'Aku sudah kenyang banget! 🐾',
+  petFedBubble: 'Nyam nyam! +5 XP 🍖',
+  petHappyFullBubble: 'Aku sudah puas bermain! 😸',
+  petPlayedBubble: 'Asyik! Seru! +5 XP 🎾',
+  petStatHunger: 'Kenyang',
+  petStatHappiness: 'Senang',
+  petFeedTitleFull: 'Sudah kenyang (100%)',
+  petFeedTitleGain: '+25% Kenyang & +5 XP (-10 Koin)',
+  petFeedBtnFull: '🍖 Kenyang (100%)',
+  petFeedBtnAction: '🍖 Makan (-10 Koin)',
+  petPlayTitleFull: 'Sudah puas bermain (100%)',
+  petPlayTitleGain: '+20% Senang & +5 XP (-5 Koin)',
+  petPlayBtnFull: '🎾 Puas (100%)',
+  petPlayBtnAction: '🎾 Elus / Main (-5 Koin)',
+  petExpTitle: 'Jelajah Alam (30 Menit)',
+  petExpSchedule: 'Pagi 05:00–14:59 · Sore 15:00–23:59 WIB',
+  petExpUsedToday: '{n}/2 Hari Ini',
+  petExpClaimBtn: '🎁 Klaim Hasil Jelajah (+25 XP & +15 Koin)',
+  petExpRunningLabel: 'Sedang Menjelajah Alam...',
+  petExpOpensMorning: '🧭 Sesi Pagi Dibuka 05:00 WIB',
+  petExpQuotaFull: '🧭 Kuota Jelajah Hari Ini Habis (2/2)',
+  petExpSessionDoneMorning: '🧭 Sesi Pagi Selesai — Tunggu Sesi Sore',
+  petExpSessionDoneAfternoon: '🧭 Sesi Sore Selesai — Kembali Besok',
+  petExpStartBtn: '🧭 Mulai Jelajah (30 Menit)',
+  petExpStartedBubble: 'Berangkat menjelajah alam! 🧭',
+  petExpReturnedBubble: 'Pulang bawa harta karun! +25 XP 🎁',
+  petExpClaimToast: 'Hasil Jelajah diklaim: +25 XP & +15 Koin!',
+  petExpClaimLevelUpToast: '+25 XP & +15 Koin · {name} Naik ke Lv.{level}! 🎉',
+  petShopBtn: 'Toko Aksesoris',
+  petCustomizeBtn: 'Nama / Hewan',
+  petCritBuffActive: 'Buff Aktif: +{n}% Crit Chance',
+  petNextBattleLabel: 'Adu Pet Berikutnya',
+  petTrainHeader: 'Latihan Pet Harian (Cooldown 15 Menit)',
+  petRunnerCardTitle: 'Lari Rintangan',
+  petRunnerCardDescPrefix: 'Bertahan 20 dtk untuk dapat',
+  petRunnerCardReward: '+10 XP & +5 Koin',
+  petRunnerQuotaFull: 'Kuota Lari Habis Hari Ini (0/3)',
+  petRunnerStartBtn: '🏃 Mulai Lari Rintangan ({n}/3)',
+  petTimingCardTitle: 'Latihan Jurus (Timing Bar)',
+  petTimingCardDescPrefix: 'Hentikan di zona hijau:',
+  petTimingCardReward: '+10 XP & +5% Crit',
+  petTimingQuotaFull: 'Kuota Jurus Habis Hari Ini (0/3)',
+  petTimingStartBtn: '🎯 Mulai Latihan Jurus ({n}/3)',
+  petCooldownLabel: 'Cooldown {time}',
+  petMissionsSectionTitle: 'Misi Harian Pet',
+  petMissionsResetHint: 'Reset tiap hari',
+  petMissionRewardLine: 'Hadiah: +{xp} XP & +{coins} Koin',
+  petMissionProgressBtn: 'Proses',
+  petMissionClaimIconBtn: '🎁 Klaim',
+  petBonusClaimedBtn: '✓ Bonus Selesai Semua (+30 XP) Diklaim',
+  petBonusClaimBtn: 'Klaim Bonus Selesai Semua (+30 XP)',
+  petRunnerDoneToast: 'Latihan Lari selesai: +10 XP & +5 Koin!',
+  petRunnerLevelUpToast: '+10 XP & +5 Koin · {name} Naik ke Lv.{level}! 🎉',
+  petTimingDoneToast: 'Jurus Terfokus! +10 XP & +5% Crit Chance aktif!',
+  petTimingLevelUpToast: '+10 XP & +5% Crit Chance · {name} Naik ke Lv.{level}! 🎉',
+  petMissionClaimedToast: 'Misi diklaim: +{xp} XP & +{coins} Koin!',
+  petMissionClaimedLevelUpToast: 'Misi diklaim (+{xp} XP & +{coins} Koin) · Naik ke Lv.{level}! 🎉',
+  petBonusClaimedToast: 'Bonus Selesai Semua diklaim: +30 XP!',
+  petBonusClaimedLevelUpToast: 'Bonus Semua Misi (+30 XP) · {name} Naik ke Lv.{level}! 🎉',
+  petBattleHubTitle: 'Arena Pertarungan Pet',
+  petDailyMonsterCounter: 'Monster Harian: {n}/{max}',
+  petIncomingDuelCount: 'Undangan Adu Pet Masuk ({n})',
+  petIncomingDuelFrom: 'Undangan Adu Pet dari {name}',
+  petIncomingDuelReward: 'Menang: +30 XP & +25 Koin',
+  petOutgoingDuelWaiting: 'Menunggu {name} menerima undangan Adu Pet...',
+  petWildMonsterCardTitle: 'Lawan Monster Liar (Solo Bot)',
+  petFitBonusBadge: 'Bugar! +15% ATK 🔥',
+  petWildMonsterRulePrefix: 'Monster memiliki HP +10% lebih tinggi. Menang berhadiah',
+  petWildMonsterRuleReward: '+15 XP & +15 Koin',
+  petWildMonsterRuleLimit: '(maks. 5x/hari).',
+  petWildMonsterRemainingBtn: 'Lawan Monster Liar (Sisa {n}/5 hari ini)',
+  petWildMonsterEmptyBtn: 'Kuota Monster Liar Habis (0/5 hari ini)',
+  petWildMonsterQuotaErr:
+    'Kuota Lawan Monster Liar hari ini (5/5) sudah habis. Coba lagi besok atau tantang teman online!',
+  petInviteFriendTitle: 'Undang Teman Adu Pet',
+  petInviteFriendDescPrefix: 'Duel real-time berhadiah',
+  petInviteFriendDescReward: '+30 XP & +25 Koin',
+  petNoOnlineFriends:
+    'Belum ada teman online saat ini. Lawan Monster Liar sambil menunggu temanmu masuk!',
+  petInviteDuelBtn: 'Ajak Adu Pet',
+  petBattleRewardToast: '+{xp} XP & +{coins} Koin untuk {name}!',
+  petBattleRewardLevelUpToast: '+{xp} XP & +{coins} Koin · {name} Naik ke Lv.{level}! 🎉',
+  petMonsterAppeared: '{monster} muncul! Siapkan {pet}!',
+  petDuelStarted: 'Duel Pet dimulai!',
+  petWildMonsterOwner: 'Monster Liar',
+  petRematchCount: 'Lawan Lagi ({n}/5)',
+  petRematchQuotaEmpty: 'Kuota Harian Habis (0/5)',
+  petErrSendDuel: 'Gagal mengirim undangan Adu Pet.',
+  petErrCancelDuel: 'Gagal membatalkan undangan.',
+  petErrAcceptDuel: 'Gagal menerima undangan Adu Pet.',
+  petErrDeclineDuel: 'Gagal menolak undangan.',
+  petErrSendBattleAction: 'Gagal mengirim aksi duel.',
+  petErrRematchDuel: 'Gagal memulai duel ulang.',
+  petErrExitDuel: 'Gagal keluar dari duel.',
+  petFriendsRefreshAria: 'Muat ulang pet teman',
+  petFriendsPetHint: 'Elus pet teman (+10 XP, maks. 1x per teman/hari)',
+  petHeartBubble: 'Elus!',
+  petGreetToast: '+10 XP! Kamu mengunjungi & mengelus {pet}',
+  petGreetLevelUpToast: '+10 XP mengunjungi {pet} · {myPet} Naik ke Lv.{level}! 🎉',
+  petGreetBanner: '{myPet} menyapa & mengelus {friendPet} ({friendName})!',
+  petNoFriendsDesc: 'Tambahkan teman lewat PIN atau QR Code untuk mengunjungi pet mereka!',
+  petVisitActionBtn: '👋 Kunjungi & Elus (+10 XP)',
+  petVisitingBtn: 'Mengunjungi...',
+  petNoPetBtn: 'Belum Punya Pet',
+  petNoPetToast: 'Teman Anda belum memiliki pet untuk dikunjungi',
+  petShopCloseAria: 'Tutup toko aksesoris',
+  petShopWearing: 'Memakai: {item}',
+  petShopNotWearing: 'Belum memakai aksesoris',
+  petShopPreviewHint: 'Tampil di habitat & saat dikunjungi teman!',
+  petShopPrice: 'Harga: {price} Koin',
+  petShopUnequipBtn: 'Lepas',
+  petShopEquipBtn: 'Pakai',
+  petShopBuyBtn: 'Beli ({price})',
+  petShopNotEnoughCoins: 'Koin belum cukup (butuh {price} Koin)',
+  petShopUnequippedBubble: '{item} dilepas dulu~',
+  petShopEquippedBubble: 'Yeay! Pakai {item}! {emoji}',
+  petShopBoughtBubble: 'Asyik! {item} baru! {emoji}',
+  petShopBoughtToast: 'Berhasil beli & pakai {item} (-{price} Koin)!',
+  petCustomizeHeader: 'Atur My Pet',
+  petCustomizeCloseAria: 'Tutup pengaturan pet',
+  petCustomizeNameLabel: 'Nama Hewan Peliharaan',
+  petCustomizeNamePlaceholder: 'Contoh: Mochi',
+  petCustomizeSpeciesLabel: 'Pilih Jenis Hewan (Berevolusi di Lv.1, Lv.3, Lv.5+)',
+  petCustomizeSavedBubble: 'Halo! Aku {name}! 🎉',
+  petBattleDefendingTitle: 'Bertahan (-50% Damage)',
+  petBattleDefendingAria: 'Bertahan',
+  petBattleOpponentLeft: '{name} meninggalkan arena duel',
+  petBattlePetWonStatus: '{name} Menang Duel! 🏆',
+  petBattlePetAheadStatus: '{name} Mengungguli Duel!',
+  petBattleEnemyPreparing: '{name} sedang bersiap menyerang...',
+  petBattleYourPetTurn: 'Giliran {name} — Pilih Aksi!',
+  petBattleWaitingOpponent: 'Menunggu giliran {name}...',
+  petBattleDefaultLog: 'Pertarungan dimulai! Pilih serangan pertamamu.',
+  petBattleOpponentExitedBanner: '{name} keluar dari pertarungan',
+  petBattleWonBanner: '🎉 {name} Menang! Hebat sekali!',
+  petBattleLostBanner: 'Yah, {name} kalah kali ini. Coba lagi!',
+  petBattleSpecialCooldown: 'Cooldown ({n})',
+  runnerStageAria: 'Arena Lari Rintangan, ketuk untuk melompat',
 };
 
 const en: Translations = {
@@ -1205,6 +1847,328 @@ const en: Translations = {
   timingFocusBtn: 'Focus Move! (Tap / Space)',
   timingRetry: 'Try Again',
   timingBackToMission: 'Back to Training & Missions',
+
+  youLabel: 'You',
+  chatBtn: 'Chat',
+  openingBtn: 'Opening...',
+  openGameArenaAria: 'SSM Game Arena',
+  openGameArenaTitle: 'Game Arena',
+  pendingGameInvitesAria: '{n} incoming game invites',
+  pendingPetInvitesAria: '{n} incoming Pet Battle invites',
+  petNeedsAttentionAria: 'My Pet needs attention',
+  myPetLabel: 'My Pet',
+  myPetWithName: 'My Pet: {name}',
+  nearbyUsersAria: 'Nearby Users (25 KM Radius)',
+  nearbyUsersTitle: 'Nearby Users (25 KM)',
+  searchFriendsPlaceholder: 'Search saved friends...',
+  tabChatsCount: 'Chats ({n})',
+  tabFriendsCount: 'Friends ({n})',
+  contactFallbackName: 'SSM Contact',
+  friendRequestsTitle: 'Friend Requests',
+  acceptFriendRequestAria: 'Accept friend request',
+  declineFriendRequestAria: 'Decline friend request',
+  friendsListCount: 'Friends List ({n})',
+  noFriendsFoundTitle: 'No friends found',
+  noFriendsSavedTitle: 'No saved friends yet',
+  tryOtherNameOrPin: 'Try searching with another name or PIN.',
+  addFriendViaMenuHint: 'Add friends via the Add Contact menu using PIN or QR scan.',
+  removeFriendAria: 'Remove {name} from friends',
+  removeFromFriends: 'Remove Friend',
+  deleteChatTitle: 'Delete Chat',
+  deleteChatConfirmDesc:
+    'Are you sure you want to delete this chat history from your device? The chat on the other person’s device will remain intact.',
+  deleting: 'Deleting...',
+  viewMyPinQr: 'View My PIN & QR',
+  photoLabel: '📷 Photo',
+  alreadyFriends: 'Already Friends',
+  acceptFriendRequestBtn: 'Accept Friend Request',
+  friendRequestPending: 'Request Sent (Pending)',
+  sendingRequest: 'Sending...',
+  addFriendBtn: 'Add Friend',
+  errAcceptFriendFailed: 'Failed to accept friend request.',
+  errSendFriendFailed: 'Failed to send friend request.',
+  pinLocationHintPrefix: 'Your SSM PIN is available in the',
+  pinLocationHintBold: 'Profile & QR',
+  errReadImageFile: 'Failed to read image file.',
+  errInvalidImageFormat: 'Invalid image format.',
+  errCanvasUnsupported: 'Canvas is not supported by this browser.',
+  inviteBannerPetBattle: 'Pet Battle invite from {name}',
+  inviteBannerSnakes: 'Snakes & Ladders invite from {name}',
+  inviteBannerTicTacToe: 'Tic-Tac-Toe game invite from {name}',
+
+  nearbyTitle: 'Nearby Users (25 KM)',
+  nearbySubtitle: 'Find SSM users around you',
+  nearbyLocationHidden: 'Location hidden from radar',
+  nearbyRadarActiveCoords: 'Radar active ({lat}, {lng})',
+  nearbyDetectingGps: 'Detecting GPS location...',
+  nearbyHideTitle: 'Hide my location from radar',
+  nearbyShowTitle: 'Show my location on radar',
+  nearbyShowBtn: 'Show',
+  nearbyScanBtn: 'Scan',
+  nearbyScanning: 'Scanning users within 25 KM...',
+  nearbyFetchingGps: 'Fetching device GPS coordinates',
+  nearbyEmptyTitle: 'No users found within 25 KM',
+  nearbyEmptyDesc:
+    'Other users will appear here after they open Nearby Users and enable their location.',
+  nearbyPinHidden: 'PIN hidden',
+  nearbyAlreadyFriendsTitle: 'Already Friends',
+  nearbyRequestSentTitle: 'Request Sent',
+  nearbyAddFriendTitle: 'Add Friend',
+  nearbyChatReqSentTitle: 'Chat Request Sent',
+  nearbyPending: 'Pending',
+  nearbyOpenChatTitle: 'Open Chat',
+  nearbyAcceptChatTitle: 'Accept Chat Request',
+  nearbySendChatReqTitle: 'Send Chat Request',
+  nearbyAcceptChatBtn: 'Accept Chat',
+  nearbyReqChatBtn: 'Req Chat',
+  nearbyChatReqModalTitle: 'Chat Request to {name}',
+  nearbyChatReqModalDescPrefix:
+    'Since you are not friends yet, send a chat request first. The chat will open after',
+  nearbyChatReqModalDescSuffix: 'accepts it.',
+  nearbyChatReqPlaceholder: 'Write a short greeting...',
+  nearbySendRequestBtn: 'Send Request',
+  nearbyDefaultGreeting: 'Hi {name}, can we chat on SSM?',
+  nearbyErrLoadFailed: 'Failed to load nearby users.',
+  nearbyErrHideFailed: 'Failed to hide location.',
+  nearbyErrAcceptChat: 'Failed to accept chat request.',
+  nearbyErrChatAlreadySent: 'Chat request already sent. Waiting for approval.',
+  nearbyErrSendChat: 'Failed to send chat request.',
+  nearbyErrFriendReq: 'Failed to process friend request.',
+
+  gameSoundOnTitle: 'Sound On',
+  gameSoundOffTitle: 'Sound Off',
+  gameSoundMuteAria: 'Mute game sound',
+  gameSoundUnmuteAria: 'Unmute game sound',
+  gameArenaCloseAria: 'Close Game Arena',
+  gameArenaHeaderTemplate: '{name} Arena',
+  gameSoloModeTemplate: '{name} Solo',
+  gameSnakesSoloTitle: 'Snakes & Ladders (100 Cells)',
+  gameCoinRewardToast: '+{coins} Coins for {pet}!',
+  gameErrSendInvite: 'Failed to send invite.',
+  gameErrCancelInvite: 'Failed to cancel invite.',
+  gameErrAcceptInvite: 'Failed to accept invite.',
+  gameErrDeclineInvite: 'Failed to decline invite.',
+  gameErrSendMove: 'Failed to send move.',
+  gameErrRematch: 'Failed to start rematch.',
+  gameErrExitArena: 'Failed to exit arena.',
+  gameOpponentLeft: '{name} has left the game',
+  gameOpponentWon: '{name} Wins!',
+  gameYourTurnSymbol: 'Your Turn ({symbol})',
+  gameOpponentTurn: "{name}'s Turn",
+  gameBotTurn: '{bot} is thinking...',
+  gamePlayerX: 'Player X',
+  gamePlayerO: 'Player O',
+  gameBoardCellAria: 'Cell {n}: {val}',
+  gameBoardCellEmpty: 'Empty',
+  gameScoreWin: 'Win {n}',
+  gameScoreDraw: 'Draw {n}',
+  gameScoreLose: 'Lose {n}',
+  memoryWrongProgress: 'Wrong: {wrong} / {max}',
+  memoryPairsProgress: '{matched} / {total} Pairs',
+  memoryMatchHint: 'Match {total} pairs (max {max} mistakes)',
+  memoryCardOpenAria: 'Card {n}: {symbol}',
+  memoryCardClosedAria: 'Card {n}: Face down',
+  memoryRetryLevel: 'Retry This Level',
+  memoryNextLevel: 'Next Level',
+  memoryRestartLevel1: 'Play Again from Level 1',
+  gameIncomingInvitesCount: 'Incoming Game Invites ({n})',
+  gameSnakesSubTitle: 'Real-Time 100-Cell Snakes & Ladders',
+  gameTttSubTitle: 'Real-Time 3x3 Tic-Tac-Toe',
+  gameWaitingInvite: 'Waiting for {name} to accept {game} invite...',
+  gameCancelInviteBtn: 'Cancel',
+  gameSec1Title: '01. Snakes & Ladders (100 Cells)',
+  gameSnakesVsBotTitle: 'Snakes & Ladders vs Bot (100 Cells)',
+  gameSnakesVsBotDesc: '7 Ladders & 7 Snakes · Win +15 Pet Coins',
+  gamePlaySnakesVsBotBtn: 'Play Snakes & Ladders vs Bot',
+  gameSec2Title: '02. Tic-Tac-Toe',
+  gameVsBotSoloTitle: 'Battle Bot (Solo Mode)',
+  gameVsBotSoloDesc: 'Quick offline match against SSM AI',
+  gameDiffEasy: 'Easy',
+  gameDiffHard: 'Hard',
+  gameStartPlayBtn: 'Start Game',
+  gameMultiSectionTitle: 'Play Together (Invite Online Friend)',
+  gameMultiSectionDesc: 'Choose a game and invite an online friend',
+  gameModeSnakesChip: '🪜 Snakes & Ladders (+30)',
+  gameModeTttChip: '⭕ Tic-Tac-Toe',
+  gameNoOnlineFriends:
+    'No friends are online right now. Invite a friend online or play vs Bot first!',
+  gameWaitingStatus: 'Waiting...',
+  gameInvitingStatus: 'Inviting...',
+  gameInvitePlayBtn: 'Invite',
+  gameSec3Title: '03. Memory Match (Card Pairing)',
+  gameMemoryCardTitle: 'Memory Match / Pairing (Solo Mode)',
+  gameMemoryCardDesc: 'Current progress: Level {level} / 5 · Max 30% mistakes',
+  gameStartMemoryBtn: 'Start Memory Match',
+  slDiceAriaVal: 'Dice rolled {n}',
+  slDiceAriaReady: 'Dice ready to roll',
+  slCellLabel: 'Cell {n} / 100',
+  slStartHint: 'Your turn! Press "Roll Dice" to start.',
+  slMultiStartHint: 'Match started! Reach cell 100 first.',
+  slMultiYouWon: '🎉 You Reached Cell 100 First!',
+  slYourTurnRoll: 'Your Turn to Roll the Dice!',
+  slWaitingRoll: 'Waiting for {name} to roll...',
+  slRollingDice: 'Rolling Dice...',
+  slBotMoving: 'Bot Moving...',
+  slYouPos: 'You: {n}',
+  slBotPos: 'Bot: {n}',
+  slSoloWon: '🎉 Congrats! You Reached Cell 100!',
+  slSoloBotWon: 'Bot Reached Cell 100 First!',
+  slYourTurnP1: 'Your Turn (P1)',
+  slBotTurnBanner: 'SSM Bot Turn...',
+  slRolledDice: '{actor} rolled {dice} ({from} → {landed})',
+  slBouncedTo: ' bounced back to {n}',
+  slClimbedLadder: ' 🪜 climbed ladder to {n}!',
+  slBittenSnake: ' 🐍 slid down snake to {n}!',
+
+  petCoinsDisplay: '{n} Coins',
+  petSoundMuteAria: 'Mute pet sound',
+  petSoundUnmuteAria: 'Unmute pet sound',
+  petCloseAria: 'Close My Pet',
+  petNavAria: 'My Pet feature navigation',
+  petIncomingBanner: '⚔️ {name} challenged you to a Pet Battle! ({count})',
+  petViewBtn: 'View →',
+  petExpeditionBadge: 'Explore {time}',
+  petSwitchHabitatAria: 'Switch habitat scene (Current: {label})',
+  petSwitchHabitatTitle: 'Click to switch scene (Current: {label})',
+  petSadBubble: "I'm hungry / need to play!",
+  petHungryFullBubble: "I'm already completely full! 🐾",
+  petFedBubble: 'Yum yum! +5 XP 🍖',
+  petHappyFullBubble: "I've had enough playtime! 😸",
+  petPlayedBubble: 'Yay! So fun! +5 XP 🎾',
+  petStatHunger: 'Hunger',
+  petStatHappiness: 'Happiness',
+  petFeedTitleFull: 'Already full (100%)',
+  petFeedTitleGain: '+25% Hunger & +5 XP (-10 Coins)',
+  petFeedBtnFull: '🍖 Full (100%)',
+  petFeedBtnAction: '🍖 Feed (-10 Coins)',
+  petPlayTitleFull: 'Already happy (100%)',
+  petPlayTitleGain: '+20% Happiness & +5 XP (-5 Coins)',
+  petPlayBtnFull: '🎾 Happy (100%)',
+  petPlayBtnAction: '🎾 Pet / Play (-5 Coins)',
+  petExpTitle: 'Wild Expedition (30 Mins)',
+  petExpSchedule: 'Morning 05:00–14:59 · Afternoon 15:00–23:59 WIB',
+  petExpUsedToday: '{n}/2 Today',
+  petExpClaimBtn: '🎁 Claim Expedition (+25 XP & +15 Coins)',
+  petExpRunningLabel: 'Exploring the Wild...',
+  petExpOpensMorning: '🧭 Morning Session Opens at 05:00 WIB',
+  petExpQuotaFull: '🧭 Daily Expedition Quota Reached (2/2)',
+  petExpSessionDoneMorning: '🧭 Morning Done — Wait for Afternoon',
+  petExpSessionDoneAfternoon: '🧭 Afternoon Done — Come Back Tomorrow',
+  petExpStartBtn: '🧭 Start Expedition (30 Mins)',
+  petExpStartedBubble: 'Heading out on an expedition! 🧭',
+  petExpReturnedBubble: 'Back with treasure! +25 XP 🎁',
+  petExpClaimToast: 'Expedition claimed: +25 XP & +15 Coins!',
+  petExpClaimLevelUpToast: '+25 XP & +15 Coins · {name} Leveled up to Lv.{level}! 🎉',
+  petShopBtn: 'Accessory Shop',
+  petCustomizeBtn: 'Name / Species',
+  petCritBuffActive: 'Active Buff: +{n}% Crit Chance',
+  petNextBattleLabel: 'Next Pet Battle',
+  petTrainHeader: 'Daily Pet Training (15 Min Cooldown)',
+  petRunnerCardTitle: 'Obstacle Run',
+  petRunnerCardDescPrefix: 'Survive 20s to earn',
+  petRunnerCardReward: '+10 XP & +5 Coins',
+  petRunnerQuotaFull: 'Daily Run Quota Reached (0/3)',
+  petRunnerStartBtn: '🏃 Start Obstacle Run ({n}/3)',
+  petTimingCardTitle: 'Skill Timing (Timing Bar)',
+  petTimingCardDescPrefix: 'Stop in green zone:',
+  petTimingCardReward: '+10 XP & +5% Crit',
+  petTimingQuotaFull: 'Daily Timing Quota Reached (0/3)',
+  petTimingStartBtn: '🎯 Start Timing Training ({n}/3)',
+  petCooldownLabel: 'Cooldown {time}',
+  petMissionsSectionTitle: 'Pet Daily Missions',
+  petMissionsResetHint: 'Resets daily',
+  petMissionRewardLine: 'Reward: +{xp} XP & +{coins} Coins',
+  petMissionProgressBtn: 'In Progress',
+  petMissionClaimIconBtn: '🎁 Claim',
+  petBonusClaimedBtn: '✓ All Missions Bonus (+30 XP) Claimed',
+  petBonusClaimBtn: 'Claim All Missions Bonus (+30 XP)',
+  petRunnerDoneToast: 'Obstacle Run completed: +10 XP & +5 Coins!',
+  petRunnerLevelUpToast: '+10 XP & +5 Coins · {name} Leveled up to Lv.{level}! 🎉',
+  petTimingDoneToast: 'Skill Focused! +10 XP & +5% Crit Chance active!',
+  petTimingLevelUpToast: '+10 XP & +5% Crit Chance · {name} Leveled up to Lv.{level}! 🎉',
+  petMissionClaimedToast: 'Mission claimed: +{xp} XP & +{coins} Coins!',
+  petMissionClaimedLevelUpToast: 'Mission claimed (+{xp} XP & +{coins} Coins) · Leveled up to Lv.{level}! 🎉',
+  petBonusClaimedToast: 'All Missions Bonus claimed: +30 XP!',
+  petBonusClaimedLevelUpToast: 'All Missions Bonus (+30 XP) · {name} Leveled up to Lv.{level}! 🎉',
+  petBattleHubTitle: 'Pet Battle Arena',
+  petDailyMonsterCounter: 'Daily Monsters: {n}/{max}',
+  petIncomingDuelCount: 'Incoming Pet Battle Invites ({n})',
+  petIncomingDuelFrom: 'Pet Battle invite from {name}',
+  petIncomingDuelReward: 'Win: +30 XP & +25 Coins',
+  petOutgoingDuelWaiting: 'Waiting for {name} to accept Pet Battle invite...',
+  petWildMonsterCardTitle: 'Battle Wild Monster (Solo Bot)',
+  petFitBonusBadge: 'Fit! +15% ATK 🔥',
+  petWildMonsterRulePrefix: 'Monsters have +10% higher HP. Win rewards',
+  petWildMonsterRuleReward: '+15 XP & +15 Coins',
+  petWildMonsterRuleLimit: '(max 5x/day).',
+  petWildMonsterRemainingBtn: 'Battle Wild Monster ({n}/5 left today)',
+  petWildMonsterEmptyBtn: 'Daily Monster Quota Reached (0/5 today)',
+  petWildMonsterQuotaErr:
+    'Daily Wild Monster quota (5/5) is used up. Try again tomorrow or challenge an online friend!',
+  petInviteFriendTitle: 'Challenge Friend to Pet Battle',
+  petInviteFriendDescPrefix: 'Real-time duel rewards',
+  petInviteFriendDescReward: '+30 XP & +25 Coins',
+  petNoOnlineFriends:
+    'No friends are online right now. Battle Wild Monsters while waiting for friends!',
+  petInviteDuelBtn: 'Challenge',
+  petBattleRewardToast: '+{xp} XP & +{coins} Coins for {name}!',
+  petBattleRewardLevelUpToast: '+{xp} XP & +{coins} Coins · {name} Leveled up to Lv.{level}! 🎉',
+  petMonsterAppeared: '{monster} appeared! Get ready, {pet}!',
+  petDuelStarted: 'Pet Battle started!',
+  petWildMonsterOwner: 'Wild Monster',
+  petRematchCount: 'Battle Again ({n}/5)',
+  petRematchQuotaEmpty: 'Daily Quota Reached (0/5)',
+  petErrSendDuel: 'Failed to send Pet Battle invite.',
+  petErrCancelDuel: 'Failed to cancel invite.',
+  petErrAcceptDuel: 'Failed to accept Pet Battle invite.',
+  petErrDeclineDuel: 'Failed to decline invite.',
+  petErrSendBattleAction: 'Failed to send battle action.',
+  petErrRematchDuel: 'Failed to start rematch.',
+  petErrExitDuel: 'Failed to leave battle.',
+  petFriendsRefreshAria: 'Refresh friend pets',
+  petFriendsPetHint: 'Pet friends’ pets (+10 XP, max 1x per friend/day)',
+  petHeartBubble: 'Pet!',
+  petGreetToast: '+10 XP! You visited & petted {pet}',
+  petGreetLevelUpToast: '+10 XP visiting {pet} · {myPet} Leveled up to Lv.{level}! 🎉',
+  petGreetBanner: '{myPet} greets & pets {friendPet} ({friendName})!',
+  petNoFriendsDesc: 'Add friends using PIN or QR Code to visit their pets!',
+  petVisitActionBtn: '👋 Visit & Pet (+10 XP)',
+  petVisitingBtn: 'Visiting...',
+  petNoPetBtn: 'No Pet Yet',
+  petNoPetToast: 'Your friend does not have a pet to visit yet',
+  petShopCloseAria: 'Close accessory shop',
+  petShopWearing: 'Wearing: {item}',
+  petShopNotWearing: 'No accessory equipped',
+  petShopPreviewHint: 'Visible in habitat & when friends visit!',
+  petShopPrice: 'Price: {price} Coins',
+  petShopUnequipBtn: 'Unequip',
+  petShopEquipBtn: 'Equip',
+  petShopBuyBtn: 'Buy ({price})',
+  petShopNotEnoughCoins: 'Not enough coins (need {price} Coins)',
+  petShopUnequippedBubble: 'Took off {item}~',
+  petShopEquippedBubble: 'Yay! Equipped {item}! {emoji}',
+  petShopBoughtBubble: 'Awesome! New {item}! {emoji}',
+  petShopBoughtToast: 'Purchased & equipped {item} (-{price} Coins)!',
+  petCustomizeHeader: 'Customize My Pet',
+  petCustomizeCloseAria: 'Close pet settings',
+  petCustomizeNameLabel: 'Pet Name',
+  petCustomizeNamePlaceholder: 'Example: Mochi',
+  petCustomizeSpeciesLabel: 'Choose Pet Species (Evolves at Lv.1, Lv.3, Lv.5+)',
+  petCustomizeSavedBubble: "Hi! I'm {name}! 🎉",
+  petBattleDefendingTitle: 'Defending (-50% Damage)',
+  petBattleDefendingAria: 'Defending',
+  petBattleOpponentLeft: '{name} left the battle arena',
+  petBattlePetWonStatus: '{name} Won the Duel! 🏆',
+  petBattlePetAheadStatus: '{name} Leads the Duel!',
+  petBattleEnemyPreparing: '{name} is preparing to attack...',
+  petBattleYourPetTurn: "{name}'s Turn — Choose Action!",
+  petBattleWaitingOpponent: "Waiting for {name}'s turn...",
+  petBattleDefaultLog: 'Battle started! Choose your first move.',
+  petBattleOpponentExitedBanner: '{name} left the battle',
+  petBattleWonBanner: '🎉 {name} Won! Amazing job!',
+  petBattleLostBanner: 'Aww, {name} lost this time. Try again!',
+  petBattleSpecialCooldown: 'Cooldown ({n})',
+  runnerStageAria: 'Obstacle Run Arena, tap to jump',
 };
 
 export const TRANSLATIONS: Record<AppLanguage, Translations> = { id, en };

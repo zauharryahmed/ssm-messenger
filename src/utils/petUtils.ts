@@ -1,66 +1,82 @@
 import type { PetAccessoryId, PetSpecies, UserPet } from '../types/chat';
+import type { AppLanguage } from '../i18n/translations';
 
 export const PET_SPECIES_OPTIONS: readonly {
   id: PetSpecies;
   label: string;
+  labelEn: string;
   baseEmoji: string;
 }[] = [
-  { id: 'cat', label: 'Kucing', baseEmoji: '🐱' },
-  { id: 'dog', label: 'Anjing', baseEmoji: '🐶' },
-  { id: 'chick', label: 'Ayam / Elang', baseEmoji: '🐣' },
-  { id: 'dragon', label: 'Naga', baseEmoji: '🐲' },
+  { id: 'cat', label: 'Kucing', labelEn: 'Cat', baseEmoji: '🐱' },
+  { id: 'dog', label: 'Anjing', labelEn: 'Dog', baseEmoji: '🐶' },
+  { id: 'chick', label: 'Ayam / Elang', labelEn: 'Chick / Eagle', baseEmoji: '🐣' },
+  { id: 'dragon', label: 'Naga', labelEn: 'Dragon', baseEmoji: '🐲' },
 ];
 
 export interface PetAccessoryOption {
   id: PetAccessoryId;
   name: string;
+  nameEn: string;
   emoji: string;
   price: number;
   description: string;
+  descriptionEn: string;
 }
 
 export const PET_ACCESSORY_OPTIONS: readonly PetAccessoryOption[] = [
   {
     id: 'bow_red',
     name: 'Pita Merah',
+    nameEn: 'Red Bow',
     emoji: '🎀',
     price: 100,
     description: 'Pita manis di atas kepala pet.',
+    descriptionEn: 'Cute ribbon bow on top of your pet’s head.',
   },
   {
     id: 'cowboy_hat',
     name: 'Topi Koboi',
+    nameEn: 'Cowboy Hat',
     emoji: '🤠',
     price: 140,
     description: 'Topi koboi cokelat bergaya petualang.',
+    descriptionEn: 'Adventurous brown cowboy hat.',
   },
   {
     id: 'sunglasses',
     name: 'Kacamata Hitam',
+    nameEn: 'Sunglasses',
     emoji: '😎',
     price: 180,
     description: 'Kacamata hitam keren biar makin kece.',
+    descriptionEn: 'Cool dark shades for extra style.',
   },
   {
     id: 'hero_scarf',
     name: 'Syal Pahlawan',
+    nameEn: 'Hero Scarf',
     emoji: '🧣',
     price: 220,
     description: 'Syal merah berkibar di leher pet.',
+    descriptionEn: 'Flowing red scarf around your pet’s neck.',
   },
   {
     id: 'headset',
     name: 'Headset Gamer',
+    nameEn: 'Gamer Headset',
     emoji: '🎧',
     price: 280,
     description: 'Headset neon siap menemani latihan.',
+    descriptionEn: 'Neon headset ready for training sessions.',
   },
   {
     id: 'royal_crown',
     name: 'Mahkota Raja',
+    nameEn: 'Royal Crown',
     emoji: '👑',
     price: 500,
     description: 'Mahkota emas berkilau penuh wibawa.',
+    descriptionEn: 'Shining golden crown fit for royalty.',
   },
 ];
 
@@ -83,16 +99,45 @@ export type DailyMissionClaimKey = DailyMissionId | 'bonus';
 export interface DailyMissionDef {
   id: DailyMissionId;
   title: string;
+  titleEn: string;
   target: number;
   xpReward: number;
   coinReward: number;
 }
 
 export const DAILY_MISSIONS: readonly DailyMissionDef[] = [
-  { id: 'feed', title: 'Beri makan pet 2x hari ini', target: 2, xpReward: 15, coinReward: 10 },
-  { id: 'play', title: 'Elus / main dengan pet 2x hari ini', target: 2, xpReward: 15, coinReward: 10 },
-  { id: 'train', title: 'Selesaikan 1x Latihan Pet', target: 1, xpReward: 15, coinReward: 10 },
-  { id: 'monster', title: 'Menang 1x Lawan Monster Liar', target: 1, xpReward: 20, coinReward: 15 },
+  {
+    id: 'feed',
+    title: 'Beri makan pet 2x hari ini',
+    titleEn: 'Feed your pet 2x today',
+    target: 2,
+    xpReward: 15,
+    coinReward: 10,
+  },
+  {
+    id: 'play',
+    title: 'Elus / main dengan pet 2x hari ini',
+    titleEn: 'Pet / play with your pet 2x today',
+    target: 2,
+    xpReward: 15,
+    coinReward: 10,
+  },
+  {
+    id: 'train',
+    title: 'Selesaikan 1x Latihan Pet',
+    titleEn: 'Complete 1x Pet Training',
+    target: 1,
+    xpReward: 15,
+    coinReward: 10,
+  },
+  {
+    id: 'monster',
+    title: 'Menang 1x Lawan Monster Liar',
+    titleEn: 'Win 1x vs Wild Monster',
+    target: 1,
+    xpReward: 20,
+    coinReward: 15,
+  },
 ];
 
 export const DAILY_MISSION_BONUS_XP = 30;
@@ -409,31 +454,36 @@ export interface PetEvolutionStage {
   stageTitle: string;
 }
 
-export function getPetEvolutionStage(species: PetSpecies, level: number): PetEvolutionStage {
+export function getPetEvolutionStage(
+  species: PetSpecies,
+  level: number,
+  lang: AppLanguage = 'id'
+): PetEvolutionStage {
   const tier: 1 | 2 | 3 = level <= 2 ? 1 : level <= 4 ? 2 : 3;
+  const isEn = lang === 'en';
 
   if (species === 'chick') {
-    if (tier === 1) return { tier, emoji: '🐣', stageTitle: 'Bayi Anak Ayam' };
-    if (tier === 2) return { tier, emoji: '🐤', stageTitle: 'Ayam Remaja' };
-    return { tier, emoji: '🦅', stageTitle: 'Elang Bermahkota' };
+    if (tier === 1) return { tier, emoji: '🐣', stageTitle: isEn ? 'Baby Chick' : 'Bayi Anak Ayam' };
+    if (tier === 2) return { tier, emoji: '🐤', stageTitle: isEn ? 'Teen Bird' : 'Ayam Remaja' };
+    return { tier, emoji: '🦅', stageTitle: isEn ? 'Crowned Eagle' : 'Elang Bermahkota' };
   }
 
   if (species === 'cat') {
-    if (tier === 1) return { tier, emoji: '🐱', stageTitle: 'Bayi Kucing' };
-    if (tier === 2) return { tier, emoji: '😺', stageTitle: 'Kucing Remaja' };
-    return { tier, emoji: '🦁', stageTitle: 'Kucing Raja' };
+    if (tier === 1) return { tier, emoji: '🐱', stageTitle: isEn ? 'Kitten' : 'Bayi Kucing' };
+    if (tier === 2) return { tier, emoji: '😺', stageTitle: isEn ? 'Young Cat' : 'Kucing Remaja' };
+    return { tier, emoji: '🦁', stageTitle: isEn ? 'Lion King Cat' : 'Kucing Raja' };
   }
 
   if (species === 'dog') {
-    if (tier === 1) return { tier, emoji: '🐶', stageTitle: 'Bayi Anjing' };
-    if (tier === 2) return { tier, emoji: '🐕', stageTitle: 'Anjing Remaja' };
-    return { tier, emoji: '🐺', stageTitle: 'Anjing Pengawal' };
+    if (tier === 1) return { tier, emoji: '🐶', stageTitle: isEn ? 'Puppy' : 'Bayi Anjing' };
+    if (tier === 2) return { tier, emoji: '🐕', stageTitle: isEn ? 'Young Hound' : 'Anjing Remaja' };
+    return { tier, emoji: '🐺', stageTitle: isEn ? 'Guardian Wolfhound' : 'Anjing Pengawal' };
   }
 
   // dragon
-  if (tier === 1) return { tier, emoji: '🦎', stageTitle: 'Bayi Naga' };
-  if (tier === 2) return { tier, emoji: '🐲', stageTitle: 'Naga Remaja' };
-  return { tier, emoji: '🐉', stageTitle: 'Naga Legenda' };
+  if (tier === 1) return { tier, emoji: '🦎', stageTitle: isEn ? 'Baby Dragon' : 'Bayi Naga' };
+  if (tier === 2) return { tier, emoji: '🐲', stageTitle: isEn ? 'Young Dragon' : 'Naga Remaja' };
+  return { tier, emoji: '🐉', stageTitle: isEn ? 'Legend Dragon' : 'Naga Legenda' };
 }
 
 export type PetTimeOfDay = 'morning' | 'day' | 'sunset' | 'night';
@@ -444,18 +494,38 @@ export interface PetTimeOfDayInfo {
   badgeText: string;
 }
 
-export function getPetTimeOfDayInfo(date: Date = new Date()): PetTimeOfDayInfo {
+export function getPetTimeOfDayInfo(
+  date: Date = new Date(),
+  lang: AppLanguage = 'id'
+): PetTimeOfDayInfo {
   const hour = date.getHours();
+  const isEn = lang === 'en';
   if (hour >= 5 && hour <= 10) {
-    return { id: 'morning', label: 'Pagi', badgeText: '☀️ Pagi' };
+    return {
+      id: 'morning',
+      label: isEn ? 'Morning' : 'Pagi',
+      badgeText: isEn ? '☀️ Morning' : '☀️ Pagi',
+    };
   }
   if (hour >= 11 && hour <= 14) {
-    return { id: 'day', label: 'Siang', badgeText: '🌤️ Siang' };
+    return {
+      id: 'day',
+      label: isEn ? 'Day' : 'Siang',
+      badgeText: isEn ? '🌤️ Day' : '🌤️ Siang',
+    };
   }
   if (hour >= 15 && hour <= 17) {
-    return { id: 'sunset', label: 'Sore', badgeText: '🌅 Sore' };
+    return {
+      id: 'sunset',
+      label: isEn ? 'Sunset' : 'Sore',
+      badgeText: isEn ? '🌅 Sunset' : '🌅 Sore',
+    };
   }
-  return { id: 'night', label: 'Malam', badgeText: '🌙 Malam' };
+  return {
+    id: 'night',
+    label: isEn ? 'Night' : 'Malam',
+    badgeText: isEn ? '🌙 Night' : '🌙 Malam',
+  };
 }
 
 export type PetSceneId = 'indoor' | 'yard' | 'picnic';
@@ -465,12 +535,14 @@ export const PET_SCENE_STORAGE_KEY = 'ssm_pet_scene';
 export const PET_SCENE_OPTIONS: readonly {
   id: PetSceneId;
   shortLabel: string;
+  shortLabelEn: string;
   fullLabel: string;
+  fullLabelEn: string;
   emoji: string;
 }[] = [
-  { id: 'indoor', shortLabel: 'Rumah', fullLabel: 'Dalam Rumah', emoji: '🏠' },
-  { id: 'yard', shortLabel: 'Halaman', fullLabel: 'Halaman Rumah', emoji: '🌳' },
-  { id: 'picnic', shortLabel: 'Pantai', fullLabel: 'Taman Piknik / Pantai', emoji: '🏖️' },
+  { id: 'indoor', shortLabel: 'Rumah', shortLabelEn: 'Home', fullLabel: 'Dalam Rumah', fullLabelEn: 'Inside Home', emoji: '🏠' },
+  { id: 'yard', shortLabel: 'Halaman', shortLabelEn: 'Yard', fullLabel: 'Halaman Rumah', fullLabelEn: 'Front Yard', emoji: '🌳' },
+  { id: 'picnic', shortLabel: 'Pantai', shortLabelEn: 'Beach', fullLabel: 'Taman Piknik / Pantai', fullLabelEn: 'Picnic Park / Beach', emoji: '🏖️' },
 ];
 
 export function loadSavedPetScene(): PetSceneId {

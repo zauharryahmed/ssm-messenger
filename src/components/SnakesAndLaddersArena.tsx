@@ -15,6 +15,7 @@ import {
   rollDiceValue,
 } from '../utils/snakesAndLaddersUtils';
 import { playGameTone, startGameBgm, unlockGameAudio } from '../utils/ticTacToeUtils';
+import { useTranslation } from '../i18n/LanguageContext';
 import { Avatar } from './Avatar';
 
 interface SnakesAndLaddersArenaProps {
@@ -27,6 +28,7 @@ interface SnakesAndLaddersArenaProps {
 }
 
 function DiceFace({ value, rolling }: { value: number | null; rolling: boolean }) {
+  const { t } = useTranslation();
   const face = value ?? 1;
   // Pip positions on a 3x3 grid (indices 0..8)
   const pipMap: Record<number, number[]> = {
@@ -44,7 +46,7 @@ function DiceFace({ value, rolling }: { value: number | null; rolling: boolean }
       className={`w-12 h-12 rounded-xl bg-white border-2 border-[#008069]/35 shadow-sm grid grid-cols-3 grid-rows-3 p-1.5 gap-0.5 transition-transform duration-150 ${
         rolling ? 'animate-bounce scale-105 ring-2 ring-[#25D366]/50' : ''
       }`}
-      aria-label={value ? `Dadu angka ${value}` : 'Dadu siap dilempar'}
+      aria-label={value ? t.slDiceAriaVal.replace('{n}', String(value)) : t.slDiceAriaReady}
     >
       {Array.from({ length: 9 }).map((_, idx) => (
         <span key={idx} className="flex items-center justify-center">
@@ -289,6 +291,19 @@ function SnakesAndLaddersBoardSvg({
   );
 }
 
+type SoloSlLog =
+  | { kind: 'start' }
+  | {
+      kind: 'move';
+      actor: 'player' | 'bot';
+      dice: number;
+      from: number;
+      landed: number;
+      bounced: boolean;
+      jumpType?: 'ladder' | 'snake';
+      finalCell: number;
+    };
+
 export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
   currentUser,
   isSoundEnabled,
@@ -296,21 +311,41 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
   onExitToLobby,
   onAwardCoins,
 }) => {
+  const { t } = useTranslation();
   // Solo vs Bot state
   const [soloPosPlayer, setSoloPosPlayer] = useState(1);
   const [soloPosBot, setSoloPosBot] = useState(1);
   const [soloTurn, setSoloTurn] = useState<'player' | 'bot'>('player');
   const [soloWinner, setSoloWinner] = useState<'player' | 'bot' | null>(null);
   const [soloLastDice, setSoloLastDice] = useState<number | null>(null);
-  const [soloLog, setSoloLog] = useState<string>(
-    'Giliran kamu! Tekan "Lempar Dadu" untuk mulai.'
-  );
+  const [soloLogState, setSoloLogState] = useState<SoloSlLog>({ kind: 'start' });
   const [isRolling, setIsRolling] = useState(false);
   const [submittingMulti, setSubmittingMulti] = useState(false);
 
   const soloAwardedRef = useRef(false);
   const multiAwardedSeqRef = useRef<string | null>(null);
   const prevMultiSeqRef = useRef<number | null>(null);
+
+  const soloLogText = useMemo(() => {
+    if (soloLogState.kind === 'start') {
+      return t.slStartHint;
+    }
+    const actorName = soloLogState.actor === 'player' ? t.youLabel : 'Bot';
+    let desc = t.slRolledDice
+      .replace('{actor}', actorName)
+      .replace('{dice}', String(soloLogState.dice))
+      .replace('{from}', String(soloLogState.from))
+      .replace('{landed}', String(soloLogState.landed));
+    if (soloLogState.bounced) {
+      desc += t.slBouncedTo.replace('{n}', String(soloLogState.landed));
+    }
+    if (soloLogState.jumpType === 'ladder') {
+      desc += t.slClimbedLadder.replace('{n}', String(soloLogState.finalCell));
+    } else if (soloLogState.jumpType === 'snake') {
+      desc += t.slBittenSnake.replace('{n}', String(soloLogState.finalCell));
+    }
+    return desc;
+  }, [soloLogState, t]);
 
   // Reset solo state when mounting solo mode
   const resetSoloMatch = () => {
@@ -320,7 +355,7 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
     setSoloTurn('player');
     setSoloWinner(null);
     setSoloLastDice(null);
-    setSoloLog('Giliran kamu! Tekan "Lempar Dadu" untuk mulai.');
+    setSoloLogState({ kind: 'start' });
     setIsRolling(false);
     soloAwardedRef.current = false;
   };
@@ -341,19 +376,22 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
 
         setSoloPosBot((prevBot) => {
           const res = computeSnakesAndLaddersMove(prevBot, dice);
-          let desc = `Bot melempar dadu ${dice} (${prevBot} → ${res.landedCell})`;
-          if (res.bounced) {
-            desc += ` memantul ke ${res.landedCell}`;
-          }
           if (res.jump?.type === 'ladder') {
-            desc += ` 🪜 naik tangga ke ${res.finalCell}!`;
             if (isSoundEnabled) playGameTone('match');
           } else if (res.jump?.type === 'snake') {
-            desc += ` 🐍 digigit ular turun ke ${res.finalCell}!`;
             if (isSoundEnabled) playGameTone('mismatch');
           }
 
-          setSoloLog(desc);
+          setSoloLogState({
+            kind: 'move',
+            actor: 'bot',
+            dice,
+            from: prevBot,
+            landed: res.landedCell,
+            bounced: res.bounced,
+            jumpType: res.jump?.type,
+            finalCell: res.finalCell,
+          });
 
           if (res.won) {
             setSoloWinner('bot');
@@ -421,19 +459,22 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
       const res = computeSnakesAndLaddersMove(soloPosPlayer, dice);
       setSoloPosPlayer(res.finalCell);
 
-      let desc = `Kamu melempar dadu ${dice} (${soloPosPlayer} → ${res.landedCell})`;
-      if (res.bounced) {
-        desc += ` memantul ke ${res.landedCell}`;
-      }
       if (res.jump?.type === 'ladder') {
-        desc += ` 🪜 naik tangga ke ${res.finalCell}!`;
         if (isSoundEnabled) playGameTone('match');
       } else if (res.jump?.type === 'snake') {
-        desc += ` 🐍 kena ular turun ke ${res.finalCell}!`;
         if (isSoundEnabled) playGameTone('mismatch');
       }
 
-      setSoloLog(desc);
+      setSoloLogState({
+        kind: 'move',
+        actor: 'player',
+        dice,
+        from: soloPosPlayer,
+        landed: res.landedCell,
+        bounced: res.bounced,
+        jumpType: res.jump?.type,
+        finalCell: res.finalCell,
+      });
 
       if (res.won) {
         setSoloWinner('player');
@@ -483,11 +524,18 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
       const nextPos1 = isPlayer1 ? res.finalCell : multiGame.slPos1 ?? 1;
       const nextPos2 = isPlayer1 ? multiGame.slPos2 ?? 1 : res.finalCell;
 
-      let desc = `${myName} melempar dadu ${dice} (${currentPos} → ${res.landedCell})`;
+      let desc = t.slRolledDice
+        .replace('{actor}', myName)
+        .replace('{dice}', String(dice))
+        .replace('{from}', String(currentPos))
+        .replace('{landed}', String(res.landedCell));
+      if (res.bounced) {
+        desc += t.slBouncedTo.replace('{n}', String(res.landedCell));
+      }
       if (res.jump?.type === 'ladder') {
-        desc += ` 🪜 naik tangga ke ${res.finalCell}!`;
+        desc += t.slClimbedLadder.replace('{n}', String(res.finalCell));
       } else if (res.jump?.type === 'snake') {
-        desc += ` 🐍 turun ular ke ${res.finalCell}!`;
+        desc += t.slBittenSnake.replace('{n}', String(res.finalCell));
       }
 
       setSubmittingMulti(true);
@@ -553,15 +601,15 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
 
     let statusHeadline = '';
     if (isFinishedByExit) {
-      statusHeadline = `${opponentName} telah keluar dari permainan`;
+      statusHeadline = t.gameOpponentLeft.replace('{name}', opponentName);
     } else if (multiGame.winner === currentUser.uid) {
-      statusHeadline = '🎉 Kamu Menang Mencapai Kotak 100!';
+      statusHeadline = t.slMultiYouWon;
     } else if (multiGame.winner) {
-      statusHeadline = `${opponentName} Menang!`;
+      statusHeadline = t.gameOpponentWon.replace('{name}', opponentName);
     } else if (isMyTurn) {
-      statusHeadline = 'Giliran Kamu Lempar Dadu!';
+      statusHeadline = t.slYourTurnRoll;
     } else {
-      statusHeadline = `Menunggu ${opponentName} melempar dadu...`;
+      statusHeadline = t.slWaitingRoll.replace('{name}', opponentName);
     }
 
     return (
@@ -583,10 +631,10 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
             />
             <div className="min-w-0">
               <p className="text-xs font-bold text-[#111B21] truncate">
-                {isPlayer1 ? 'Kamu' : multiGame.fromName}
+                {isPlayer1 ? t.youLabel : multiGame.fromName}
               </p>
               <p className="text-[11px] font-semibold text-[#008069] tabular-nums">
-                Kotak {pos1} / 100
+                {t.slCellLabel.replace('{n}', String(pos1))}
               </p>
             </div>
           </div>
@@ -602,10 +650,10 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
           >
             <div className="min-w-0 text-right">
               <p className="text-xs font-bold text-[#111B21] truncate">
-                {!isPlayer1 ? 'Kamu' : multiGame.toName}
+                {!isPlayer1 ? t.youLabel : multiGame.toName}
               </p>
               <p className="text-[11px] font-semibold text-[#D97706] tabular-nums">
-                Kotak {pos2} / 100
+                {t.slCellLabel.replace('{n}', String(pos2))}
               </p>
             </div>
             <Avatar
@@ -644,7 +692,7 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
 
         {/* Last Move Log */}
         <p className="text-center text-xs text-[#54656F] bg-[#F8FAFB] border border-[#E6ECE9] rounded-xl px-3 py-2">
-          {multiGame.slLog || 'Pertandingan dimulai! Capai kotak 100 lebih dulu.'}
+          {multiGame.slLog || t.slMultiStartHint}
         </p>
 
         {/* Dice & Action Controls */}
@@ -660,10 +708,10 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
               <Dices className="w-4 h-4 shrink-0" />
               <span>
                 {isRolling
-                  ? 'Mengocok Dadu...'
+                  ? t.slRollingDice
                   : isMyTurn
-                    ? 'Lempar Dadu'
-                    : `Giliran ${opponentName}`}
+                    ? t.diceRoll
+                    : t.gameOpponentTurn.replace('{name}', opponentName)}
               </span>
             </button>
             <button
@@ -672,7 +720,7 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
               disabled={submittingMulti}
               className="py-3 px-3 rounded-xl border border-[#D1D7DB] bg-white hover:bg-[#F0F2F5] text-xs font-semibold text-[#54656F] cursor-pointer"
             >
-              Keluar
+              {t.exit}
             </button>
           </div>
         ) : (
@@ -685,7 +733,7 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
                 className="flex-1 py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] disabled:opacity-60 text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
                 <RotateCcw className="w-4 h-4 shrink-0" />
-                <span>Main Lagi</span>
+                <span>{t.rematch}</span>
               </button>
             )}
             <button
@@ -696,7 +744,7 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
                 multiGame.winner && !isFinishedByExit ? 'flex-1' : 'w-full'
               } py-2.5 px-4 rounded-xl border border-[#D1D7DB] bg-white hover:bg-[#F0F2F5] text-[#111B21] text-xs sm:text-sm font-semibold transition-colors cursor-pointer`}
             >
-              {isFinishedByExit ? 'Kembali ke Lobby' : 'Keluar'}
+              {isFinishedByExit ? t.backToLobby : t.exit}
             </button>
           </div>
         )}
@@ -715,14 +763,14 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#54656F] hover:text-[#111B21] cursor-pointer whitespace-nowrap min-h-[34px]"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Lobby</span>
+          <span>{t.lobbyTitle}</span>
         </button>
 
         <div className="flex items-center gap-3 text-xs font-semibold tabular-nums">
-          <span className="text-[#008069]">Kamu: {soloPosPlayer}</span>
+          <span className="text-[#008069]">{t.slYouPos.replace('{n}', String(soloPosPlayer))}</span>
           <span className="text-[#8696A0]">·</span>
           <span className="text-[#D97706] inline-flex items-center gap-1">
-            <Bot className="w-3.5 h-3.5" /> Bot: {soloPosBot}
+            <Bot className="w-3.5 h-3.5" /> {t.slBotPos.replace('{n}', String(soloPosBot))}
           </span>
         </div>
       </div>
@@ -740,12 +788,12 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
         }`}
       >
         {soloWinner === 'player'
-          ? '🎉 Selamat! Kamu Mencapai Kotak 100!'
+          ? t.slSoloWon
           : soloWinner === 'bot'
-            ? 'Bot Mencapai Kotak 100 Lebih Dulu!'
+            ? t.slSoloBotWon
             : soloTurn === 'player'
-              ? 'Giliran Kamu (P1)'
-              : 'Giliran Bot SSM...'}
+              ? t.slYourTurnP1
+              : t.slBotTurnBanner}
       </div>
 
       {/* 100-Cell Board */}
@@ -758,7 +806,7 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
 
       {/* Action Log */}
       <p className="text-center text-xs text-[#54656F] bg-[#F8FAFB] border border-[#E6ECE9] rounded-xl px-3 py-2">
-        {soloLog}
+        {soloLogText}
       </p>
 
       {/* Dice & Controls */}
@@ -774,10 +822,10 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
             <Dices className="w-4 h-4 shrink-0" />
             <span>
               {isRolling
-                ? 'Mengocok...'
+                ? t.rolling
                 : soloTurn === 'player'
-                  ? 'Lempar Dadu'
-                  : 'Bot Berjalan...'}
+                  ? t.diceRoll
+                  : t.slBotMoving}
             </span>
           </button>
         </div>
@@ -789,14 +837,14 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
             className="flex-1 py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
           >
             <Sparkles className="w-4 h-4 shrink-0" />
-            <span>Main Lagi</span>
+            <span>{t.rematch}</span>
           </button>
           <button
             type="button"
             onClick={onExitToLobby}
             className="flex-1 py-2.5 px-4 rounded-xl border border-[#D1D7DB] bg-white hover:bg-[#F0F2F5] text-[#111B21] text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
           >
-            <span>Kembali ke Lobby</span>
+            <span>{t.backToLobby}</span>
           </button>
         </div>
       )}

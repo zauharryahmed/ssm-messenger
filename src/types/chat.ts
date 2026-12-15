@@ -34,6 +34,13 @@ export interface FriendRequest {
 }
 
 export type PetSpecies = 'cat' | 'dog' | 'chick' | 'dragon';
+export type PetAccessoryId =
+  | 'bow_red'
+  | 'cowboy_hat'
+  | 'sunglasses'
+  | 'hero_scarf'
+  | 'headset'
+  | 'royal_crown';
 
 export interface UserPet {
   name: string;
@@ -44,6 +51,8 @@ export interface UserPet {
   happiness: number;
   coins: number;
   lastUpdated: number;
+  ownedAccessories?: PetAccessoryId[];
+  equippedAccessory?: PetAccessoryId | null;
   dailyMonsterCount?: number;
   dailyMonsterDate?: string;
   critBuff?: number;
@@ -225,4 +234,3 @@ export interface GameInvite {
   lastLog?: string;
   createdAt: Timestamp | null;
 }
-

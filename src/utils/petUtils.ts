@@ -1,4 +1,4 @@
-import type { PetSpecies, UserPet } from '../types/chat';
+import type { PetAccessoryId, PetSpecies, UserPet } from '../types/chat';
 
 export const PET_SPECIES_OPTIONS: readonly {
   id: PetSpecies;
@@ -10,6 +10,67 @@ export const PET_SPECIES_OPTIONS: readonly {
   { id: 'chick', label: 'Ayam / Elang', baseEmoji: '🐣' },
   { id: 'dragon', label: 'Naga', baseEmoji: '🐲' },
 ];
+
+export interface PetAccessoryOption {
+  id: PetAccessoryId;
+  name: string;
+  emoji: string;
+  price: number;
+  description: string;
+}
+
+export const PET_ACCESSORY_OPTIONS: readonly PetAccessoryOption[] = [
+  {
+    id: 'bow_red',
+    name: 'Pita Merah',
+    emoji: '🎀',
+    price: 25,
+    description: 'Pita manis di atas kepala pet.',
+  },
+  {
+    id: 'cowboy_hat',
+    name: 'Topi Koboi',
+    emoji: '🤠',
+    price: 35,
+    description: 'Topi koboi cokelat bergaya petualang.',
+  },
+  {
+    id: 'sunglasses',
+    name: 'Kacamata Hitam',
+    emoji: '😎',
+    price: 45,
+    description: 'Kacamata hitam keren biar makin kece.',
+  },
+  {
+    id: 'hero_scarf',
+    name: 'Syal Pahlawan',
+    emoji: '🧣',
+    price: 55,
+    description: 'Syal merah berkibar di leher pet.',
+  },
+  {
+    id: 'headset',
+    name: 'Headset Gamer',
+    emoji: '🎧',
+    price: 70,
+    description: 'Headset neon siap menemani latihan.',
+  },
+  {
+    id: 'royal_crown',
+    name: 'Mahkota Raja',
+    emoji: '👑',
+    price: 90,
+    description: 'Mahkota emas berkilau penuh wibawa.',
+  },
+];
+
+const VALID_ACCESSORY_IDS = new Set<PetAccessoryId>(
+  PET_ACCESSORY_OPTIONS.map((item) => item.id)
+);
+
+export function isValidPetAccessoryId(val: unknown): val is PetAccessoryId {
+  return typeof val === 'string' && VALID_ACCESSORY_IDS.has(val as PetAccessoryId);
+}
 
 export const DAILY_MONSTER_LIMIT = 5;
 export const DAILY_TRAINING_LIMIT = 3;
@@ -92,6 +153,8 @@ export function createDefaultPet(now: number = Date.now()): UserPet {
     happiness: 80,
     coins: 50,
     lastUpdated: Math.floor(now),
+    ownedAccessories: [],
+    equippedAccessory: null,
     dailyMonsterCount: 0,
     dailyMonsterDate: todayStr,
     critBuff: 0,
@@ -138,6 +201,16 @@ export function normalizePet(raw: Partial<UserPet> | null | undefined, now: numb
     typeof raw.name === 'string' && raw.name.trim().length > 0
       ? raw.name.trim().slice(0, 30)
       : def.name;
+
+  const ownedAccessories: PetAccessoryId[] = Array.isArray(raw.ownedAccessories)
+    ? Array.from(new Set(raw.ownedAccessories.filter(isValidPetAccessoryId)))
+    : [];
+
+  const equippedAccessory: PetAccessoryId | null =
+    isValidPetAccessoryId(raw.equippedAccessory) &&
+    ownedAccessories.includes(raw.equippedAccessory)
+      ? raw.equippedAccessory
+      : null;
 
   const isDateStr = (val: unknown): val is string =>
     typeof val === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(val);
@@ -211,6 +284,8 @@ export function normalizePet(raw: Partial<UserPet> | null | undefined, now: numb
       typeof raw.lastUpdated === 'number' && Number.isFinite(raw.lastUpdated)
         ? Math.floor(raw.lastUpdated)
         : Math.floor(now),
+    ownedAccessories,
+    equippedAccessory,
     dailyMonsterCount: normalizedMonsterCount,
     dailyMonsterDate: todayStr,
     critBuff:

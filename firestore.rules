@@ -294,12 +294,14 @@ service cloud.firestore {
 
     // 4. Chat Threads
     match /chats/{chatId} {
-      allow get: if isValidId(chatId) && isSignedIn() && request.auth.uid in existing().participants;
+      allow get: if isValidId(chatId) && isSignedIn() && (
+        resource == null || request.auth.uid in existing().participants
+      );
       allow list: if isSignedIn() && request.auth.uid in existing().participants;
       allow create: if isValidId(chatId) && isSignedIn() &&
-        isValidChatThread(incoming(), chatId) &&
+        isValidParticipantList(incoming().participants) &&
         request.auth.uid in incoming().participants &&
-        incoming().lastMessageTimestamp == request.time;
+        (chatId == incoming().participants[0] + '_' + incoming().participants[1] || chatId == incoming().participants[1] + '_' + incoming().participants[0]);
       allow update: if isValidId(chatId) && isSignedIn() &&
         request.auth.uid in existing().participants &&
         incoming().participants == existing().participants;

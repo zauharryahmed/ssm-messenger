@@ -35,6 +35,7 @@ interface ChatSidebarProps {
   storyGroups: StoryGroup[];
   incomingFriendRequests: FriendRequest[];
   pendingGameInvitesCount: number;
+  pendingPetInvitesCount?: number;
   activeChatId: string | null;
   onSelectChat: (chatId: string) => void;
   onOpenProfile: () => void;
@@ -93,6 +94,7 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
   storyGroups,
   incomingFriendRequests,
   pendingGameInvitesCount,
+  pendingPetInvitesCount = 0,
   activeChatId,
   onSelectChat,
   onOpenProfile,
@@ -325,14 +327,11 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
               showOnlineIndicator
             />
           </button>
-          <div className="min-w-0 flex items-center gap-2">
+          <div className="min-w-0 flex-1 flex items-center gap-2">
             <SsmLogo size={26} className="shrink-0 rounded-lg" />
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <p className="font-display text-sm font-bold text-[#111B21] leading-tight truncate">
                 {t.appName}
-              </p>
-              <p className="font-mono-pin text-[11px] text-[#008069] font-semibold leading-tight truncate">
-                {currentUser.pin}
               </p>
               <p className="text-[11px] text-[#54656F] font-medium leading-tight truncate mt-0.5">
                 {currentUser.displayName}
@@ -369,12 +368,19 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
             <span className="text-[19px] leading-none select-none" aria-hidden="true">
               {headerPetInfo.emoji}
             </span>
-            {headerPetInfo.needsAttention && (
+            {pendingPetInvitesCount > 0 ? (
+              <span
+                aria-label={`${pendingPetInvitesCount} undangan Adu Pet masuk`}
+                className="absolute top-1 right-1 min-w-[16px] h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-[#F0F2F5]"
+              >
+                {pendingPetInvitesCount}
+              </span>
+            ) : headerPetInfo.needsAttention ? (
               <span
                 aria-label="My Pet butuh perhatian"
                 className="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-amber-500 ring-2 ring-[#F0F2F5]"
               />
-            )}
+            ) : null}
           </button>
           <button
             type="button"

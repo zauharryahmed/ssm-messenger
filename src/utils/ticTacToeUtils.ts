@@ -135,7 +135,9 @@ export type GameSoundType =
   | 'windChick'
   | 'fireDragon'
   | 'shadowMonster'
-  | 'shieldHeal';
+  | 'shieldHeal'
+  | 'jump'
+  | 'claim';
 
 export interface MemoryLevelConfig {
   level: number;
@@ -598,6 +600,12 @@ export function playGameTone(type: GameSoundType): void {
       scheduleTone(392.0, 0, 0.15, 0.18, 'triangle');
       scheduleTone(349.23, 0.12, 0.16, 0.17, 'triangle');
       scheduleTone(293.66, 0.24, 0.28, 0.16, 'sine');
+    } else if (type === 'jump') {
+      schedulePop(280, 680, 0.11, 0.2, 'sine');
+    } else if (type === 'claim') {
+      scheduleTone(659.25, 0, 0.1, 0.2, 'sine');
+      scheduleTone(880.0, 0.07, 0.12, 0.22, 'sine');
+      scheduleTone(1318.51, 0.15, 0.24, 0.24, 'triangle');
     } else {
       scheduleTone(440.0, 0, 0.12, 0.16, 'sine');
       scheduleTone(440.0, 0.14, 0.18, 0.15, 'sine');

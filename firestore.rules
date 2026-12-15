@@ -42,7 +42,15 @@ service cloud.firestore {
     function isValidPet(pet) {
       return pet is map &&
         pet.keys().hasAll(['name', 'species', 'level', 'xp', 'hunger', 'happiness', 'coins', 'lastUpdated']) &&
-        pet.keys().hasOnly(['name', 'species', 'level', 'xp', 'hunger', 'happiness', 'coins', 'lastUpdated']) &&
+        pet.keys().hasOnly([
+          'name', 'species', 'level', 'xp', 'hunger', 'happiness', 'coins', 'lastUpdated',
+          'dailyMonsterCount', 'dailyMonsterDate',
+          'critBuff',
+          'trainingDate', 'runnerCount', 'runnerCooldownUntil', 'timingCount', 'timingCooldownUntil',
+          'missionDate', 'missionFeedCount', 'missionPlayCount', 'missionTrainCount', 'missionMonsterWinCount', 'missionClaimed',
+          'expeditionDate', 'expeditionMorningUsed', 'expeditionAfternoonUsed', 'expeditionEnd', 'expeditionClaimed',
+          'visitedFriendsDate', 'visitedFriendsToday'
+        ]) &&
         pet.name is string && pet.name.size() >= 1 && pet.name.size() <= 30 &&
         pet.species in ['cat', 'dog', 'chick', 'dragon'] &&
         pet.level is int && pet.level >= 1 && pet.level <= 999 &&
@@ -50,7 +58,28 @@ service cloud.firestore {
         pet.hunger is int && pet.hunger >= 0 && pet.hunger <= 100 &&
         pet.happiness is int && pet.happiness >= 0 && pet.happiness <= 100 &&
         pet.coins is int && pet.coins >= 0 &&
-        pet.lastUpdated is int && pet.lastUpdated >= 0;
+        pet.lastUpdated is int && pet.lastUpdated >= 0 &&
+        (!('dailyMonsterCount' in pet) || (pet.dailyMonsterCount is int && pet.dailyMonsterCount >= 0 && pet.dailyMonsterCount <= 5)) &&
+        (!('dailyMonsterDate' in pet) || (pet.dailyMonsterDate is string && pet.dailyMonsterDate.size() == 10)) &&
+        (!('critBuff' in pet) || (pet.critBuff is int && pet.critBuff >= 0 && pet.critBuff <= 25)) &&
+        (!('trainingDate' in pet) || (pet.trainingDate is string && pet.trainingDate.size() == 10)) &&
+        (!('runnerCount' in pet) || (pet.runnerCount is int && pet.runnerCount >= 0 && pet.runnerCount <= 3)) &&
+        (!('runnerCooldownUntil' in pet) || (pet.runnerCooldownUntil is int && pet.runnerCooldownUntil >= 0)) &&
+        (!('timingCount' in pet) || (pet.timingCount is int && pet.timingCount >= 0 && pet.timingCount <= 3)) &&
+        (!('timingCooldownUntil' in pet) || (pet.timingCooldownUntil is int && pet.timingCooldownUntil >= 0)) &&
+        (!('missionDate' in pet) || (pet.missionDate is string && pet.missionDate.size() == 10)) &&
+        (!('missionFeedCount' in pet) || (pet.missionFeedCount is int && pet.missionFeedCount >= 0 && pet.missionFeedCount <= 1000)) &&
+        (!('missionPlayCount' in pet) || (pet.missionPlayCount is int && pet.missionPlayCount >= 0 && pet.missionPlayCount <= 1000)) &&
+        (!('missionTrainCount' in pet) || (pet.missionTrainCount is int && pet.missionTrainCount >= 0 && pet.missionTrainCount <= 1000)) &&
+        (!('missionMonsterWinCount' in pet) || (pet.missionMonsterWinCount is int && pet.missionMonsterWinCount >= 0 && pet.missionMonsterWinCount <= 1000)) &&
+        (!('missionClaimed' in pet) || (pet.missionClaimed is list && pet.missionClaimed.size() <= 10)) &&
+        (!('expeditionDate' in pet) || (pet.expeditionDate is string && pet.expeditionDate.size() == 10)) &&
+        (!('expeditionMorningUsed' in pet) || pet.expeditionMorningUsed is bool) &&
+        (!('expeditionAfternoonUsed' in pet) || pet.expeditionAfternoonUsed is bool) &&
+        (!('expeditionEnd' in pet) || pet.expeditionEnd == null || (pet.expeditionEnd is int && pet.expeditionEnd >= 0)) &&
+        (!('expeditionClaimed' in pet) || pet.expeditionClaimed is bool) &&
+        (!('visitedFriendsDate' in pet) || (pet.visitedFriendsDate is string && pet.visitedFriendsDate.size() == 10)) &&
+        (!('visitedFriendsToday' in pet) || (pet.visitedFriendsToday is list && pet.visitedFriendsToday.size() <= 500));
     }
 
     // Validation blueprint: UserProfile (private PII isolated to owner)
@@ -165,9 +194,21 @@ service cloud.firestore {
       return chatDoc.data != null && request.auth.uid in chatDoc.data.participants;
     }
 
-    // 1. Private User Profiles (Owner-only PII protection + atomic PIN directory sync)
+    function isConfirmedFriend(userId) {
+      return isSignedIn() && (
+        (
+          exists(/databases/$(database)/documents/friendRequests/$(userId + '_' + request.auth.uid)) &&
+          get(/databases/$(database)/documents/friendRequests/$(userId + '_' + request.auth.uid)).data.status == 'accepted'
+        ) || (
+          exists(/databases/$(database)/documents/friendRequests/$(request.auth.uid + '_' + userId)) &&
+          get(/databases/$(database)/documents/friendRequests/$(request.auth.uid + '_' + userId)).data.status == 'accepted'
+        )
+      );
+    }
+
+    // 1. Private User Profiles (Owner + confirmed-friend get for Pet Teman + atomic PIN directory sync)
     match /users/{userId} {
-      allow get: if isValidId(userId) && isOwner(userId);
+      allow get: if isValidId(userId) && (isOwner(userId) || isConfirmedFriend(userId));
       allow list: if isSignedIn() && existing().uid == request.auth.uid;
       allow create: if isValidId(userId) && isOwner(userId) &&
         isValidUserProfile(incoming()) &&

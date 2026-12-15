@@ -333,6 +333,42 @@
   animation: ssm-vfx-vortex 0.65s ease-out forwards;
 }
 
+@keyframes ssm-compass-sway {
+  0%, 100% {
+    transform: rotate(-12deg) scale(1);
+  }
+  50% {
+    transform: rotate(12deg) scale(1.06);
+  }
+}
+
+@keyframes ssm-greet-float {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.7);
+  }
+  25% {
+    opacity: 1;
+    transform: translateY(-4px) scale(1.08);
+  }
+  75% {
+    opacity: 1;
+    transform: translateY(-12px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-18px) scale(0.9);
+  }
+}
+
+.ssm-compass-sway {
+  animation: ssm-compass-sway 2.2s ease-in-out infinite;
+}
+
+.ssm-greet-float {
+  animation: ssm-greet-float 1.4s ease-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

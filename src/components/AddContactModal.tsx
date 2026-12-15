@@ -341,10 +341,7 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({
                   </button>
                 </div>
                 <p className="mt-1.5 text-xs text-[#667781]">
-                  {t.yourPinLabel}{' '}
-                  <span className="font-mono-pin font-semibold text-[#111B21]">
-                    {currentUser.pin}
-                  </span>
+                  PIN SSM Anda tersedia di menu <span className="font-semibold text-[#111B21]">Profil &amp; QR</span>.
                 </p>
               </div>
             </form>

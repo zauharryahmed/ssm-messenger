@@ -4,6 +4,7 @@ import type {
   PetBattleActionType,
   PetBattleLastAction,
   UserPet,
+  WildMonsterSpecies,
 } from '../types/chat';
 import { applyPetDecay, createDefaultPet, normalizePet } from './petUtils';
 
@@ -28,26 +29,90 @@ export function buildBattlePetSnapshot(
     baseAtk,
     isFitBonus,
     effectiveAtk,
+    critBuffPct: current.critBuff ?? 0,
   };
 }
 
-const WILD_MONSTER_NAMES: readonly string[] = [
-  'Serigala Bayangan',
-  'Monster Rimba',
-  'Naga Gelap',
-  'Golem Malam',
+export interface WildMonsterMeta {
+  species: WildMonsterSpecies;
+  name: string;
+  emoji: string;
+  specialName: string;
+  specialEmoji: string;
+}
+
+export const WILD_MONSTER_ROSTER: readonly WildMonsterMeta[] = [
+  {
+    species: 'wolf',
+    name: 'Serigala Rimba',
+    emoji: '🐺',
+    specialName: 'Taring Angin',
+    specialEmoji: '💨',
+  },
+  {
+    species: 'scorpion',
+    name: 'Kalajengking Gurun',
+    emoji: '🦂',
+    specialName: 'Sengatan Racun',
+    specialEmoji: '☠️',
+  },
+  {
+    species: 'bat',
+    name: 'Kelelawar Gua',
+    emoji: '🦇',
+    specialName: 'Gelombang Malam',
+    specialEmoji: '🌙',
+  },
+  {
+    species: 'croc',
+    name: 'Buaya Rawa',
+    emoji: '🐊',
+    specialName: 'Rahang Lumpur',
+    specialEmoji: '🌊',
+  },
+  {
+    species: 'gorilla',
+    name: 'Gorilla Batu',
+    emoji: '🦍',
+    specialName: 'Hantaman Gempa',
+    specialEmoji: '🪨',
+  },
 ];
 
-export function createWildMonster(playerLevel: number): BattlePetSnapshot {
+export function isWildMonsterSpecies(species: BattlePetSpecies): boolean {
+  return (
+    species === 'wolf' ||
+    species === 'scorpion' ||
+    species === 'bat' ||
+    species === 'croc' ||
+    species === 'gorilla' ||
+    species === 'monster'
+  );
+}
+
+export function createWildMonster(
+  playerLevel: number,
+  playerMaxHp?: number,
+  excludeSpecies?: BattlePetSpecies | null
+): BattlePetSnapshot {
   const level = Math.max(1, Math.floor(playerLevel));
-  const name =
-    WILD_MONSTER_NAMES[Math.floor(Math.random() * WILD_MONSTER_NAMES.length)];
-  const maxHp = 100 + level * 20;
+  const pool = excludeSpecies
+    ? WILD_MONSTER_ROSTER.filter((m) => m.species !== excludeSpecies)
+    : WILD_MONSTER_ROSTER;
+  const candidates = pool.length > 0 ? pool : WILD_MONSTER_ROSTER;
+  const chosen = candidates[Math.floor(Math.random() * candidates.length)];
+
+  const referencePlayerMaxHp =
+    typeof playerMaxHp === 'number' && Number.isFinite(playerMaxHp) && playerMaxHp > 0
+      ? playerMaxHp
+      : 100 + level * 20;
+  // Wild monster always has +10% higher Max HP than the player's pet
+  const maxHp = Math.round(referencePlayerMaxHp * 1.1);
   const baseAtk = 15 + level * 4;
 
   return {
-    name,
-    species: 'monster',
+    name: `${chosen.emoji} ${chosen.name}`,
+    species: chosen.species,
     level,
     hunger: 80,
     happiness: 80,
@@ -73,6 +138,16 @@ export function getSpecialMoveInfo(species: BattlePetSpecies): SpecialMoveMeta {
       return { name: 'Angin Topan', emoji: '🌪️' };
     case 'dragon':
       return { name: 'Semburan Api', emoji: '🔥' };
+    case 'wolf':
+      return { name: 'Taring Angin', emoji: '💨' };
+    case 'scorpion':
+      return { name: 'Sengatan Racun', emoji: '☠️' };
+    case 'bat':
+      return { name: 'Gelombang Malam', emoji: '🌙' };
+    case 'croc':
+      return { name: 'Rahang Lumpur', emoji: '🌊' };
+    case 'gorilla':
+      return { name: 'Hantaman Gempa', emoji: '🪨' };
     default:
       return { name: 'Cakar Bayangan', emoji: '🌑' };
   }
@@ -181,9 +256,10 @@ export function resolveBattleTurn(
     };
   }
 
-  // Standard Attack: ±10% variance + 12% Critical Hit (1.5x)
+  // Standard Attack: ±10% variance + 12% base Critical Hit (+ training buff) (1.5x)
   const variance = 0.9 + Math.random() * 0.2;
-  const isCritical = Math.random() < 0.12;
+  const critChance = 0.12 + (attacker.critBuffPct ?? 0) / 100;
+  const isCritical = Math.random() < critChance;
   let rawDamage = attacker.effectiveAtk * variance * (isCritical ? 1.5 : 1);
   if (defenderDefending) {
     rawDamage *= 0.5;

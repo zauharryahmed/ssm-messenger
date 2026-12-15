@@ -1,5 +1,5 @@
 import React from 'react';
-import type { PetSpecies } from '../types/chat';
+import type { BattlePetSpecies, PetSpecies } from '../types/chat';
 import type { PetSceneId, PetTimeOfDay } from '../utils/petUtils';
 
 interface PetHabitatBackgroundProps {
@@ -468,6 +468,7 @@ interface PetVectorCharacterProps {
   level: number;
   isHappy?: boolean;
   isSad?: boolean;
+  isExplorer?: boolean;
   size?: number;
   className?: string;
 }
@@ -477,6 +478,7 @@ export const PetVectorCharacter: React.FC<PetVectorCharacterProps> = ({
   level,
   isHappy = false,
   isSad = false,
+  isExplorer = false,
   size = 84,
   className = '',
 }) => {
@@ -524,20 +526,38 @@ export const PetVectorCharacter: React.FC<PetVectorCharacterProps> = ({
             fill="none"
           />
 
-          {/* Golden Crown */}
-          <g transform={`translate(45, ${headY - 22})`}>
-            <path
-              d="M3 18 L0 4 L10 11 L17 0 L24 11 L34 4 L31 18 Z"
-              fill="#FBBF24"
-              stroke="#B45309"
-              strokeWidth="1.5"
-              strokeLinejoin="round"
-            />
-            <rect x="3" y="16" width="28" height="4" rx="1.5" fill="#F59E0B" stroke="#B45309" strokeWidth="1.2" />
-            <circle cx="17" cy="11" r="2.2" fill="#EF4444" />
-            <circle cx="8" cy="13" r="1.5" fill="#10B981" />
-            <circle cx="26" cy="13" r="1.5" fill="#10B981" />
-          </g>
+          {/* Golden Crown (hidden when wearing Explorer Safari Hat) */}
+          {!isExplorer && (
+            <g transform={`translate(45, ${headY - 22})`}>
+              <path
+                d="M3 18 L0 4 L10 11 L17 0 L24 11 L34 4 L31 18 Z"
+                fill="#FBBF24"
+                stroke="#B45309"
+                strokeWidth="1.5"
+                strokeLinejoin="round"
+              />
+              <rect x="3" y="16" width="28" height="4" rx="1.5" fill="#F59E0B" stroke="#B45309" strokeWidth="1.2" />
+              <circle cx="17" cy="11" r="2.2" fill="#EF4444" />
+              <circle cx="8" cy="13" r="1.5" fill="#10B981" />
+              <circle cx="26" cy="13" r="1.5" fill="#10B981" />
+            </g>
+          )}
+        </g>
+      )}
+
+      {/* Explorer Safari Hat for Jelajah Alam */}
+      {isExplorer && (
+        <g transform={`translate(34, ${headY - 21})`}>
+          <ellipse cx="28" cy="20" rx="26" ry="5.5" fill="#D97706" stroke="#78350F" strokeWidth="1.3" />
+          <path
+            d="M11 19 C12 5 44 5 45 19 Z"
+            fill="#F59E0B"
+            stroke="#78350F"
+            strokeWidth="1.3"
+            strokeLinejoin="round"
+          />
+          <rect x="11" y="14.5" width="34" height="3.8" rx="1.5" fill="#008069" />
+          <circle cx="28" cy="16.4" r="2.6" fill="#FEF3C7" stroke="#78350F" strokeWidth="1" />
         </g>
       )}
     </>
@@ -814,14 +834,258 @@ export const PetVectorCharacter: React.FC<PetVectorCharacterProps> = ({
 };
 
 interface WildMonsterVectorProps {
+  species?: BattlePetSpecies;
   size?: number;
   className?: string;
 }
 
 export const WildMonsterVector: React.FC<WildMonsterVectorProps> = ({
+  species = 'wolf',
   size = 84,
   className = '',
 }) => {
+  const renderMonsterArtwork = () => {
+    if (species === 'scorpion') {
+      // Kalajengking Gurun (Desert Scorpion - Amber/Crimson armored shell & curved stinger)
+      return (
+        <g>
+          {/* Segmented Stinger Tail */}
+          <path
+            d="M36 86 C16 82 10 56 22 40 C28 32 42 28 46 36"
+            fill="none"
+            stroke="#B45309"
+            strokeWidth="10"
+            strokeLinecap="round"
+          />
+          <path
+            d="M22 40 L30 34 M16 56 L26 52 M20 72 L30 68"
+            stroke="#78350F"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+          />
+          {/* Venomous Stinger Tip */}
+          <path d="M44 33 L56 40 L42 42 Z" fill="#A855F7" stroke="#581C87" strokeWidth="1.2" />
+          <circle cx="55" cy="40" r="2.2" fill="#22C55E" />
+
+          {/* Legs */}
+          <path
+            d="M44 96 L32 106 M56 98 L48 108 M68 98 L72 108 M80 94 L90 105"
+            stroke="#92400E"
+            strokeWidth="4.2"
+            strokeLinecap="round"
+          />
+
+          {/* Armored Thorax & Body */}
+          <ellipse cx="62" cy="82" rx="28" ry="18" fill="#D97706" stroke="#78350F" strokeWidth="1.5" />
+          <path d="M44 74 Q62 66 80 74 M42 84 Q62 76 82 84" stroke="#92400E" strokeWidth="2.4" fill="none" />
+
+          {/* Big Pincer Claws */}
+          <g>
+            <path d="M78 74 L94 64" stroke="#B45309" strokeWidth="6" strokeLinecap="round" />
+            <path d="M90 64 C96 52 108 54 106 64 C100 62 96 64 94 67 Z" fill="#EA580C" />
+            <path d="M90 66 C98 76 108 72 106 65 C100 66 96 66 94 65 Z" fill="#C2410C" />
+          </g>
+
+          {/* Head Plate & Glowing Eyes */}
+          <ellipse cx="72" cy="64" rx="18" ry="14" fill="#F59E0B" stroke="#78350F" strokeWidth="1.4" />
+          <path d="M60 56 L72 60 M84 56 L74 60" stroke="#78350F" strokeWidth="2.6" strokeLinecap="round" />
+          <circle cx="67" cy="63" r="3.4" fill="#1E293B" />
+          <circle cx="80" cy="63" r="3.4" fill="#1E293B" />
+          <circle cx="67.8" cy="62" r="1.4" fill="#4ADE80" />
+          <circle cx="80.8" cy="62" r="1.4" fill="#4ADE80" />
+          <path d="M67 71 L70 75 L73 71 L76 75 L79 71" stroke="#FFFFFF" strokeWidth="1.6" fill="none" />
+        </g>
+      );
+    }
+
+    if (species === 'bat') {
+      // Kelelawar Gua (Cave Bat - Indigo/Violet nocturnal wings & sonic ears)
+      return (
+        <g>
+          {/* Wide Bat Wings */}
+          <path
+            d="M44 68 C22 44 6 52 12 72 C18 68 24 72 26 78 C31 74 36 78 40 82 Z"
+            fill="#4338CA"
+            stroke="#1E1B4B"
+            strokeWidth="1.4"
+          />
+          <path
+            d="M78 68 C98 44 114 52 108 72 C102 68 96 72 94 78 C89 74 84 78 80 82 Z"
+            fill="#4338CA"
+            stroke="#1E1B4B"
+            strokeWidth="1.4"
+          />
+
+          {/* Little Feet */}
+          <path d="M50 100 L46 108 M54 100 L54 108 M68 100 L68 108 M72 100 L76 108" stroke="#F59E0B" strokeWidth="2.4" strokeLinecap="round" />
+
+          {/* Fuzzy Body */}
+          <ellipse cx="61" cy="78" rx="22" ry="23" fill="#312E81" />
+          <ellipse cx="64" cy="82" rx="13" ry="14" fill="#6366F1" opacity="0.55" />
+
+          {/* Tall Pointed Bat Ears */}
+          <path d="M40 44 L34 16 L54 34 Z" fill="#312E81" stroke="#1E1B4B" strokeWidth="1.2" />
+          <path d="M42 40 L38 22 L50 35 Z" fill="#F472B6" opacity="0.7" />
+          <path d="M68 34 L88 16 L82 44 Z" fill="#312E81" stroke="#1E1B4B" strokeWidth="1.2" />
+          <path d="M72 35 L84 22 L80 40 Z" fill="#F472B6" opacity="0.7" />
+
+          {/* Head */}
+          <ellipse cx="62" cy="52" rx="24" ry="20" fill="#3730A3" />
+          <path d="M46 43 L58 47 M78 43 L68 47" stroke="#1E1B4B" strokeWidth="2.8" strokeLinecap="round" />
+
+          {/* Red/Gold Nocturnal Eyes */}
+          <circle cx="53" cy="51" r="4.8" fill="#1E1B4B" />
+          <circle cx="75" cy="51" r="4.8" fill="#1E1B4B" />
+          <circle cx="54" cy="50.5" r="2.3" fill="#FB7185" />
+          <circle cx="76" cy="50.5" r="2.3" fill="#FB7185" />
+
+          {/* Leaf Nose & Fangs */}
+          <path d="M61 52 L65 46 L69 52 Z" fill="#F472B6" />
+          <path d="M55 60 Q64 65 73 60" stroke="#1E1B4B" strokeWidth="2" fill="none" strokeLinecap="round" />
+          <path d="M58 61 L60 67 L62 61 Z" fill="#FFFFFF" />
+          <path d="M68 61 L70 67 L72 61 Z" fill="#FFFFFF" />
+        </g>
+      );
+    }
+
+    if (species === 'croc') {
+      // Buaya Rawa (Swamp Crocodile - Olive/Emerald armored snout & spiked tail)
+      return (
+        <g>
+          {/* Spiky Swamp Tail */}
+          <path
+            d="M36 92 C14 96 8 78 18 68 C24 72 28 80 38 82"
+            fill="none"
+            stroke="#15803D"
+            strokeWidth="9"
+            strokeLinecap="round"
+          />
+          <path d="M18 68 L22 61 L26 70 L32 65 L34 75" fill="#84CC16" />
+
+          {/* Body */}
+          <ellipse cx="58" cy="86" rx="26" ry="20" fill="#16A34A" />
+          <ellipse cx="62" cy="90" rx="15" ry="13" fill="#FEF08A" opacity="0.85" />
+          <path d="M52 84h20M50 91h22M54 97h16" stroke="#CA8A04" strokeWidth="1.6" strokeLinecap="round" />
+
+          {/* Clawed Feet */}
+          <ellipse cx="44" cy="105" rx="8" ry="4.8" fill="#166534" />
+          <ellipse cx="72" cy="105" rx="8" ry="4.8" fill="#166534" />
+
+          {/* Back Ridges */}
+          <path d="M36 52 L28 46 L37 44 M34 66 L26 62 L35 58" fill="#84CC16" />
+
+          {/* Head & Long Crocodile Snout */}
+          <ellipse cx="56" cy="54" rx="22" ry="19" fill="#16A34A" />
+          <rect x="58" y="48" width="38" height="19" rx="9" fill="#22C55E" stroke="#15803D" strokeWidth="1.4" />
+          {/* Nostril & Toothy Jaw */}
+          <circle cx="89" cy="53" r="2" fill="#14532D" />
+          <path d="M62 61 H94" stroke="#14532D" strokeWidth="2.2" strokeLinecap="round" />
+          <path d="M66 61 L69 66 L72 61 Z M75 61 L78 66 L81 61 Z M84 61 L87 66 L90 61 Z" fill="#FFFFFF" />
+
+          {/* Fierce Yellow Croc Eyes */}
+          <circle cx="52" cy="44" r="6" fill="#15803D" />
+          <circle cx="66" cy="44" r="6" fill="#15803D" />
+          <circle cx="53" cy="44" r="3.4" fill="#FDE047" />
+          <circle cx="67" cy="44" r="3.4" fill="#FDE047" />
+          <rect x="52.5" y="41.5" width="1.4" height="5" rx="0.7" fill="#0F172A" />
+          <rect x="66.5" y="41.5" width="1.4" height="5" rx="0.7" fill="#0F172A" />
+        </g>
+      );
+    }
+
+    if (species === 'gorilla') {
+      // Gorilla Batu (Stone Gorilla - Slate/Charcoal powerhouse with rocky shoulder plates)
+      return (
+        <g>
+          {/* Muscular Torso */}
+          <ellipse cx="58" cy="82" rx="28" ry="24" fill="#334155" />
+          <ellipse cx="64" cy="84" rx="16" ry="15" fill="#94A3B8" opacity="0.65" />
+
+          {/* Rocky Shoulder Armor */}
+          <polygon points="30,68 42,56 50,68 38,76" fill="#64748B" stroke="#1E293B" strokeWidth="1.2" />
+          <polygon points="74,66 86,56 92,70 80,76" fill="#64748B" stroke="#1E293B" strokeWidth="1.2" />
+
+          {/* Big Knuckle Arms */}
+          <path d="M36 74 C24 84 26 98 34 104" stroke="#1E293B" strokeWidth="11" strokeLinecap="round" fill="none" />
+          <path d="M84 74 C96 84 94 98 86 104" stroke="#1E293B" strokeWidth="11" strokeLinecap="round" fill="none" />
+          <ellipse cx="48" cy="105" rx="7.5" ry="4.5" fill="#1E293B" />
+          <ellipse cx="72" cy="105" rx="7.5" ry="4.5" fill="#1E293B" />
+
+          {/* Head & Heavy Brow Crest */}
+          <ellipse cx="62" cy="48" rx="24" ry="22" fill="#1E293B" />
+          <ellipse cx="65" cy="54" rx="17" ry="13" fill="#64748B" />
+          <path d="M44 43 Q64 38 82 43" stroke="#0F172A" strokeWidth="5" strokeLinecap="round" fill="none" />
+
+          {/* Glowing Amber Eyes & Fangs */}
+          <circle cx="55" cy="49" r="3.8" fill="#0F172A" />
+          <circle cx="75" cy="49" r="3.8" fill="#0F172A" />
+          <circle cx="55.5" cy="49" r="2" fill="#F59E0B" />
+          <circle cx="75.5" cy="49" r="2" fill="#F59E0B" />
+
+          {/* Nostrils & Grin */}
+          <circle cx="62" cy="56" r="1.5" fill="#0F172A" />
+          <circle cx="68" cy="56" r="1.5" fill="#0F172A" />
+          <path d="M56 62 Q65 65 74 62" stroke="#0F172A" strokeWidth="2.2" fill="none" strokeLinecap="round" />
+          <path d="M58 62 L60 58 L62 62 Z M70 62 L72 58 L74 62 Z" fill="#FFFFFF" />
+        </g>
+      );
+    }
+
+    // Default / 'wolf' (Serigala Rimba - Wild Forest/Shadow Wolf)
+    const furMain = species === 'monster' ? '#5B21B6' : '#475569';
+    const furDark = species === 'monster' ? '#3B0764' : '#1E293B';
+    const furBelly = species === 'monster' ? '#DDD6FE' : '#CBD5E1';
+    const maneAccent = species === 'monster' ? '#C084FC' : '#38BDF8';
+    return (
+      <g>
+        {/* Bushy Wolf Tail */}
+        <path
+          d="M36 90 C14 92 8 68 20 58 C26 54 32 62 28 70 C24 76 28 82 38 82"
+          fill="none"
+          stroke={furDark}
+          strokeWidth="9"
+          strokeLinecap="round"
+        />
+        <path d="M18 60 L12 50 L24 54 Z" fill={maneAccent} />
+
+        {/* Muscular Body */}
+        <ellipse cx="60" cy="84" rx="25" ry="22" fill={furMain} />
+        <ellipse cx="66" cy="88" rx="14" ry="14" fill={furBelly} opacity="0.92" />
+
+        {/* Claws / Feet */}
+        <ellipse cx="46" cy="105" rx="8" ry="5" fill={furDark} />
+        <ellipse cx="74" cy="105" rx="8" ry="5" fill={furDark} />
+        <path d="M40 107 L37 109 M46 108 L45 111 M78 107 L81 109 M74 108 L75 111" stroke="#F8FAFC" strokeWidth="1.8" strokeLinecap="round" />
+
+        {/* Spiky Neck Ruff */}
+        <path d="M38 42 L28 34 L40 33 M34 58 L24 53 L35 50 M33 74 L24 72 L35 66" fill={maneAccent} />
+
+        {/* Sharp Wolf Ears */}
+        <path d="M42 36 L34 14 L54 30 Z" fill={furDark} stroke={maneAccent} strokeWidth="1.2" strokeLinejoin="round" />
+        <path d="M70 30 L84 14 L78 36 Z" fill={furDark} stroke={maneAccent} strokeWidth="1.2" strokeLinejoin="round" />
+
+        {/* Head & Snout */}
+        <ellipse cx="62" cy="52" rx="25" ry="22" fill={furMain} />
+        <path d="M44 42 L58 47 M82 42 L68 47" stroke={furDark} strokeWidth="3.2" strokeLinecap="round" />
+
+        {/* Fierce Amber Eyes */}
+        <ellipse cx="53" cy="51" rx="5.2" ry="4.4" fill="#0F172A" />
+        <ellipse cx="77" cy="51" rx="5.2" ry="4.4" fill="#0F172A" />
+        <circle cx="54" cy="51" r="2.6" fill="#FBBF24" />
+        <circle cx="78" cy="51" r="2.6" fill="#FBBF24" />
+        <circle cx="54.8" cy="50" r="1" fill="#FEF08A" />
+        <circle cx="78.8" cy="50" r="1" fill="#FEF08A" />
+
+        {/* Wolf Muzzle & Fangs */}
+        <ellipse cx="68" cy="61" rx="14" ry="8.5" fill={furDark} />
+        <ellipse cx="75" cy="58" rx="3" ry="2" fill="#0F172A" />
+        <path d="M57 62 Q67 68 77 62" stroke="#0F172A" strokeWidth="2.2" fill="none" strokeLinecap="round" />
+        <path d="M59 63 L61 68 L63 63 Z" fill="#FFFFFF" />
+        <path d="M71 63 L73 68 L75 63 Z" fill="#FFFFFF" />
+      </g>
+    );
+  };
+
   return (
     <svg
       viewBox="0 0 120 120"
@@ -832,56 +1096,7 @@ export const WildMonsterVector: React.FC<WildMonsterVectorProps> = ({
     >
       {/* Ground Shadow */}
       <ellipse cx="60" cy="109" rx="26" ry="5.5" fill="#111B21" opacity="0.18" />
-
-      {/* Spiky Shadow Tail */}
-      <path
-        d="M36 90 C16 92 10 72 20 62 C24 58 29 63 26 69 C22 76 28 82 38 82"
-        fill="none"
-        stroke="#4C1D95"
-        strokeWidth="8"
-        strokeLinecap="round"
-      />
-      <path d="M18 62 L11 54 L23 56 Z" fill="#A855F7" />
-
-      {/* Muscular Body */}
-      <ellipse cx="60" cy="84" rx="26" ry="23" fill="#5B21B6" />
-      <ellipse cx="66" cy="88" rx="15" ry="15" fill="#DDD6FE" opacity="0.88" />
-      <path d="M56 82h18M54 89h20M57 96h14" stroke="#7C3AED" strokeWidth="1.8" strokeLinecap="round" />
-
-      {/* Claws / Feet */}
-      <ellipse cx="46" cy="105" rx="8" ry="5" fill="#3B0764" />
-      <ellipse cx="74" cy="105" rx="8" ry="5" fill="#3B0764" />
-      <path d="M40 107 L37 109 M46 108 L45 111 M78 107 L81 109 M74 108 L75 111" stroke="#F8FAFC" strokeWidth="1.8" strokeLinecap="round" />
-
-      {/* Dorsal Purple Spikes */}
-      <path d="M38 42 L28 34 L40 33 M34 58 L24 53 L35 50 M33 74 L24 72 L35 66" fill="#C084FC" />
-
-      {/* Curved Demon/Beast Horns */}
-      <path d="M42 35 C34 22 36 12 46 16 C44 22 46 27 52 32 Z" fill="#FDE047" stroke="#A16207" strokeWidth="1.2" strokeLinejoin="round" />
-      <path d="M78 35 C86 22 84 12 74 16 C76 22 74 27 68 32 Z" fill="#FDE047" stroke="#A16207" strokeWidth="1.2" strokeLinejoin="round" />
-
-      {/* Pointed Beast Ears */}
-      <path d="M35 48 L22 42 L34 58 Z" fill="#6D28D9" />
-      <path d="M85 48 L98 42 L86 58 Z" fill="#6D28D9" />
-
-      {/* Head */}
-      <ellipse cx="62" cy="52" rx="26" ry="23" fill="#6D28D9" />
-      {/* Brow Fur */}
-      <path d="M44 42 L58 47 M82 42 L68 47" stroke="#3B0764" strokeWidth="3.2" strokeLinecap="round" />
-
-      {/* Fierce Glowing Amber Eyes */}
-      <ellipse cx="53" cy="51" rx="5.2" ry="4.4" fill="#1E1B4B" />
-      <ellipse cx="77" cy="51" rx="5.2" ry="4.4" fill="#1E1B4B" />
-      <circle cx="54" cy="51" r="2.6" fill="#FBBF24" />
-      <circle cx="78" cy="51" r="2.6" fill="#FBBF24" />
-      <circle cx="54.8" cy="50" r="1" fill="#FEF08A" />
-      <circle cx="78.8" cy="50" r="1" fill="#FEF08A" />
-
-      {/* Snout & Fangs */}
-      <ellipse cx="67" cy="62" rx="14" ry="8.5" fill="#4C1D95" />
-      <path d="M57 62 Q67 68 77 62" stroke="#1E1B4B" strokeWidth="2.2" fill="none" strokeLinecap="round" />
-      <path d="M59 63 L61 68 L63 63 Z" fill="#FFFFFF" />
-      <path d="M71 63 L73 68 L75 63 Z" fill="#FFFFFF" />
+      {renderMonsterArtwork()}
     </svg>
   );
 };

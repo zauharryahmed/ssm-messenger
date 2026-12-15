@@ -702,8 +702,29 @@ function MessengerApp() {
     [incomingGameDocs]
   );
 
-  const pendingOutgoingGameInvite = useMemo(
-    () => outgoingGameDocs.find((g) => g.status === 'pending') || null,
+  const pendingIncomingTicTacToeInvites = useMemo(
+    () => pendingIncomingGameInvites.filter((g) => g.gameType !== 'petbattle'),
+    [pendingIncomingGameInvites]
+  );
+
+  const pendingIncomingPetBattleInvites = useMemo(
+    () => pendingIncomingGameInvites.filter((g) => g.gameType === 'petbattle'),
+    [pendingIncomingGameInvites]
+  );
+
+  const pendingOutgoingTicTacToeInvite = useMemo(
+    () =>
+      outgoingGameDocs.find(
+        (g) => g.status === 'pending' && g.gameType !== 'petbattle'
+      ) || null,
+    [outgoingGameDocs]
+  );
+
+  const pendingOutgoingPetBattleInvite = useMemo(
+    () =>
+      outgoingGameDocs.find(
+        (g) => g.status === 'pending' && g.gameType === 'petbattle'
+      ) || null,
     [outgoingGameDocs]
   );
 
@@ -715,25 +736,45 @@ function MessengerApp() {
     [incomingGameDocs, outgoingGameDocs]
   );
 
-  const activeGameForModal = useMemo(() => {
-    if (playingGame) return playingGame;
+  const activeTicTacToeForModal = useMemo(() => {
+    if (playingGame && playingGame.gameType !== 'petbattle') return playingGame;
     if (!pinnedGameId) return null;
     return (
       [...incomingGameDocs, ...outgoingGameDocs].find(
-        (g) => g.id === pinnedGameId && g.status === 'finished'
+        (g) =>
+          g.id === pinnedGameId &&
+          g.gameType !== 'petbattle' &&
+          g.status === 'finished'
       ) || null
     );
   }, [incomingGameDocs, outgoingGameDocs, pinnedGameId, playingGame]);
 
-  // Auto-open Arena Tic-Tac-Toe simultaneously on both players' screens once status becomes 'playing'
+  const activePetBattleForModal = useMemo(() => {
+    if (playingGame && playingGame.gameType === 'petbattle') return playingGame;
+    if (!pinnedGameId) return null;
+    return (
+      [...incomingGameDocs, ...outgoingGameDocs].find(
+        (g) =>
+          g.id === pinnedGameId &&
+          g.gameType === 'petbattle' &&
+          g.status === 'finished'
+      ) || null
+    );
+  }, [incomingGameDocs, outgoingGameDocs, pinnedGameId, playingGame]);
+
+  // Auto-open Arena Game (Tic-Tac-Toe) or My Pet (Adu Pet) once status becomes 'playing'
   useEffect(() => {
     if (!playingGame) return;
     if (lastAutoStartedGameIdRef.current === playingGame.id) return;
 
     lastAutoStartedGameIdRef.current = playingGame.id;
     setPinnedGameId(playingGame.id);
-    handleOpenGameHub();
-  }, [playingGame, handleOpenGameHub]);
+    if (playingGame.gameType === 'petbattle') {
+      handleOpenMyPet();
+    } else {
+      handleOpenGameHub();
+    }
+  }, [playingGame, handleOpenGameHub, handleOpenMyPet]);
 
   // Live online/offline presence tracking with 25s foreground heartbeat
   useEffect(() => {
@@ -1272,7 +1313,8 @@ function MessengerApp() {
             chats={chats}
             storyGroups={storyGroups}
             incomingFriendRequests={incomingFriendRequests}
-            pendingGameInvitesCount={pendingIncomingGameInvites.length}
+            pendingGameInvitesCount={pendingIncomingTicTacToeInvites.length}
+            pendingPetInvitesCount={pendingIncomingPetBattleInvites.length}
             activeChatId={activeChatId}
             onSelectChat={handleOpenChat}
             onOpenProfile={handleOpenProfile}
@@ -1316,67 +1358,71 @@ function MessengerApp() {
         )}
       </main>
 
-      {/* Home Floating Banner for Incoming Game Invites */}
-      {!isGameHubOpen && pendingIncomingGameInvites.length > 0 && (
-        <div
-          role="alert"
-          className="fixed top-3 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-24px)] max-w-md bg-white border border-[#008069]/35 rounded-2xl shadow-xl px-3.5 py-2.5 flex items-center justify-between gap-3"
-        >
-          <div className="flex items-center gap-2.5 min-w-0">
-            <Avatar
-              name={pendingIncomingGameInvites[0].fromName}
-              color="#008069"
-              photoURL={pendingIncomingGameInvites[0].fromPhotoURL}
-              size="sm"
-            />
-            <p className="text-xs font-semibold text-[#111B21] line-clamp-2 leading-snug">
-              {pendingIncomingGameInvites[0].gameType === 'petbattle'
-                ? `Undangan Adu Pet dari ${pendingIncomingGameInvites[0].fromName}`
-                : `Undangan Bermain Tic-Tac-Toe dari ${pendingIncomingGameInvites[0].fromName}`}
-            </p>
-          </div>
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              disabled={bannerProcessingId === pendingIncomingGameInvites[0].id}
-              onClick={async () => {
-                unlockGameAudio();
-                const invite = pendingIncomingGameInvites[0];
-                setBannerProcessingId(invite.id);
-                try {
-                  if (invite.gameType === 'petbattle') {
-                    const myBattlePet = buildBattlePetSnapshot(currentUser?.pet);
-                    await acceptPetBattleInvite(invite.id, myBattlePet);
-                  } else {
-                    await acceptGameInvite(invite.id);
+      {/* Home Floating Banner for Incoming Game / Pet Battle Invites */}
+      {(() => {
+        const bannerInvite = pendingIncomingGameInvites.find((inv) =>
+          inv.gameType === 'petbattle' ? !isMyPetOpen : !isGameHubOpen
+        );
+        if (!bannerInvite) return null;
+        return (
+          <div
+            role="alert"
+            className="fixed top-3 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-24px)] max-w-md bg-white border border-[#008069]/35 rounded-2xl shadow-xl px-3.5 py-2.5 flex items-center justify-between gap-3"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <Avatar
+                name={bannerInvite.fromName}
+                color="#008069"
+                photoURL={bannerInvite.fromPhotoURL}
+                size="sm"
+              />
+              <p className="text-xs font-semibold text-[#111B21] line-clamp-2 leading-snug">
+                {bannerInvite.gameType === 'petbattle'
+                  ? `Undangan Adu Pet dari ${bannerInvite.fromName}`
+                  : `Undangan Bermain Tic-Tac-Toe dari ${bannerInvite.fromName}`}
+              </p>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                disabled={bannerProcessingId === bannerInvite.id}
+                onClick={async () => {
+                  unlockGameAudio();
+                  setBannerProcessingId(bannerInvite.id);
+                  try {
+                    if (bannerInvite.gameType === 'petbattle') {
+                      const myBattlePet = buildBattlePetSnapshot(currentUser?.pet);
+                      await acceptPetBattleInvite(bannerInvite.id, myBattlePet);
+                    } else {
+                      await acceptGameInvite(bannerInvite.id);
+                    }
+                  } finally {
+                    setBannerProcessingId(null);
                   }
-                } finally {
-                  setBannerProcessingId(null);
-                }
-              }}
-              className="px-3 py-1.5 rounded-xl bg-[#25D366] hover:bg-[#1FB858] disabled:opacity-60 text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap min-h-[34px]"
-            >
-              Terima
-            </button>
-            <button
-              type="button"
-              disabled={bannerProcessingId === pendingIncomingGameInvites[0].id}
-              onClick={async () => {
-                const inviteId = pendingIncomingGameInvites[0].id;
-                setBannerProcessingId(inviteId);
-                try {
-                  await declineGameInvite(inviteId);
-                } finally {
-                  setBannerProcessingId(null);
-                }
-              }}
-              className="px-2.5 py-1.5 rounded-xl border border-[#D1D7DB] bg-white hover:bg-red-50 hover:border-red-200 hover:text-red-600 disabled:opacity-60 text-[#54656F] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap min-h-[34px]"
-            >
-              Tolak
-            </button>
+                }}
+                className="px-3 py-1.5 rounded-xl bg-[#25D366] hover:bg-[#1FB858] disabled:opacity-60 text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap min-h-[34px]"
+              >
+                Terima
+              </button>
+              <button
+                type="button"
+                disabled={bannerProcessingId === bannerInvite.id}
+                onClick={async () => {
+                  setBannerProcessingId(bannerInvite.id);
+                  try {
+                    await declineGameInvite(bannerInvite.id);
+                  } finally {
+                    setBannerProcessingId(null);
+                  }
+                }}
+                className="px-2.5 py-1.5 rounded-xl border border-[#D1D7DB] bg-white hover:bg-red-50 hover:border-red-200 hover:text-red-600 disabled:opacity-60 text-[#54656F] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap min-h-[34px]"
+              >
+                Tolak
+              </button>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       <ProfileDrawer
         isOpen={isProfileOpen}
@@ -1401,9 +1447,9 @@ function MessengerApp() {
       <GameHubModal
         isOpen={isGameHubOpen}
         currentUser={currentUser}
-        incomingGameInvites={pendingIncomingGameInvites}
-        outgoingPendingInvite={pendingOutgoingGameInvite}
-        activeGame={activeGameForModal}
+        incomingGameInvites={pendingIncomingTicTacToeInvites}
+        outgoingPendingInvite={pendingOutgoingTicTacToeInvite}
+        activeGame={activeTicTacToeForModal}
         onClose={handleCloseGameHub}
         onClearFinishedGame={() => {
           setPinnedGameId(null);
@@ -1414,7 +1460,14 @@ function MessengerApp() {
       <MyPetModal
         isOpen={isMyPetOpen}
         currentUser={currentUser}
+        incomingPetInvites={pendingIncomingPetBattleInvites}
+        outgoingPendingPetInvite={pendingOutgoingPetBattleInvite}
+        activePetBattle={activePetBattleForModal}
         onClose={handleCloseMyPet}
+        onClearFinishedPetBattle={() => {
+          setPinnedGameId(null);
+          lastAutoStartedGameIdRef.current = null;
+        }}
       />
 
       <StoryCreatorModal

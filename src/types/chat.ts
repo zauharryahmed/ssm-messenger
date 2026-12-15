@@ -44,6 +44,27 @@ export interface UserPet {
   happiness: number;
   coins: number;
   lastUpdated: number;
+  dailyMonsterCount?: number;
+  dailyMonsterDate?: string;
+  critBuff?: number;
+  trainingDate?: string;
+  runnerCount?: number;
+  runnerCooldownUntil?: number;
+  timingCount?: number;
+  timingCooldownUntil?: number;
+  missionDate?: string;
+  missionFeedCount?: number;
+  missionPlayCount?: number;
+  missionTrainCount?: number;
+  missionMonsterWinCount?: number;
+  missionClaimed?: string[];
+  expeditionDate?: string;
+  expeditionMorningUsed?: boolean;
+  expeditionAfternoonUsed?: boolean;
+  expeditionEnd?: number | null;
+  expeditionClaimed?: boolean;
+  visitedFriendsDate?: string;
+  visitedFriendsToday?: string[];
 }
 
 export interface UserProfile {
@@ -146,7 +167,8 @@ export type GameInviteType = 'tictactoe' | 'petbattle';
 export type TicTacToeCell = '' | 'X' | 'O';
 export type TicTacToeWinner = null | 'X' | 'O' | 'draw';
 
-export type BattlePetSpecies = PetSpecies | 'monster';
+export type WildMonsterSpecies = 'wolf' | 'scorpion' | 'bat' | 'croc' | 'gorilla';
+export type BattlePetSpecies = PetSpecies | WildMonsterSpecies | 'monster';
 
 export interface BattlePetSnapshot {
   name: string;
@@ -158,6 +180,7 @@ export interface BattlePetSnapshot {
   baseAtk: number;
   isFitBonus: boolean;
   effectiveAtk: number;
+  critBuffPct?: number;
 }
 
 export type PetBattleActionType = 'attack' | 'special' | 'defend';

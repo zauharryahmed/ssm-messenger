@@ -441,18 +441,11 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
             </p>
           </div>
 
-          <div className="bg-white rounded-2xl border border-[#E6ECE9] p-4 shadow-2xs">
-            <p className="text-xs text-[#667781]">{t.yourSsmPin}</p>
-            <p className="font-mono-pin text-lg font-bold tracking-[0.16em] text-[#008069] mt-1">
-              {currentUser.pin}
-            </p>
-          </div>
-
-          <div className="flex items-center justify-center gap-3 pt-1">
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
             <button
               type="button"
               onClick={onOpenAddContact}
-              className="px-4 py-2.5 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer min-h-[44px]"
+              className="px-4 py-2.5 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer min-h-[44px] whitespace-nowrap"
             >
               <UserPlus className="w-4 h-4" />
               <span>{t.addContactOrScanQr}</span>
@@ -460,10 +453,10 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
             <button
               type="button"
               onClick={onOpenProfile}
-              className="px-4 py-2.5 rounded-xl border border-[#D1D7DB] bg-white hover:bg-[#F0F2F5] text-[#111B21] text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer min-h-[44px]"
+              className="px-4 py-2.5 rounded-xl border border-[#D1D7DB] bg-white hover:bg-[#F0F2F5] text-[#111B21] text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer min-h-[44px] whitespace-nowrap"
             >
               <QrCode className="w-4 h-4 text-[#008069]" />
-              <span>{t.myPinLabel}</span>
+              <span>Lihat PIN &amp; QR Saya</span>
             </button>
           </div>
         </div>

@@ -1,39 +1,144 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Check, ChevronRight, Coins, Heart, Pencil, Utensils, X } from 'lucide-react';
-import type { PetSpecies, UserPet, UserProfile } from '../types/chat';
-import { saveUserPet } from '../services/ssmService';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { doc, onSnapshot } from 'firebase/firestore';
 import {
+  AlertCircle,
+  Check,
+  ChevronRight,
+  Clock,
+  Coins,
+  Compass,
+  Dumbbell,
+  Gift,
+  Heart,
+  Pencil,
+  RefreshCw,
+  Swords,
+  Target,
+  Users,
+  Utensils,
+  Volume2,
+  VolumeX,
+  X,
+  Zap,
+} from 'lucide-react';
+import { db, isFirebaseConfigured } from '../firebase.js';
+import type {
+  BattlePetSnapshot,
+  BattlePetSpecies,
+  FriendEntry,
+  GameInvite,
+  PetBattleActionType,
+  PetBattleLastAction,
+  PetSpecies,
+  PinDirectoryEntry,
+  UserPet,
+  UserProfile,
+} from '../types/chat';
+import {
+  acceptPetBattleInvite,
+  cancelGameInvite,
+  createPetBattleInvite,
+  declineGameInvite,
+  fetchFriendPetProfiles,
+  finishGameInvite,
+  rematchPetBattleGame,
+  saveUserPet,
+  sendPetVisitChatNotification,
+  submitPetBattleMove,
+} from '../services/ssmService';
+import { isContactEffectivelyOnline } from '../utils/presenceUtils';
+import {
+  DAILY_MISSIONS,
+  DAILY_MISSION_BONUS_XP,
+  DAILY_MONSTER_LIMIT,
+  DAILY_TRAINING_LIMIT,
+  EXPEDITION_DURATION_MS,
   PET_DECAY_INTERVAL_MS,
   PET_SCENE_OPTIONS,
   PET_SPECIES_OPTIONS,
+  TRAINING_COOLDOWN_MS,
   applyPetDecay,
   applyPetXpAndCoins,
   clampInt,
   createDefaultPet,
+  formatCountdownMmSs,
+  getEffectiveDailyMonsterCount,
+  getExpeditionSession,
   getPetEvolutionStage,
   getPetTimeOfDayInfo,
   getRequiredXpForLevel,
+  getTodayLocalDateStr,
+  getWibDateAndHour,
   loadSavedPetScene,
   normalizePet,
   savePetScene,
+  type DailyMissionId,
   type PetSceneId,
   type PetTimeOfDayInfo,
 } from '../utils/petUtils';
-import { playGameTone, unlockGameAudio } from '../utils/ticTacToeUtils';
+import {
+  buildBattlePetSnapshot,
+  chooseMonsterBotAction,
+  createWildMonster,
+  resolveBattleTurn,
+} from '../utils/petBattleUtils';
+import {
+  playGameTone,
+  startBattleBgm,
+  stopGameBgm,
+  unlockGameAudio,
+} from '../utils/ticTacToeUtils';
+import { Avatar } from './Avatar';
+import { PetBattleArena } from './PetBattleArena';
+import { PetRunnerGame } from './PetRunnerGame';
+import { PetTimingTraining } from './PetTimingTraining';
 import { PetHabitatBackground, PetVectorCharacter } from './PetVectorArt';
 
 interface MyPetModalProps {
   isOpen: boolean;
   currentUser: UserProfile;
+  incomingPetInvites: GameInvite[];
+  outgoingPendingPetInvite: GameInvite | null;
+  activePetBattle: GameInvite | null;
   onClose: () => void;
+  onClearFinishedPetBattle: () => void;
 }
 
 type PetMood = 'idle' | 'cheer' | 'reject';
+type PetMainTab = 'care' | 'train_mission' | 'battle' | 'friends';
+type ActiveTrainingMiniGame = 'none' | 'runner' | 'timing';
+
+interface SoloPetBattleState {
+  playerPet: BattlePetSnapshot;
+  monsterPet: BattlePetSnapshot;
+  playerHp: number;
+  monsterHp: number;
+  playerCooldown: number;
+  monsterCooldown: number;
+  playerDefending: boolean;
+  monsterDefending: boolean;
+  turn: 'player' | 'bot';
+  lastAction: PetBattleLastAction | null;
+  lastLog: string;
+  winner: 'player' | 'bot' | null;
+  seq: number;
+}
+
+interface VisitingPetOverlayState {
+  friendName: string;
+  friendPetName: string;
+  friendPetSpecies: PetSpecies;
+  friendPetLevel: number;
+}
 
 export const MyPetModal: React.FC<MyPetModalProps> = ({
   isOpen,
   currentUser,
+  incomingPetInvites,
+  outgoingPendingPetInvite,
+  activePetBattle,
   onClose,
+  onClearFinishedPetBattle,
 }) => {
   const [petState, setPetState] = useState<UserPet>(() =>
     currentUser.pet ? normalizePet(currentUser.pet) : createDefaultPet()
@@ -41,6 +146,8 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
   const petStateRef = useRef<UserPet>(petState);
   petStateRef.current = petState;
 
+  const [activeTab, setActiveTab] = useState<PetMainTab>('care');
+  const [activeTrainingGame, setActiveTrainingGame] = useState<ActiveTrainingMiniGame>('none');
   const [saving, setSaving] = useState(false);
   const [mood, setMood] = useState<PetMood>('idle');
   const [bubbleText, setBubbleText] = useState<string | null>(null);
@@ -49,6 +156,35 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
   const [draftSpecies, setDraftSpecies] = useState<PetSpecies>(petState.species);
   const [scene, setScene] = useState<PetSceneId>(() => loadSavedPetScene());
   const [timeInfo, setTimeInfo] = useState<PetTimeOfDayInfo>(() => getPetTimeOfDayInfo());
+  const [isSoundEnabled, setIsSoundEnabled] = useState(true);
+
+  // Live 1s ticker for Expedition, Training Cooldowns, and Friend Presence
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  // Solo Wild Monster Battle State
+  const [petBattleSoloActive, setPetBattleSoloActive] = useState(false);
+  const [soloBattle, setSoloBattle] = useState<SoloPetBattleState | null>(null);
+  const soloBattleScoredRef = useRef<boolean>(false);
+  const lastMonsterSpeciesRef = useRef<BattlePetSpecies | null>(null);
+
+  // Multiplayer Pet Battle Invite & Presence State
+  const [presenceByPin, setPresenceByPin] = useState<Record<string, PinDirectoryEntry>>({});
+  const [battleError, setBattleError] = useState<string | null>(null);
+  const [invitingUid, setInvitingUid] = useState<string | null>(null);
+  const [processingInviteId, setProcessingInviteId] = useState<string | null>(null);
+  const [submittingMove, setSubmittingMove] = useState(false);
+  const lastMultiBattleWinnerRef = useRef<string | null>(null);
+
+  // Tab 4: Friend Pet Visits State
+  const [friendPetsByUid, setFriendPetsByUid] = useState<Record<string, UserPet | null>>({});
+  const [loadingFriendPets, setLoadingFriendPets] = useState(false);
+  const [visitingFriendUid, setVisitingFriendUid] = useState<string | null>(null);
+  const [visitOverlay, setVisitOverlay] = useState<VisitingPetOverlayState | null>(null);
+  const visitOverlayTimerRef = useRef<number | null>(null);
+
+  // Reward / Notification Toast State
+  const [rewardToast, setRewardToast] = useState<string | null>(null);
+  const rewardToastTimerRef = useRef<number | null>(null);
 
   const reactionTimerRef = useRef<number | null>(null);
   const decayInitializedRef = useRef(false);
@@ -59,6 +195,29 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
       reactionTimerRef.current = null;
     }
   };
+
+  const clearRewardToastTimer = () => {
+    if (rewardToastTimerRef.current !== null) {
+      window.clearTimeout(rewardToastTimerRef.current);
+      rewardToastTimerRef.current = null;
+    }
+  };
+
+  const clearVisitOverlayTimer = () => {
+    if (visitOverlayTimerRef.current !== null) {
+      window.clearTimeout(visitOverlayTimerRef.current);
+      visitOverlayTimerRef.current = null;
+    }
+  };
+
+  const showToast = useCallback((message: string, durationMs = 3200) => {
+    clearRewardToastTimer();
+    setRewardToast(message);
+    rewardToastTimerRef.current = window.setTimeout(() => {
+      setRewardToast(null);
+      rewardToastTimerRef.current = null;
+    }, durationMs);
+  }, []);
 
   const triggerReaction = (nextMood: Exclude<PetMood, 'idle'>, text: string) => {
     clearReactionTimer();
@@ -71,26 +230,195 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
     }, 2200);
   };
 
-  const commitPetUpdate = (updater: (prev: UserPet, now: number) => UserPet) => {
-    const prev = petStateRef.current;
-    const nextNow = Math.max(Date.now(), prev.lastUpdated + 1);
-    const nextPet = normalizePet(updater(prev, nextNow), nextNow);
-    petStateRef.current = nextPet;
-    setPetState(nextPet);
-    setSaving(true);
-    void saveUserPet(currentUser.uid, nextPet).finally(() => {
-      setSaving(false);
-    });
+  const commitPetUpdate = useCallback(
+    (updater: (prev: UserPet, now: number) => UserPet) => {
+      const prev = petStateRef.current;
+      const nextNow = Math.max(Date.now(), prev.lastUpdated + 1);
+      const nextPet = normalizePet(updater(prev, nextNow), nextNow);
+      petStateRef.current = nextPet;
+      setPetState(nextPet);
+      setSaving(true);
+      void saveUserPet(currentUser.uid, nextPet).finally(() => {
+        setSaving(false);
+      });
+      return nextPet;
+    },
+    [currentUser.uid]
+  );
+
+  const getLatestNormalizedPet = useCallback(
+    (now: number = Date.now()): UserPet => {
+      const fromUser = currentUser.pet ? normalizePet(currentUser.pet, now) : null;
+      const current = normalizePet(petStateRef.current, now);
+      const base =
+        fromUser && fromUser.lastUpdated > current.lastUpdated ? fromUser : current;
+      return applyPetDecay(base, now).pet;
+    },
+    [currentUser.pet]
+  );
+
+  const getLatestPetSnapshot = (): BattlePetSnapshot => {
+    return buildBattlePetSnapshot(getLatestNormalizedPet());
   };
 
-  // Initialize default pet & apply hourly decay when modal opens
+  const awardPetAfterBattle = useCallback(
+    (params: {
+      didWin: boolean;
+      xpGain: number;
+      coinsGain: number;
+      isSoloMonster?: boolean;
+    }) => {
+      const { didWin, xpGain, coinsGain, isSoloMonster = false } = params;
+      const nextNow = Math.max(Date.now(), petStateRef.current.lastUpdated + 1);
+      const latestBase = getLatestNormalizedPet(nextNow);
+      const hadCritBuff = (latestBase.critBuff ?? 0) > 0;
+
+      // Consume +5% Crit Chance buff after Adu Pet battle completes
+      let nextPet: UserPet = {
+        ...latestBase,
+        critBuff: 0,
+      };
+
+      if (didWin) {
+        const res = applyPetXpAndCoins(nextPet, xpGain, coinsGain, nextNow);
+        nextPet = {
+          ...res.pet,
+          missionMonsterWinCount: isSoloMonster
+            ? (res.pet.missionMonsterWinCount ?? 0) + 1
+            : res.pet.missionMonsterWinCount,
+        };
+        const normalized = normalizePet(nextPet, nextNow);
+        petStateRef.current = normalized;
+        setPetState(normalized);
+        void saveUserPet(currentUser.uid, normalized);
+
+        showToast(
+          res.leveledUp
+            ? `+${xpGain} XP & +${coinsGain} Koin · ${normalized.name} Naik ke Lv.${normalized.level}! 🎉`
+            : `+${xpGain} XP & +${coinsGain} Koin untuk ${normalized.name}!`
+        );
+      } else if (hadCritBuff) {
+        const normalized = normalizePet({ ...nextPet, lastUpdated: nextNow }, nextNow);
+        petStateRef.current = normalized;
+        setPetState(normalized);
+        void saveUserPet(currentUser.uid, normalized);
+      }
+    },
+    [currentUser.uid, getLatestNormalizedPet, showToast]
+  );
+
+  const friendPinsKey = useMemo(() => {
+    const pins = (currentUser.friends || [])
+      .map((f) => f.pin)
+      .filter(Boolean);
+    return Array.from(new Set(pins)).sort().join(',');
+  }, [currentUser.friends]);
+
+  const friendUidsKey = useMemo(() => {
+    const uids = (currentUser.friends || []).map((f) => f.uid).filter(Boolean);
+    return Array.from(new Set(uids)).sort().join(',');
+  }, [currentUser.friends]);
+
+  // 1-second ticker for live countdowns & online presence freshness
+  useEffect(() => {
+    if (!isOpen) return;
+    setNowMs(Date.now());
+    const id = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [isOpen]);
+
+  // Subscribe to real-time pinDirectory/{pin} for each friend when Adu Pet tab is open
+  useEffect(() => {
+    if (!isOpen || activeTab !== 'battle' || !isFirebaseConfigured || !friendPinsKey) {
+      setPresenceByPin({});
+      return;
+    }
+
+    const pins = friendPinsKey.split(',').filter(Boolean);
+    const unsubscribes = pins.map((pin) =>
+      onSnapshot(
+        doc(db, 'pinDirectory', pin),
+        (snap) => {
+          if (!snap.exists()) return;
+          const entry = snap.data() as PinDirectoryEntry;
+          setPresenceByPin((prev) => ({ ...prev, [pin]: entry }));
+        },
+        () => {}
+      )
+    );
+
+    return () => {
+      unsubscribes.forEach((unsub) => unsub());
+    };
+  }, [isOpen, activeTab, friendPinsKey]);
+
+  const loadFriendPets = useCallback(async () => {
+    const uids = friendUidsKey ? friendUidsKey.split(',').filter(Boolean) : [];
+    if (uids.length === 0 || !isFirebaseConfigured) {
+      setFriendPetsByUid({});
+      return;
+    }
+    setLoadingFriendPets(true);
+    try {
+      const map = await fetchFriendPetProfiles(uids);
+      setFriendPetsByUid(map);
+    } finally {
+      setLoadingFriendPets(false);
+    }
+  }, [friendUidsKey]);
+
+  // Fetch friends' pet data when Tab 4 ("Pet Teman") is opened
+  useEffect(() => {
+    if (!isOpen || activeTab !== 'friends') return;
+    void loadFriendPets();
+  }, [isOpen, activeTab, loadFriendPets]);
+
+  const sortedFriendsWithPresence = useMemo(() => {
+    const list = (currentUser.friends || []).map((friend) => {
+      const entry = friend.pin ? presenceByPin[friend.pin] : undefined;
+      const isOnline = isContactEffectivelyOnline(
+        entry?.isOnline,
+        entry?.lastSeen,
+        nowMs
+      );
+      return { friend, isOnline };
+    });
+
+    list.sort((a, b) => {
+      if (a.isOnline === b.isOnline) {
+        return a.friend.displayName.localeCompare(b.friend.displayName);
+      }
+      return a.isOnline ? -1 : 1;
+    });
+
+    return list;
+  }, [currentUser.friends, presenceByPin, nowMs]);
+
+  const onlineFriendsCount = useMemo(
+    () => sortedFriendsWithPresence.filter((item) => item.isOnline).length,
+    [sortedFriendsWithPresence]
+  );
+
+  // Initialize default pet & apply decay/daily reset when modal opens
   useEffect(() => {
     if (!isOpen) {
       decayInitializedRef.current = false;
       clearReactionTimer();
+      clearRewardToastTimer();
+      clearVisitOverlayTimer();
       setMood('idle');
       setBubbleText(null);
       setCustomizeOpen(false);
+      setRewardToast(null);
+      setVisitOverlay(null);
+      setBattleError(null);
+      setPetBattleSoloActive(false);
+      setSoloBattle(null);
+      setActiveTrainingGame('none');
+      setActiveTab('care');
+      stopGameBgm();
       return;
     }
     if (decayInitializedRef.current) return;
@@ -98,6 +426,12 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
 
     const now = Date.now();
     const hasExisting = Boolean(currentUser.pet);
+    const todayStr = getTodayLocalDateStr(new Date(now));
+    const rawDateChanged =
+      Boolean(currentUser.pet?.dailyMonsterDate && currentUser.pet.dailyMonsterDate !== todayStr) ||
+      Boolean(currentUser.pet?.missionDate && currentUser.pet.missionDate !== todayStr) ||
+      Boolean(currentUser.pet?.trainingDate && currentUser.pet.trainingDate !== todayStr) ||
+      Boolean(currentUser.pet?.visitedFriendsDate && currentUser.pet.visitedFriendsDate !== todayStr);
     const basePet = currentUser.pet
       ? normalizePet(currentUser.pet, now)
       : createDefaultPet(now);
@@ -106,7 +440,7 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
     petStateRef.current = decayed.pet;
     setPetState(decayed.pet);
 
-    if (!hasExisting || decayed.changed) {
+    if (!hasExisting || decayed.changed || rawDateChanged) {
       void saveUserPet(currentUser.uid, decayed.pet);
     }
   }, [isOpen, currentUser.uid, currentUser.pet]);
@@ -123,10 +457,13 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
       const decayed = applyPetDecay(prev, effectiveNow);
       if (!decayed.changed) return;
 
-      const syncedPet: UserPet = {
-        ...decayed.pet,
-        lastUpdated: now,
-      };
+      const syncedPet = normalizePet(
+        {
+          ...decayed.pet,
+          lastUpdated: now,
+        },
+        now
+      );
       petStateRef.current = syncedPet;
       setPetState(syncedPet);
       void saveUserPet(currentUser.uid, syncedPet);
@@ -165,9 +502,151 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
     }
   }, [customizeOpen, petState.name, petState.species]);
 
+  // If a multiplayer pet battle starts, exit any solo/training mode
+  useEffect(() => {
+    if (activePetBattle) {
+      setPetBattleSoloActive(false);
+      setSoloBattle(null);
+      setActiveTrainingGame('none');
+      setCustomizeOpen(false);
+      setBattleError(null);
+      setActiveTab('battle');
+    }
+  }, [activePetBattle]);
+
+  // Manage Battle BGM during Adu Pet combat
+  const isInPetBattleArena =
+    isOpen &&
+    ((petBattleSoloActive && !activePetBattle) ||
+      Boolean(activePetBattle && activePetBattle.status !== 'finished'));
+
+  useEffect(() => {
+    if (isSoundEnabled && document.visibilityState === 'visible' && isInPetBattleArena) {
+      startBattleBgm();
+    } else {
+      stopGameBgm();
+    }
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        stopGameBgm();
+      } else if (isSoundEnabled && isInPetBattleArena) {
+        unlockGameAudio();
+        startBattleBgm();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [isInPetBattleArena, isSoundEnabled]);
+
+  // Solo Pet Battle Monster Bot turn timer (~750ms delay)
+  useEffect(() => {
+    if (!isOpen || !petBattleSoloActive || activePetBattle || !soloBattle) return;
+    if (soloBattle.turn !== 'bot' || soloBattle.winner !== null) return;
+
+    const timerId = window.setTimeout(() => {
+      setSoloBattle((prev) => {
+        if (!prev || prev.turn !== 'bot' || prev.winner !== null) return prev;
+        const botAction = chooseMonsterBotAction({
+          botHp: prev.monsterHp,
+          botMaxHp: prev.monsterPet.maxHp,
+          botCooldown: prev.monsterCooldown,
+          playerCooldown: prev.playerCooldown,
+        });
+        const nextSeq = prev.seq + 1;
+        const res = resolveBattleTurn({
+          attacker: prev.monsterPet,
+          defender: prev.playerPet,
+          attackerHp: prev.monsterHp,
+          defenderHp: prev.playerHp,
+          attackerCooldown: prev.monsterCooldown,
+          defenderDefending: prev.playerDefending,
+          action: botAction,
+          actorUid: 'wild_monster',
+          actorSide: 'right',
+          seq: nextSeq,
+        });
+
+        return {
+          ...prev,
+          monsterHp: res.nextAttackerHp,
+          playerHp: res.nextDefenderHp,
+          monsterCooldown: res.nextAttackerCooldown,
+          monsterDefending: res.nextAttackerDefending,
+          playerDefending: res.nextDefenderDefending,
+          lastAction: res.lastAction,
+          lastLog: res.logText,
+          seq: nextSeq,
+          winner: res.attackerWon ? 'bot' : null,
+          turn: res.attackerWon ? 'bot' : 'player',
+        };
+      });
+    }, 750);
+
+    return () => window.clearTimeout(timerId);
+  }, [isOpen, petBattleSoloActive, activePetBattle, soloBattle]);
+
+  // Solo Pet Battle end sound & reward (+15 XP & +15 Koin on win, +1 daily monster mission, consume critBuff)
+  useEffect(() => {
+    if (!petBattleSoloActive || !soloBattle?.winner) {
+      soloBattleScoredRef.current = false;
+      return;
+    }
+    if (soloBattleScoredRef.current) return;
+    soloBattleScoredRef.current = true;
+
+    const didWin = soloBattle.winner === 'player';
+    const timerId = window.setTimeout(() => {
+      if (isSoundEnabled) {
+        playGameTone(didWin ? 'win' : 'lose');
+      }
+      awardPetAfterBattle({
+        didWin,
+        xpGain: 15,
+        coinsGain: 15,
+        isSoloMonster: true,
+      });
+    }, 420);
+
+    return () => window.clearTimeout(timerId);
+  }, [petBattleSoloActive, soloBattle?.winner, isSoundEnabled, awardPetAfterBattle]);
+
+  // Multiplayer Pet Battle end sound & reward (+30 XP & +25 Koin on win, consume critBuff)
+  useEffect(() => {
+    if (!activePetBattle || !activePetBattle.winner) {
+      lastMultiBattleWinnerRef.current = null;
+      return;
+    }
+
+    const sig = `${activePetBattle.id}:${activePetBattle.winner}`;
+    if (lastMultiBattleWinnerRef.current === sig) return;
+    lastMultiBattleWinnerRef.current = sig;
+
+    const didWin = activePetBattle.winner === currentUser.uid;
+    const timerId = window.setTimeout(() => {
+      if (isSoundEnabled) {
+        playGameTone(didWin ? 'win' : 'lose');
+      }
+      awardPetAfterBattle({
+        didWin,
+        xpGain: 30,
+        coinsGain: 25,
+        isSoloMonster: false,
+      });
+    }, 420);
+
+    return () => window.clearTimeout(timerId);
+  }, [activePetBattle, currentUser.uid, isSoundEnabled, awardPetAfterBattle]);
+
   useEffect(() => {
     return () => {
       clearReactionTimer();
+      clearRewardToastTimer();
+      clearVisitOverlayTimer();
+      stopGameBgm();
     };
   }, []);
 
@@ -185,6 +664,56 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
   const feedBlockedByCoins = petState.coins < 10 || saving;
   const playBlockedByCoins = petState.coins < 5 || saving;
 
+  const usedDailyMonster = getEffectiveDailyMonsterCount(petState);
+  const remainingDailyMonster = Math.max(0, DAILY_MONSTER_LIMIT - usedDailyMonster);
+
+  // Expedition computed state (WIB / UTC+7)
+  const wibInfo = getWibDateAndHour(nowMs);
+  const wibSession = getExpeditionSession(wibInfo.hour);
+  const hasUnclaimedExpedition =
+    typeof petState.expeditionEnd === 'number' &&
+    petState.expeditionEnd > 0 &&
+    petState.expeditionClaimed === false;
+  const isExpeditionRunning =
+    hasUnclaimedExpedition && (petState.expeditionEnd ?? 0) > nowMs;
+  const isExpeditionReadyToClaim =
+    hasUnclaimedExpedition && (petState.expeditionEnd ?? 0) <= nowMs;
+  const expeditionRemainingMs = isExpeditionRunning
+    ? Math.max(0, (petState.expeditionEnd ?? 0) - nowMs)
+    : 0;
+  const expeditionMorningUsed =
+    petState.expeditionDate === wibInfo.dateStr && Boolean(petState.expeditionMorningUsed);
+  const expeditionAfternoonUsed =
+    petState.expeditionDate === wibInfo.dateStr && Boolean(petState.expeditionAfternoonUsed);
+  const expeditionUsedCount =
+    (expeditionMorningUsed ? 1 : 0) + (expeditionAfternoonUsed ? 1 : 0);
+  const canStartCurrentSession =
+    !hasUnclaimedExpedition &&
+    ((wibSession === 'morning' && !expeditionMorningUsed) ||
+      (wibSession === 'afternoon' && !expeditionAfternoonUsed));
+
+  // Training computed state
+  const runnerUsed = petState.runnerCount ?? 0;
+  const runnerRemaining = Math.max(0, DAILY_TRAINING_LIMIT - runnerUsed);
+  const runnerCooldownMs = Math.max(0, (petState.runnerCooldownUntil ?? 0) - nowMs);
+  const timingUsed = petState.timingCount ?? 0;
+  const timingRemaining = Math.max(0, DAILY_TRAINING_LIMIT - timingUsed);
+  const timingCooldownMs = Math.max(0, (petState.timingCooldownUntil ?? 0) - nowMs);
+
+  // Daily Missions computed state
+  const getMissionProgress = (id: DailyMissionId): number => {
+    if (id === 'feed') return petState.missionFeedCount ?? 0;
+    if (id === 'play') return petState.missionPlayCount ?? 0;
+    if (id === 'train') return petState.missionTrainCount ?? 0;
+    return petState.missionMonsterWinCount ?? 0;
+  };
+  const claimedSet = new Set(petState.missionClaimed ?? []);
+  const allFourMissionsClaimed = DAILY_MISSIONS.every((m) => claimedSet.has(m.id));
+  const bonusMissionClaimed = claimedSet.has('bonus');
+  const hasReadyMissionToClaim =
+    DAILY_MISSIONS.some((m) => getMissionProgress(m.id) >= m.target && !claimedSet.has(m.id)) ||
+    (allFourMissionsClaimed && !bonusMissionClaimed);
+
   const handleFeed = () => {
     if (petStateRef.current.hunger >= 100) {
       triggerReaction('reject', 'Aku sudah kenyang banget! 🐾');
@@ -193,11 +722,12 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
     if (petStateRef.current.coins < 10 || saving) return;
 
     unlockGameAudio();
-    playGameTone('match');
+    if (isSoundEnabled) playGameTone('match');
     commitPetUpdate((prev, now) => {
       const fed: UserPet = {
         ...prev,
         hunger: clampInt(prev.hunger + 25, 0, 100),
+        missionFeedCount: (prev.missionFeedCount ?? 0) + 1,
       };
       return applyPetXpAndCoins(fed, 5, -10, now).pet;
     });
@@ -212,15 +742,227 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
     if (petStateRef.current.coins < 5 || saving) return;
 
     unlockGameAudio();
-    playGameTone('match');
+    if (isSoundEnabled) playGameTone('match');
     commitPetUpdate((prev, now) => {
       const played: UserPet = {
         ...prev,
         happiness: clampInt(prev.happiness + 20, 0, 100),
+        missionPlayCount: (prev.missionPlayCount ?? 0) + 1,
       };
       return applyPetXpAndCoins(played, 5, -5, now).pet;
     });
     triggerReaction('cheer', 'Asyik! Seru! +5 XP 🎾');
+  };
+
+  const handleStartExpedition = () => {
+    const now = Date.now();
+    const wib = getWibDateAndHour(now);
+    const session = getExpeditionSession(wib.hour);
+    if (session === 'closed') return;
+
+    unlockGameAudio();
+    if (isSoundEnabled) playGameTone('move');
+    commitPetUpdate((prev, commitNow) => {
+      const morningDone =
+        prev.expeditionDate === wib.dateStr && Boolean(prev.expeditionMorningUsed);
+      const afternoonDone =
+        prev.expeditionDate === wib.dateStr && Boolean(prev.expeditionAfternoonUsed);
+      return {
+        ...prev,
+        expeditionDate: wib.dateStr,
+        expeditionMorningUsed: session === 'morning' ? true : morningDone,
+        expeditionAfternoonUsed: session === 'afternoon' ? true : afternoonDone,
+        expeditionEnd: commitNow + EXPEDITION_DURATION_MS,
+        expeditionClaimed: false,
+      };
+    });
+    triggerReaction('cheer', 'Berangkat menjelajah alam! 🧭');
+  };
+
+  const handleClaimExpedition = () => {
+    if (!isExpeditionReadyToClaim) return;
+    unlockGameAudio();
+    if (isSoundEnabled) playGameTone('claim');
+
+    let leveledUp = false;
+    const updated = commitPetUpdate((prev, now) => {
+      const res = applyPetXpAndCoins(
+        {
+          ...prev,
+          expeditionEnd: null,
+          expeditionClaimed: true,
+        },
+        25,
+        15,
+        now
+      );
+      leveledUp = res.leveledUp;
+      return res.pet;
+    });
+
+    triggerReaction('cheer', 'Pulang bawa harta karun! +25 XP 🎁');
+    showToast(
+      leveledUp
+        ? `+25 XP & +15 Koin · ${updated.name} Naik ke Lv.${updated.level}! 🎉`
+        : 'Hasil Jelajah diklaim: +25 XP & +15 Koin!'
+    );
+  };
+
+  const handleRunnerSuccess = () => {
+    let leveledUp = false;
+    const updated = commitPetUpdate((prev, now) => {
+      const res = applyPetXpAndCoins(prev, 10, 5, now);
+      leveledUp = res.leveledUp;
+      return {
+        ...res.pet,
+        runnerCount: Math.min(DAILY_TRAINING_LIMIT, (prev.runnerCount ?? 0) + 1),
+        runnerCooldownUntil: now + TRAINING_COOLDOWN_MS,
+        missionTrainCount: (prev.missionTrainCount ?? 0) + 1,
+      };
+    });
+    showToast(
+      leveledUp
+        ? `+10 XP & +5 Koin · ${updated.name} Naik ke Lv.${updated.level}! 🎉`
+        : 'Latihan Lari selesai: +10 XP & +5 Koin!'
+    );
+  };
+
+  const handleTimingSuccess = () => {
+    let leveledUp = false;
+    const updated = commitPetUpdate((prev, now) => {
+      const res = applyPetXpAndCoins(prev, 10, 0, now);
+      leveledUp = res.leveledUp;
+      return {
+        ...res.pet,
+        critBuff: 5,
+        timingCount: Math.min(DAILY_TRAINING_LIMIT, (prev.timingCount ?? 0) + 1),
+        timingCooldownUntil: now + TRAINING_COOLDOWN_MS,
+        missionTrainCount: (prev.missionTrainCount ?? 0) + 1,
+      };
+    });
+    showToast(
+      leveledUp
+        ? `+10 XP & +5% Crit Chance · ${updated.name} Naik ke Lv.${updated.level}! 🎉`
+        : 'Jurus Terfokus! +10 XP & +5% Crit Chance aktif!'
+    );
+  };
+
+  const handleClaimMission = (missionId: DailyMissionId) => {
+    const def = DAILY_MISSIONS.find((m) => m.id === missionId);
+    if (!def) return;
+    if (getMissionProgress(missionId) < def.target || claimedSet.has(missionId)) return;
+
+    unlockGameAudio();
+    if (isSoundEnabled) playGameTone('claim');
+    let leveledUp = false;
+    const updated = commitPetUpdate((prev, now) => {
+      const nextClaimed = Array.from(new Set([...(prev.missionClaimed ?? []), missionId]));
+      const res = applyPetXpAndCoins(
+        { ...prev, missionClaimed: nextClaimed },
+        def.xpReward,
+        def.coinReward,
+        now
+      );
+      leveledUp = res.leveledUp;
+      return res.pet;
+    });
+    showToast(
+      leveledUp
+        ? `Misi diklaim (+${def.xpReward} XP & +${def.coinReward} Koin) · Naik ke Lv.${updated.level}! 🎉`
+        : `Misi diklaim: +${def.xpReward} XP & +${def.coinReward} Koin!`
+    );
+  };
+
+  const handleClaimBonusMission = () => {
+    if (!allFourMissionsClaimed || bonusMissionClaimed) return;
+    unlockGameAudio();
+    if (isSoundEnabled) playGameTone('win');
+
+    let leveledUp = false;
+    const updated = commitPetUpdate((prev, now) => {
+      const nextClaimed = Array.from(new Set([...(prev.missionClaimed ?? []), 'bonus']));
+      const res = applyPetXpAndCoins(
+        { ...prev, missionClaimed: nextClaimed },
+        DAILY_MISSION_BONUS_XP,
+        0,
+        now
+      );
+      leveledUp = res.leveledUp;
+      return res.pet;
+    });
+    showToast(
+      leveledUp
+        ? `Bonus Semua Misi (+30 XP) · ${updated.name} Naik ke Lv.${updated.level}! 🎉`
+        : 'Bonus Selesai Semua diklaim: +30 XP!'
+    );
+  };
+
+  const handleVisitFriendPet = async (friend: FriendEntry, friendPet: UserPet | null) => {
+    if (!friendPet) {
+      showToast('Teman Anda belum memiliki pet untuk dikunjungi');
+      return;
+    }
+
+    const todayStr = getTodayLocalDateStr(new Date());
+    const alreadyVisited =
+      petStateRef.current.visitedFriendsDate === todayStr &&
+      (petStateRef.current.visitedFriendsToday ?? []).includes(friend.uid);
+    if (alreadyVisited || visitingFriendUid) return;
+
+    unlockGameAudio();
+    if (isSoundEnabled) playGameTone('match');
+
+    setVisitingFriendUid(friend.uid);
+    clearVisitOverlayTimer();
+    setVisitOverlay({
+      friendName: friend.displayName,
+      friendPetName: friendPet.name,
+      friendPetSpecies: friendPet.species,
+      friendPetLevel: friendPet.level,
+    });
+    visitOverlayTimerRef.current = window.setTimeout(() => {
+      setVisitOverlay(null);
+      visitOverlayTimerRef.current = null;
+    }, 2600);
+
+    let leveledUp = false;
+    const updated = commitPetUpdate((prev, now) => {
+      const curTodayStr = getTodayLocalDateStr(new Date(now));
+      const prevVisited =
+        prev.visitedFriendsDate === curTodayStr ? (prev.visitedFriendsToday ?? []) : [];
+      const nextVisited = Array.from(new Set([...prevVisited, friend.uid]));
+      const res = applyPetXpAndCoins(
+        {
+          ...prev,
+          visitedFriendsDate: curTodayStr,
+          visitedFriendsToday: nextVisited,
+        },
+        10,
+        0,
+        now
+      );
+      leveledUp = res.leveledUp;
+      return res.pet;
+    });
+
+    showToast(
+      leveledUp
+        ? `+10 XP mengunjungi ${friendPet.name} · ${updated.name} Naik ke Lv.${updated.level}! 🎉`
+        : `+10 XP! Kamu mengunjungi & mengelus ${friendPet.name}`
+    );
+
+    try {
+      await sendPetVisitChatNotification({
+        currentUser,
+        friend,
+        playerPetName: updated.name,
+        friendPetName: friendPet.name,
+      });
+    } catch (err) {
+      console.warn('Gagal mengirim notifikasi chat kunjungan pet:', err);
+    } finally {
+      setVisitingFriendUid(null);
+    }
   };
 
   const handleSaveCustomize = (e: React.FormEvent) => {
@@ -247,27 +989,1299 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
     savePetScene(nextOption.id);
   };
 
+  // Start Solo Wild Monster Battle (max 5x/day, +10% monster HP)
+  const startSoloPetBattle = () => {
+    unlockGameAudio();
+    const nextNow = Math.max(Date.now(), petStateRef.current.lastUpdated + 1);
+    const latestPet = getLatestNormalizedPet(nextNow);
+    const todayStr = getTodayLocalDateStr(new Date(nextNow));
+    const currentUsed = getEffectiveDailyMonsterCount(latestPet, todayStr);
+
+    if (currentUsed >= DAILY_MONSTER_LIMIT) {
+      setBattleError(
+        'Kuota Lawan Monster Liar hari ini (5/5) sudah habis. Coba lagi besok atau tantang teman online!'
+      );
+      return;
+    }
+
+    const updatedPet = normalizePet(
+      {
+        ...latestPet,
+        dailyMonsterCount: currentUsed + 1,
+        dailyMonsterDate: todayStr,
+        lastUpdated: nextNow,
+      },
+      nextNow
+    );
+    petStateRef.current = updatedPet;
+    setPetState(updatedPet);
+    void saveUserPet(currentUser.uid, updatedPet);
+
+    const playerPet = buildBattlePetSnapshot(updatedPet, nextNow);
+    const monsterPet = createWildMonster(
+      playerPet.level,
+      playerPet.maxHp,
+      lastMonsterSpeciesRef.current
+    );
+    lastMonsterSpeciesRef.current = monsterPet.species;
+    soloBattleScoredRef.current = false;
+
+    setSoloBattle({
+      playerPet,
+      monsterPet,
+      playerHp: playerPet.maxHp,
+      monsterHp: monsterPet.maxHp,
+      playerCooldown: 0,
+      monsterCooldown: 0,
+      playerDefending: false,
+      monsterDefending: false,
+      turn: 'player',
+      lastAction: null,
+      lastLog: `${monsterPet.name} muncul! Siapkan ${playerPet.name}!`,
+      winner: null,
+      seq: 0,
+    });
+    setPetBattleSoloActive(true);
+    setBattleError(null);
+    if (isSoundEnabled) {
+      startBattleBgm();
+    }
+  };
+
+  const handleSoloBattleAction = (action: PetBattleActionType) => {
+    if (!petBattleSoloActive || !soloBattle) return;
+    if (soloBattle.turn !== 'player' || soloBattle.winner !== null) return;
+    if (action === 'special' && soloBattle.playerCooldown > 0) return;
+
+    unlockGameAudio();
+    if (isSoundEnabled) {
+      startBattleBgm();
+    }
+
+    const nextSeq = soloBattle.seq + 1;
+    const res = resolveBattleTurn({
+      attacker: soloBattle.playerPet,
+      defender: soloBattle.monsterPet,
+      attackerHp: soloBattle.playerHp,
+      defenderHp: soloBattle.monsterHp,
+      attackerCooldown: soloBattle.playerCooldown,
+      defenderDefending: soloBattle.monsterDefending,
+      action,
+      actorUid: currentUser.uid,
+      actorSide: 'left',
+      seq: nextSeq,
+    });
+
+    setSoloBattle({
+      ...soloBattle,
+      playerHp: res.nextAttackerHp,
+      monsterHp: res.nextDefenderHp,
+      playerCooldown: res.nextAttackerCooldown,
+      playerDefending: res.nextAttackerDefending,
+      monsterDefending: res.nextDefenderDefending,
+      lastAction: res.lastAction,
+      lastLog: res.logText,
+      seq: nextSeq,
+      winner: res.attackerWon ? 'player' : null,
+      turn: res.attackerWon ? 'player' : 'bot',
+    });
+  };
+
+  const handleInvitePetBattleFriend = async (target: {
+    uid: string;
+    displayName: string;
+    photoURL?: string | null;
+  }) => {
+    unlockGameAudio();
+    setBattleError(null);
+    setInvitingUid(target.uid);
+    try {
+      const player1Pet = getLatestPetSnapshot();
+      await createPetBattleInvite(currentUser, target, player1Pet);
+    } catch (err) {
+      setBattleError(err instanceof Error ? err.message : 'Gagal mengirim undangan Adu Pet.');
+    } finally {
+      setInvitingUid(null);
+    }
+  };
+
+  const handleCancelPendingInvite = async () => {
+    if (!outgoingPendingPetInvite) return;
+    setProcessingInviteId(outgoingPendingPetInvite.id);
+    setBattleError(null);
+    try {
+      await cancelGameInvite(outgoingPendingPetInvite.id);
+    } catch (err) {
+      setBattleError(err instanceof Error ? err.message : 'Gagal membatalkan undangan.');
+    } finally {
+      setProcessingInviteId(null);
+    }
+  };
+
+  const handleAcceptInvite = async (invite: GameInvite) => {
+    unlockGameAudio();
+    setProcessingInviteId(invite.id);
+    setBattleError(null);
+    try {
+      const player2Pet = getLatestPetSnapshot();
+      await acceptPetBattleInvite(invite.id, player2Pet);
+      if (isSoundEnabled) {
+        startBattleBgm();
+      }
+    } catch (err) {
+      setBattleError(err instanceof Error ? err.message : 'Gagal menerima undangan Adu Pet.');
+    } finally {
+      setProcessingInviteId(null);
+    }
+  };
+
+  const handleDeclineInvite = async (inviteId: string) => {
+    setProcessingInviteId(inviteId);
+    setBattleError(null);
+    try {
+      await declineGameInvite(inviteId);
+    } catch (err) {
+      setBattleError(err instanceof Error ? err.message : 'Gagal menolak undangan.');
+    } finally {
+      setProcessingInviteId(null);
+    }
+  };
+
+  const handleMultiPetBattleAction = async (action: PetBattleActionType) => {
+    if (!activePetBattle || submittingMove) return;
+    if (activePetBattle.status !== 'playing' || activePetBattle.winner !== null) return;
+    if (activePetBattle.turn !== currentUser.uid) return;
+    if (!activePetBattle.player1Pet || !activePetBattle.player2Pet) return;
+
+    const isP1 = activePetBattle.fromUid === currentUser.uid;
+    const myCooldown = isP1
+      ? (activePetBattle.cooldown1 ?? 0)
+      : (activePetBattle.cooldown2 ?? 0);
+    if (action === 'special' && myCooldown > 0) return;
+
+    unlockGameAudio();
+    if (isSoundEnabled) {
+      startBattleBgm();
+    }
+
+    const attacker = isP1 ? activePetBattle.player1Pet : activePetBattle.player2Pet;
+    const defender = isP1 ? activePetBattle.player2Pet : activePetBattle.player1Pet;
+    const attackerHp = isP1
+      ? (activePetBattle.hp1 ?? attacker.maxHp)
+      : (activePetBattle.hp2 ?? attacker.maxHp);
+    const defenderHp = isP1
+      ? (activePetBattle.hp2 ?? defender.maxHp)
+      : (activePetBattle.hp1 ?? defender.maxHp);
+    const defenderDefending = isP1
+      ? Boolean(activePetBattle.defending2)
+      : Boolean(activePetBattle.defending1);
+    const opponentUid = isP1 ? activePetBattle.toUid : activePetBattle.fromUid;
+    const nextSeq = (activePetBattle.lastAction?.seq ?? 0) + 1;
+
+    const res = resolveBattleTurn({
+      attacker,
+      defender,
+      attackerHp,
+      defenderHp,
+      attackerCooldown: myCooldown,
+      defenderDefending,
+      action,
+      actorUid: currentUser.uid,
+      actorSide: isP1 ? 'left' : 'right',
+      seq: nextSeq,
+    });
+
+    setSubmittingMove(true);
+    try {
+      await submitPetBattleMove(activePetBattle.id, {
+        hp1: isP1 ? res.nextAttackerHp : res.nextDefenderHp,
+        hp2: isP1 ? res.nextDefenderHp : res.nextAttackerHp,
+        cooldown1: isP1 ? res.nextAttackerCooldown : (activePetBattle.cooldown1 ?? 0),
+        cooldown2: isP1 ? (activePetBattle.cooldown2 ?? 0) : res.nextAttackerCooldown,
+        defending1: isP1 ? res.nextAttackerDefending : res.nextDefenderDefending,
+        defending2: isP1 ? res.nextDefenderDefending : res.nextAttackerDefending,
+        turn: res.attackerWon ? currentUser.uid : opponentUid,
+        winner: res.attackerWon ? currentUser.uid : null,
+        lastAction: res.lastAction,
+        lastLog: res.logText,
+      });
+    } catch (err) {
+      setBattleError(err instanceof Error ? err.message : 'Gagal mengirim aksi duel.');
+    } finally {
+      setSubmittingMove(false);
+    }
+  };
+
+  const handleMultiPetBattleRematch = async () => {
+    if (!activePetBattle || submittingMove) return;
+    if (!activePetBattle.player1Pet || !activePetBattle.player2Pet) return;
+    unlockGameAudio();
+    setSubmittingMove(true);
+    try {
+      const myLatest = getLatestPetSnapshot();
+      const isP1 = activePetBattle.fromUid === currentUser.uid;
+      const nextP1 = isP1 ? myLatest : activePetBattle.player1Pet;
+      const nextP2 = isP1 ? activePetBattle.player2Pet : myLatest;
+      const nextStarter =
+        activePetBattle.winner === activePetBattle.fromUid
+          ? activePetBattle.toUid
+          : activePetBattle.fromUid;
+      await rematchPetBattleGame(activePetBattle, nextP1, nextP2, nextStarter);
+    } catch (err) {
+      setBattleError(err instanceof Error ? err.message : 'Gagal memulai duel ulang.');
+    } finally {
+      setSubmittingMove(false);
+    }
+  };
+
+  const handleMultiExit = async () => {
+    if (!activePetBattle) return;
+    stopGameBgm();
+    setSubmittingMove(true);
+    try {
+      if (activePetBattle.status === 'playing') {
+        await finishGameInvite(activePetBattle.id);
+      }
+      onClearFinishedPetBattle();
+      setActiveTab('battle');
+    } catch (err) {
+      setBattleError(err instanceof Error ? err.message : 'Gagal keluar dari duel.');
+    } finally {
+      setSubmittingMove(false);
+    }
+  };
+
+  const handleCloseModal = () => {
+    clearReactionTimer();
+    clearRewardToastTimer();
+    clearVisitOverlayTimer();
+    stopGameBgm();
+    if (activePetBattle) {
+      if (activePetBattle.status === 'playing') {
+        void finishGameInvite(activePetBattle.id);
+      }
+      onClearFinishedPetBattle();
+    }
+    setPetBattleSoloActive(false);
+    setSoloBattle(null);
+    setActiveTrainingGame('none');
+    setActiveTab('care');
+    onClose();
+  };
+
+  const renderMultiplayerPetBattle = (game: GameInvite) => {
+    const isP1 = game.fromUid === currentUser.uid;
+    const p1Pet = game.player1Pet ?? getLatestPetSnapshot();
+    const p2Pet = game.player2Pet ?? p1Pet;
+    const leftPet = isP1 ? p1Pet : p2Pet;
+    const rightPet = isP1 ? p2Pet : p1Pet;
+    const leftHp = isP1 ? (game.hp1 ?? leftPet.maxHp) : (game.hp2 ?? leftPet.maxHp);
+    const rightHp = isP1 ? (game.hp2 ?? rightPet.maxHp) : (game.hp1 ?? rightPet.maxHp);
+    const leftCooldown = isP1 ? (game.cooldown1 ?? 0) : (game.cooldown2 ?? 0);
+    const rightCooldown = isP1 ? (game.cooldown2 ?? 0) : (game.cooldown1 ?? 0);
+    const leftDefending = isP1 ? Boolean(game.defending1) : Boolean(game.defending2);
+    const rightDefending = isP1 ? Boolean(game.defending2) : Boolean(game.defending1);
+    const opponentName = isP1 ? game.toName : game.fromName;
+    const isFinishedByExit = game.status === 'finished';
+    const isFinished = Boolean(game.winner) || isFinishedByExit;
+    const didIWin = game.winner === currentUser.uid;
+    const isMyTurn = game.status === 'playing' && !game.winner && game.turn === currentUser.uid;
+
+    const mappedLastAction: PetBattleLastAction | null = game.lastAction
+      ? {
+          ...game.lastAction,
+          actorSide: game.lastAction.actorUid === currentUser.uid ? 'left' : 'right',
+        }
+      : null;
+
+    return (
+      <PetBattleArena
+        mode="multi"
+        leftPet={leftPet}
+        rightPet={rightPet}
+        leftHp={leftHp}
+        rightHp={rightHp}
+        leftCooldown={leftCooldown}
+        rightCooldown={rightCooldown}
+        leftDefending={leftDefending}
+        rightDefending={rightDefending}
+        leftOwnerLabel="Kamu"
+        rightOwnerLabel={opponentName}
+        isMyTurn={isMyTurn}
+        isFinished={isFinished}
+        isFinishedByExit={isFinishedByExit}
+        didIWin={didIWin}
+        lastAction={mappedLastAction}
+        lastLog={game.lastLog ?? 'Duel Pet dimulai!'}
+        submitting={submittingMove}
+        isSoundEnabled={isSoundEnabled}
+        onAction={(action) => void handleMultiPetBattleAction(action)}
+        onRematch={() => void handleMultiPetBattleRematch()}
+        onExit={() => void handleMultiExit()}
+      />
+    );
+  };
+
+  // TAB 1: RAWAT & JELAJAH ALAM
+  const renderCareTab = () => (
+    <div className="p-4 sm:p-5 space-y-4">
+      {incomingPetInvites.length > 0 && (
+        <button
+          type="button"
+          onClick={() => setActiveTab('battle')}
+          className="w-full rounded-xl border border-[#008069]/35 bg-[#F4FBF7] hover:bg-[#E7F8F2] px-3.5 py-2.5 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer"
+        >
+          <span className="text-xs font-bold text-[#005C4B] truncate">
+            ⚔️ {incomingPetInvites[0].fromName} mengajak Adu Pet! ({incomingPetInvites.length})
+          </span>
+          <span className="text-[11px] font-bold text-[#008069] shrink-0">
+            Lihat →
+          </span>
+        </button>
+      )}
+
+      {/* Vector Pet Habitat Stage & Pacing Vector Pet */}
+      <div className="space-y-2">
+        <div className="relative h-[196px] rounded-2xl overflow-hidden border border-[#E6ECE9] bg-[#FAF6EE]">
+          <PetHabitatBackground scene={scene} timeOfDay={timeInfo.id} />
+
+          {/* Top-Left Time Indicator Badge */}
+          <div
+            className={`absolute top-2 left-2 z-10 px-2.5 py-1 rounded-lg text-[11px] font-semibold shadow-xs backdrop-blur-xs pointer-events-none ${
+              timeInfo.id === 'night'
+                ? 'bg-slate-900/75 text-white border border-white/20'
+                : 'bg-white/88 text-[#111B21] border border-black/10'
+            }`}
+          >
+            {timeInfo.badgeText}
+          </div>
+
+          {/* Animated Compass Badge When on Expedition */}
+          {isExpeditionRunning && (
+            <div className="absolute top-2 left-1/2 -translate-x-1/2 z-10 px-2.5 py-1 rounded-lg bg-amber-50/95 border border-amber-300 text-amber-900 text-[11px] font-bold flex items-center gap-1.5 shadow-xs pointer-events-none tabular-nums">
+              <Compass className="w-3.5 h-3.5 text-amber-700 ssm-compass-sway shrink-0" />
+              <span>Jelajah {formatCountdownMmSs(expeditionRemainingMs)}</span>
+            </div>
+          )}
+
+          {/* Top-Right Scene Switcher Button */}
+          <button
+            type="button"
+            onClick={handleCycleScene}
+            aria-label={`Pindah lokasi habitat (Saat ini: ${activeSceneMeta.fullLabel})`}
+            title={`Klik untuk ganti lokasi (Saat ini: ${activeSceneMeta.fullLabel})`}
+            className={`absolute top-2 right-2 z-10 min-h-[28px] px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1 shadow-xs backdrop-blur-xs transition-colors cursor-pointer ${
+              timeInfo.id === 'night'
+                ? 'bg-slate-900/75 hover:bg-slate-900/90 text-white border border-white/20'
+                : 'bg-white/90 hover:bg-white text-[#111B21] border border-black/10'
+            }`}
+          >
+            <span aria-hidden="true">{activeSceneMeta.emoji}</span>
+            <span>{activeSceneMeta.shortLabel}</span>
+            <ChevronRight className="w-3.5 h-3.5 opacity-75" />
+          </button>
+
+          {/* Floating Speech Bubble */}
+          {(bubbleText || isSad) && (
+            <div className="absolute top-10 inset-x-0 flex justify-center px-3 pointer-events-none z-10">
+              <div
+                className={`px-3 py-1 rounded-xl text-xs font-bold shadow-sm border ${
+                  isCheering
+                    ? 'bg-[#D9FDD3] border-[#008069]/35 text-[#005C4B]'
+                    : isRejecting
+                      ? 'bg-amber-50 border-amber-300 text-amber-900'
+                      : 'bg-red-50 border-red-200 text-red-700'
+                }`}
+              >
+                {bubbleText || 'Aku lapar / butuh main nih!'}
+              </div>
+            </div>
+          )}
+
+          {/* Pacing Track -> Direction Flipper -> Walk Bob / Joy Jump / Head Shake */}
+          <div
+            className="absolute inset-x-0 bottom-2.5 flex justify-center pointer-events-none"
+            role="img"
+            aria-label={`${petState.name} (${stage.stageTitle})`}
+          >
+            <div
+              className={
+                isCheering || isRejecting || isSad
+                  ? 'ssm-pet-pace-paused'
+                  : 'ssm-pet-pace-track'
+              }
+            >
+              <div
+                className={
+                  isCheering || isRejecting || isSad
+                    ? 'ssm-pet-flip-paused'
+                    : 'ssm-pet-flip'
+                }
+              >
+                <div
+                  className={
+                    isCheering
+                      ? 'ssm-pet-cheer'
+                      : isRejecting
+                        ? 'ssm-pet-shake'
+                        : isSad
+                          ? 'ssm-pet-droop'
+                          : 'ssm-pet-walk-bob'
+                  }
+                >
+                  <PetVectorCharacter
+                    species={petState.species}
+                    level={petState.level}
+                    isHappy={isCheering}
+                    isSad={isSad}
+                    isExplorer={isExpeditionRunning}
+                    size={86}
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Name & Stage Strip */}
+        <div className="flex items-center justify-between gap-2 px-1">
+          <p className="font-display text-base font-bold text-[#111B21] truncate">
+            {petState.name}
+          </p>
+          <span className="text-xs font-semibold text-[#008069] shrink-0">
+            {stage.stageTitle}
+          </span>
+        </div>
+      </div>
+
+      {/* Stats Section */}
+      <div className="space-y-3">
+        <div className="bg-[#F8FAFB] border border-[#E6ECE9] rounded-xl p-3 space-y-1.5">
+          <div className="flex items-center justify-between text-xs font-semibold tabular-nums">
+            <span className="text-[#008069] font-bold">Level {petState.level}</span>
+            <span className="text-[#54656F]">
+              {petState.xp} / {requiredXp} XP
+            </span>
+          </div>
+          <div className="h-2 rounded-full bg-[#E6ECE9] overflow-hidden">
+            <div
+              className="h-full rounded-full bg-[#008069] transition-all duration-300"
+              style={{ width: `${xpPercent}%` }}
+            />
+          </div>
+        </div>
+
+        <div className="space-y-1">
+          <div className="flex items-center justify-between text-xs font-semibold tabular-nums">
+            <span className="text-[#3B4A54] flex items-center gap-1.5">
+              <Utensils className="w-3.5 h-3.5 text-[#008069]" />
+              <span>Kenyang</span>
+            </span>
+            <span className={petState.hunger < 30 ? 'text-red-600 font-bold' : 'text-[#111B21]'}>
+              {petState.hunger}%
+            </span>
+          </div>
+          <div className="h-2 rounded-full bg-[#E6ECE9] overflow-hidden">
+            <div
+              className={`h-full rounded-full transition-all duration-300 ${
+                petState.hunger < 30 ? 'bg-red-500' : 'bg-[#25D366]'
+              }`}
+              style={{ width: `${petState.hunger}%` }}
+            />
+          </div>
+        </div>
+
+        <div className="space-y-1">
+          <div className="flex items-center justify-between text-xs font-semibold tabular-nums">
+            <span className="text-[#3B4A54] flex items-center gap-1.5">
+              <Heart className="w-3.5 h-3.5 text-[#D97706]" />
+              <span>Senang</span>
+            </span>
+            <span className={petState.happiness < 30 ? 'text-red-600 font-bold' : 'text-[#111B21]'}>
+              {petState.happiness}%
+            </span>
+          </div>
+          <div className="h-2 rounded-full bg-[#E6ECE9] overflow-hidden">
+            <div
+              className={`h-full rounded-full transition-all duration-300 ${
+                petState.happiness < 30 ? 'bg-amber-500' : 'bg-[#008069]'
+              }`}
+              style={{ width: `${petState.happiness}%` }}
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Care Buttons */}
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          disabled={feedBlockedByCoins}
+          aria-disabled={isHungerFull || feedBlockedByCoins}
+          onClick={handleFeed}
+          title={
+            isHungerFull
+              ? 'Sudah kenyang (100%)'
+              : '+25% Kenyang & +5 XP (-10 Koin)'
+          }
+          className={`min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+            feedBlockedByCoins
+              ? 'bg-[#E6ECE9] text-[#667781] cursor-not-allowed'
+              : isHungerFull
+                ? 'bg-[#E6ECE9] text-[#667781] opacity-75 cursor-not-allowed'
+                : 'bg-[#008069] hover:bg-[#006B57] text-white cursor-pointer'
+          }`}
+        >
+          <span>{isHungerFull ? '🍖 Kenyang (100%)' : '🍖 Makan (-10 Koin)'}</span>
+        </button>
+
+        <button
+          type="button"
+          disabled={playBlockedByCoins}
+          aria-disabled={isHappinessFull || playBlockedByCoins}
+          onClick={handlePlay}
+          title={
+            isHappinessFull
+              ? 'Sudah puas bermain (100%)'
+              : '+20% Senang & +5 XP (-5 Koin)'
+          }
+          className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+            playBlockedByCoins
+              ? 'bg-[#F0F2F5] border-[#D1D7DB] text-[#667781] cursor-not-allowed'
+              : isHappinessFull
+                ? 'bg-[#F0F2F5] border-[#D1D7DB] text-[#667781] opacity-75 cursor-not-allowed'
+                : 'bg-[#F4FBF7] hover:bg-[#E7F8F2] border-[#008069]/30 text-[#008069] cursor-pointer'
+          }`}
+        >
+          <span>{isHappinessFull ? '🎾 Puas (100%)' : '🎾 Elus / Main (-5 Koin)'}</span>
+        </button>
+      </div>
+
+      {/* Jelajah Alam (Idle Expedition - 30 Minutes, 2x/day WIB) */}
+      <section className="rounded-2xl border border-[#E6ECE9] bg-[#F8FAFB] p-3.5 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
+              <Compass className={`w-4 h-4 ${isExpeditionRunning ? 'ssm-compass-sway' : ''}`} />
+            </div>
+            <div className="min-w-0">
+              <h3 className="font-display text-xs font-bold text-[#111B21]">
+                Jelajah Alam (30 Menit)
+              </h3>
+              <p className="text-[11px] text-[#54656F] truncate">
+                Pagi 05:00–14:59 · Sore 15:00–23:59 WIB
+              </p>
+            </div>
+          </div>
+          <span className="text-[11px] font-bold text-[#008069] shrink-0 tabular-nums">
+            {expeditionUsedCount}/2 Hari Ini
+          </span>
+        </div>
+
+        {isExpeditionReadyToClaim ? (
+          <button
+            type="button"
+            onClick={handleClaimExpedition}
+            className="w-full min-h-[44px] px-3 py-2.5 rounded-xl bg-[#25D366] hover:bg-[#1FB858] text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+          >
+            <Gift className="w-4 h-4 shrink-0" />
+            <span>🎁 Klaim Hasil Jelajah (+25 XP &amp; +15 Koin)</span>
+          </button>
+        ) : isExpeditionRunning ? (
+          <div className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 text-xs font-semibold flex items-center justify-between gap-2 tabular-nums">
+            <span className="flex items-center gap-1.5">
+              <Compass className="w-4 h-4 text-amber-700 ssm-compass-sway shrink-0" />
+              <span>Sedang Menjelajah Alam...</span>
+            </span>
+            <span className="font-mono-pin font-bold text-amber-800">
+              {formatCountdownMmSs(expeditionRemainingMs)}
+            </span>
+          </div>
+        ) : (
+          <button
+            type="button"
+            disabled={!canStartCurrentSession || saving}
+            onClick={handleStartExpedition}
+            className={`w-full min-h-[44px] px-3 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
+              canStartCurrentSession
+                ? 'bg-amber-500 hover:bg-amber-600 text-white cursor-pointer'
+                : 'bg-[#E6ECE9] text-[#667781] cursor-not-allowed'
+            }`}
+          >
+            <span>
+              {wibSession === 'closed'
+                ? '🧭 Sesi Pagi Dibuka 05:00 WIB'
+                : expeditionUsedCount >= 2
+                  ? '🧭 Kuota Jelajah Hari Ini Habis (2/2)'
+                  : !canStartCurrentSession
+                    ? `🧭 Sesi ${wibSession === 'morning' ? 'Pagi' : 'Sore'} Selesai — Tunggu Sesi Sore`
+                    : '🧭 Mulai Jelajah (30 Menit)'}
+            </span>
+          </button>
+        )}
+      </section>
+
+      <button
+        type="button"
+        onClick={() => setCustomizeOpen(true)}
+        className="w-full min-h-[42px] px-3 py-2 rounded-xl border border-[#D1D7DB] bg-white hover:bg-[#F0F2F5] text-[#111B21] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+      >
+        <Pencil className="w-3.5 h-3.5" />
+        <span>Ganti Nama / Pilih Hewan</span>
+      </button>
+    </div>
+  );
+
+  // TAB 2: LATIHAN & MISI
+  const renderTrainAndMissionTab = () => (
+    <div className="p-4 sm:p-5 space-y-4">
+      {(petState.critBuff ?? 0) > 0 && (
+        <div className="rounded-xl bg-[#E7F8F2] border border-[#008069]/30 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+          <span className="font-bold text-[#005C4B] flex items-center gap-1.5">
+            <Zap className="w-4 h-4 text-[#008069] shrink-0" />
+            <span>Buff Aktif: +{petState.critBuff}% Crit Chance</span>
+          </span>
+          <span className="text-[11px] text-[#008069] font-medium shrink-0">
+            Adu Pet Berikutnya
+          </span>
+        </div>
+      )}
+
+      {/* Training Games */}
+      <div className="space-y-3">
+        <h3 className="text-xs font-bold uppercase tracking-wider text-[#54656F]">
+          Latihan Pet Harian (Cooldown 15 Menit)
+        </h3>
+
+        {/* a) Lari Rintangan */}
+        <section className="rounded-2xl border border-[#E6ECE9] bg-[#F8FAFB] p-3.5 space-y-2.5">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-[#008069]/10 text-[#008069] flex items-center justify-center shrink-0">
+                <Dumbbell className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <h4 className="font-display text-sm font-bold text-[#111B21]">
+                  Lari Rintangan
+                </h4>
+                <p className="text-[11px] text-[#54656F]">
+                  Bertahan 20 dtk untuk dapat <strong className="text-[#008069]">+10 XP &amp; +5 Koin</strong>
+                </p>
+              </div>
+            </div>
+            <span className="text-[11px] font-bold text-[#008069] shrink-0 tabular-nums">
+              {runnerRemaining}/{DAILY_TRAINING_LIMIT}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            disabled={runnerRemaining <= 0 || runnerCooldownMs > 0}
+            onClick={() => {
+              unlockGameAudio();
+              setActiveTrainingGame('runner');
+            }}
+            className={`w-full min-h-[42px] px-3 py-2 rounded-xl text-xs font-bold transition-colors tabular-nums ${
+              runnerRemaining <= 0 || runnerCooldownMs > 0
+                ? 'bg-[#E6ECE9] text-[#667781] cursor-not-allowed'
+                : 'bg-[#008069] hover:bg-[#006B57] text-white cursor-pointer'
+            }`}
+          >
+            {runnerRemaining <= 0
+              ? 'Kuota Lari Habis Hari Ini (0/3)'
+              : runnerCooldownMs > 0
+                ? `Cooldown ${formatCountdownMmSs(runnerCooldownMs)}`
+                : `🏃 Mulai Lari Rintangan (${runnerRemaining}/3)`}
+          </button>
+        </section>
+
+        {/* b) Latihan Jurus (Timing Bar) */}
+        <section className="rounded-2xl border border-[#E6ECE9] bg-[#F8FAFB] p-3.5 space-y-2.5">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
+                <Target className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <h4 className="font-display text-sm font-bold text-[#111B21]">
+                  Latihan Jurus (Timing Bar)
+                </h4>
+                <p className="text-[11px] text-[#54656F]">
+                  Hentikan di zona hijau: <strong className="text-[#008069]">+10 XP &amp; +5% Crit</strong>
+                </p>
+              </div>
+            </div>
+            <span className="text-[11px] font-bold text-[#008069] shrink-0 tabular-nums">
+              {timingRemaining}/{DAILY_TRAINING_LIMIT}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            disabled={timingRemaining <= 0 || timingCooldownMs > 0}
+            onClick={() => {
+              unlockGameAudio();
+              setActiveTrainingGame('timing');
+            }}
+            className={`w-full min-h-[42px] px-3 py-2 rounded-xl text-xs font-bold transition-colors tabular-nums ${
+              timingRemaining <= 0 || timingCooldownMs > 0
+                ? 'bg-[#E6ECE9] text-[#667781] cursor-not-allowed'
+                : 'bg-amber-500 hover:bg-amber-600 text-white cursor-pointer'
+            }`}
+          >
+            {timingRemaining <= 0
+              ? 'Kuota Jurus Habis Hari Ini (0/3)'
+              : timingCooldownMs > 0
+                ? `Cooldown ${formatCountdownMmSs(timingCooldownMs)}`
+                : `🎯 Mulai Latihan Jurus (${timingRemaining}/3)`}
+          </button>
+        </section>
+      </div>
+
+      {/* c) Misi Harian Pet */}
+      <div className="space-y-2.5">
+        <div className="flex items-center justify-between">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-[#54656F]">
+            Misi Harian Pet
+          </h3>
+          <span className="text-[11px] text-[#667781]">Reset tiap hari</span>
+        </div>
+
+        <div className="space-y-2">
+          {DAILY_MISSIONS.map((m) => {
+            const current = Math.min(m.target, getMissionProgress(m.id));
+            const pct = Math.round((current / m.target) * 100);
+            const isClaimed = claimedSet.has(m.id);
+            const canClaim = current >= m.target && !isClaimed;
+
+            return (
+              <div
+                key={m.id}
+                className="rounded-xl border border-[#E6ECE9] bg-white p-3 flex items-center justify-between gap-3"
+              >
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-bold text-[#111B21] truncate">{m.title}</p>
+                    <span className="text-[11px] font-bold text-[#54656F] tabular-nums shrink-0">
+                      {current}/{m.target}
+                    </span>
+                  </div>
+                  <div className="h-1.5 rounded-full bg-[#E6ECE9] overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all duration-300 ${
+                        isClaimed || canClaim ? 'bg-[#25D366]' : 'bg-[#008069]'
+                      }`}
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                  <p className="text-[11px] font-medium text-[#008069]">
+                    Hadiah: +{m.xpReward} XP &amp; +{m.coinReward} Koin
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={!canClaim}
+                  onClick={() => handleClaimMission(m.id)}
+                  className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 whitespace-nowrap transition-colors ${
+                    isClaimed
+                      ? 'bg-[#D9FDD3] text-[#005C4B] cursor-default'
+                      : canClaim
+                        ? 'bg-[#25D366] hover:bg-[#1FB858] text-white cursor-pointer'
+                        : 'bg-[#F0F2F5] text-[#667781] cursor-not-allowed'
+                  }`}
+                >
+                  {isClaimed ? '✓ Diklaim' : canClaim ? '🎁 Klaim' : 'Proses'}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Bonus Selesai Semua */}
+        <button
+          type="button"
+          disabled={!allFourMissionsClaimed || bonusMissionClaimed}
+          onClick={handleClaimBonusMission}
+          className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
+            bonusMissionClaimed
+              ? 'bg-[#D9FDD3] text-[#005C4B] border border-[#008069]/25 cursor-default'
+              : allFourMissionsClaimed
+                ? 'bg-[#008069] hover:bg-[#006B57] text-white cursor-pointer'
+                : 'bg-[#E6ECE9] text-[#667781] cursor-not-allowed'
+          }`}
+        >
+          <Gift className="w-4 h-4 shrink-0" />
+          <span>
+            {bonusMissionClaimed
+              ? '✓ Bonus Selesai Semua (+30 XP) Diklaim'
+              : 'Klaim Bonus Selesai Semua (+30 XP)'}
+          </span>
+        </button>
+      </div>
+    </div>
+  );
+
+  // TAB 3: ADU PET
+  const renderBattleHubTab = () => {
+    const myBattlePreview = buildBattlePetSnapshot(petState);
+
+    return (
+      <div className="p-4 sm:p-5 space-y-4">
+        <div className="flex items-center justify-between gap-2 bg-[#F8FAFB] border border-[#E6ECE9] rounded-xl px-3.5 py-2.5">
+          <span className="text-xs font-semibold text-[#111B21]">
+            Arena Pertarungan Pet
+          </span>
+          <span className="text-[11px] font-bold text-[#008069] tabular-nums">
+            Monster Harian: {remainingDailyMonster}/{DAILY_MONSTER_LIMIT}
+          </span>
+        </div>
+
+        {battleError && (
+          <div className="rounded-xl bg-red-50 border border-red-200 p-3 text-xs text-red-700 flex items-start gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>{battleError}</span>
+          </div>
+        )}
+
+        {/* Incoming Pending Pet Battle Invites */}
+        {incomingPetInvites.length > 0 && (
+          <section className="space-y-2">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-[#008069]">
+              Undangan Adu Pet Masuk ({incomingPetInvites.length})
+            </h3>
+            <div className="space-y-2">
+              {incomingPetInvites.map((invite) => {
+                const isBusy = processingInviteId === invite.id;
+                return (
+                  <div
+                    key={invite.id}
+                    className="rounded-xl border border-[#008069]/30 bg-[#F4FBF7] p-3.5 flex items-center justify-between gap-3"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Avatar
+                        name={invite.fromName}
+                        color="#008069"
+                        photoURL={invite.fromPhotoURL}
+                        size="md"
+                      />
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-[#111B21] truncate">
+                          Undangan Adu Pet dari {invite.fromName}
+                        </p>
+                        <p className="text-[11px] text-[#54656F] mt-0.5">
+                          Menang: +30 XP &amp; +25 Koin
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => void handleAcceptInvite(invite)}
+                        className="px-3 py-2 rounded-xl bg-[#25D366] hover:bg-[#1FB858] disabled:opacity-60 text-white text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        <span>Terima</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => void handleDeclineInvite(invite.id)}
+                        className="px-3 py-2 rounded-xl border border-[#D1D7DB] bg-white hover:bg-red-50 hover:border-red-200 hover:text-red-600 disabled:opacity-60 text-[#54656F] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        Tolak
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* Waiting for Friend Response */}
+        {outgoingPendingPetInvite && (
+          <section className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <Clock className="w-5 h-5 text-amber-700 shrink-0" />
+              <p className="text-xs font-semibold text-amber-950 truncate">
+                Menunggu {outgoingPendingPetInvite.toName} menerima undangan Adu Pet...
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={processingInviteId === outgoingPendingPetInvite.id}
+              onClick={() => void handleCancelPendingInvite()}
+              className="px-3 py-1.5 rounded-lg bg-white border border-amber-300 hover:bg-amber-100 text-xs font-semibold text-amber-900 shrink-0 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              Batalkan
+            </button>
+          </section>
+        )}
+
+        {/* Solo vs Wild Monster (5x/day limit, +10% HP) */}
+        <section className="rounded-2xl border border-[#E6ECE9] bg-[#F8FAFB] p-4 space-y-3">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-[#008069]/10 text-[#008069] flex items-center justify-center shrink-0">
+              <Swords className="w-5 h-5" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="font-display text-sm font-bold text-[#111B21]">
+                  Lawan Monster Liar (Solo Bot)
+                </h3>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {myBattlePreview.isFitBonus && (
+                    <span className="text-[11px] font-bold text-amber-700">
+                      Bugar! +15% ATK 🔥
+                    </span>
+                  )}
+                  {(myBattlePreview.critBuffPct ?? 0) > 0 && (
+                    <span className="text-[11px] font-bold text-emerald-700">
+                      +{myBattlePreview.critBuffPct}% Crit ⚡
+                    </span>
+                  )}
+                </div>
+              </div>
+              <p className="text-xs text-[#54656F] tabular-nums truncate">
+                {myBattlePreview.name} (Lv. {myBattlePreview.level}) · HP {myBattlePreview.maxHp} · ATK {myBattlePreview.effectiveAtk}
+              </p>
+            </div>
+          </div>
+
+          <p className="text-[11px] text-[#54656F] leading-relaxed">
+            Monster memiliki HP +10% lebih tinggi. Menang berhadiah <strong className="text-[#008069]">+15 XP &amp; +15 Koin</strong> (maks. 5x/hari).
+          </p>
+
+          <button
+            type="button"
+            disabled={remainingDailyMonster <= 0}
+            onClick={startSoloPetBattle}
+            className="w-full py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] disabled:bg-[#E6ECE9] disabled:text-[#667781] text-white text-xs font-semibold transition-colors cursor-pointer disabled:cursor-not-allowed whitespace-nowrap min-h-[42px] tabular-nums"
+          >
+            {remainingDailyMonster > 0
+              ? `Lawan Monster Liar (Sisa ${remainingDailyMonster}/5 hari ini)`
+              : 'Kuota Monster Liar Habis (0/5 hari ini)'}
+          </button>
+        </section>
+
+        {/* Multiplayer Pet Battle Invite Online Friend */}
+        <section className="rounded-2xl border border-[#E6ECE9] bg-white p-4 space-y-3.5">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-[#008069]/10 text-[#008069] flex items-center justify-center shrink-0">
+              <Users className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="font-display text-sm font-bold text-[#111B21]">
+                Undang Teman Adu Pet
+              </h3>
+              <p className="text-xs text-[#54656F]">
+                Duel real-time berhadiah <strong className="text-[#008069]">+30 XP &amp; +25 Koin</strong>
+              </p>
+            </div>
+          </div>
+
+          {(sortedFriendsWithPresence.length === 0 || onlineFriendsCount === 0) && (
+            <div className="rounded-xl bg-[#F8FAFB] border border-[#E6ECE9] px-3.5 py-3 text-xs text-[#54656F] leading-relaxed text-center">
+              Belum ada teman online saat ini. Lawan Monster Liar sambil menunggu temanmu masuk!
+            </div>
+          )}
+
+          {sortedFriendsWithPresence.length > 0 && (
+            <div className="divide-y divide-[#F0F2F5] max-h-52 overflow-y-auto ssm-scroll">
+              {sortedFriendsWithPresence.map(({ friend, isOnline }) => {
+                const isWaitingThisFriend = outgoingPendingPetInvite?.toUid === friend.uid;
+                const isInviting = invitingUid === friend.uid;
+                const canInvite =
+                  isOnline &&
+                  !Boolean(outgoingPendingPetInvite) &&
+                  !isInviting;
+
+                return (
+                  <div
+                    key={`pb-${friend.uid}`}
+                    className="py-2.5 flex items-center justify-between gap-3"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Avatar
+                        name={friend.displayName}
+                        color={friend.avatarColor}
+                        photoURL={friend.photoURL}
+                        size="sm"
+                        isOnline={isOnline}
+                        showOnlineIndicator
+                      />
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-[#111B21] truncate">
+                          {friend.displayName}
+                        </p>
+                        <div className="flex items-center gap-1.5 mt-0.5">
+                          <span
+                            className={`w-2 h-2 rounded-full shrink-0 ${
+                              isOnline ? 'bg-[#25D366]' : 'bg-[#8696A0]'
+                            }`}
+                            aria-hidden="true"
+                          />
+                          <span
+                            className={`text-[11px] font-medium ${
+                              isOnline ? 'text-[#008069]' : 'text-[#667781]'
+                            }`}
+                          >
+                            {isOnline ? 'Online' : 'Offline'}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={!canInvite}
+                      onClick={() =>
+                        void handleInvitePetBattleFriend({
+                          uid: friend.uid,
+                          displayName: friend.displayName,
+                          photoURL: friend.photoURL ?? null,
+                        })
+                      }
+                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 min-h-[36px] ${
+                        !isOnline
+                          ? 'bg-[#F0F2F5] text-[#667781] cursor-not-allowed'
+                          : 'bg-[#008069] hover:bg-[#006B57] disabled:opacity-50 text-white cursor-pointer disabled:cursor-not-allowed'
+                      }`}
+                    >
+                      {!isOnline
+                        ? 'Offline'
+                        : isWaitingThisFriend
+                          ? 'Menunggu...'
+                          : isInviting
+                            ? 'Mengundang...'
+                            : 'Ajak Adu Pet'}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      </div>
+    );
+  };
+
+  // TAB 4: PET TEMAN
+  const renderFriendPetsTab = () => {
+    const friends = currentUser.friends || [];
+    const todayStr = getTodayLocalDateStr(new Date(nowMs));
+    const visitedTodayList =
+      petState.visitedFriendsDate === todayStr ? (petState.visitedFriendsToday ?? []) : [];
+
+    return (
+      <div className="p-4 sm:p-5 space-y-4">
+        <div className="flex items-center justify-between gap-2 bg-[#F8FAFB] border border-[#E6ECE9] rounded-xl px-3.5 py-2.5">
+          <div>
+            <h3 className="text-xs font-bold text-[#111B21]">Kunjungi Pet Teman</h3>
+            <p className="text-[11px] text-[#54656F]">
+              Elus pet teman (+10 XP, maks. 1x per teman/hari)
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void loadFriendPets()}
+            disabled={loadingFriendPets}
+            aria-label="Muat ulang pet teman"
+            className="w-8 h-8 rounded-lg border border-[#D1D7DB] bg-white hover:bg-[#F0F2F5] text-[#54656F] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loadingFriendPets ? 'animate-spin' : ''}`} />
+          </button>
+        </div>
+
+        {/* Short Greeting / Petting Animation Overlay */}
+        {visitOverlay && (
+          <div className="relative rounded-2xl border border-[#008069]/30 bg-gradient-to-b from-[#E7F8F2] to-[#F4FBF7] p-4 text-center overflow-hidden">
+            <div className="flex items-center justify-center gap-4 py-1">
+              <div className="ssm-pet-cheer">
+                <PetVectorCharacter
+                  species={petState.species}
+                  level={petState.level}
+                  isHappy
+                  size={68}
+                />
+              </div>
+              <div className="flex flex-col items-center">
+                <span className="text-xl ssm-greet-float" aria-hidden="true">
+                  💖
+                </span>
+                <span className="text-[11px] font-bold text-[#008069]">Elus!</span>
+              </div>
+              <div className="scale-x-[-1] ssm-pet-cheer">
+                <PetVectorCharacter
+                  species={visitOverlay.friendPetSpecies}
+                  level={visitOverlay.friendPetLevel}
+                  isHappy
+                  size={68}
+                />
+              </div>
+            </div>
+            <p className="text-xs font-bold text-[#005C4B] mt-1">
+              {petState.name} menyapa &amp; mengelus {visitOverlay.friendPetName} ({visitOverlay.friendName})!
+            </p>
+          </div>
+        )}
+
+        {friends.length === 0 ? (
+          <div className="rounded-2xl border border-[#E6ECE9] bg-[#F8FAFB] p-6 text-center space-y-1.5">
+            <p className="text-sm font-bold text-[#111B21]">Belum Ada Teman</p>
+            <p className="text-xs text-[#54656F]">
+              Tambahkan teman lewat PIN atau QR Code untuk mengunjungi pet mereka!
+            </p>
+          </div>
+        ) : loadingFriendPets ? (
+          <div className="space-y-2.5">
+            {friends.slice(0, 3).map((f) => (
+              <div
+                key={`skel-${f.uid}`}
+                className="h-20 rounded-2xl border border-[#E6ECE9] bg-[#F8FAFB] animate-pulse"
+              />
+            ))}
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            {friends.map((friend) => {
+              const friendPet = friendPetsByUid[friend.uid] ?? null;
+              const hasPet = Boolean(friendPet);
+              const friendStage = friendPet
+                ? getPetEvolutionStage(friendPet.species, friendPet.level)
+                : null;
+              const visitedToday = visitedTodayList.includes(friend.uid);
+              const isBusy = visitingFriendUid === friend.uid;
+
+              return (
+                <div
+                  key={`fp-${friend.uid}`}
+                  className="rounded-2xl border border-[#E6ECE9] bg-white p-3.5 flex items-center justify-between gap-3"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div
+                      className={`w-12 h-12 rounded-xl bg-[#F8FAFB] border border-[#E6ECE9] flex items-center justify-center shrink-0 overflow-hidden ${
+                        hasPet ? '' : 'opacity-40 grayscale'
+                      }`}
+                    >
+                      {friendPet ? (
+                        <PetVectorCharacter
+                          species={friendPet.species}
+                          level={friendPet.level}
+                          size={44}
+                        />
+                      ) : (
+                        <span className="text-2xl select-none" aria-hidden="true">
+                          🐾
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-[#111B21] truncate">
+                        {friend.displayName}
+                      </p>
+                      {friendPet && friendStage ? (
+                        <>
+                          <p className="text-xs font-semibold text-[#008069] truncate">
+                            {friendPet.name} · Lv. {friendPet.level}
+                          </p>
+                          <p className="text-[11px] text-[#667781] truncate">
+                            {friendStage.stageTitle}
+                          </p>
+                        </>
+                      ) : (
+                        <p className="text-[11px] text-[#667781] mt-0.5">
+                          Teman Anda belum memiliki pet
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  {hasPet ? (
+                    <button
+                      type="button"
+                      disabled={visitedToday || isBusy}
+                      onClick={() => void handleVisitFriendPet(friend, friendPet)}
+                      className={`min-h-[40px] px-3 py-2 rounded-xl text-xs font-bold shrink-0 whitespace-nowrap transition-colors ${
+                        visitedToday
+                          ? 'bg-[#D9FDD3] text-[#005C4B] cursor-default'
+                          : 'bg-[#008069] hover:bg-[#006B57] disabled:opacity-60 text-white cursor-pointer'
+                      }`}
+                    >
+                      {visitedToday
+                        ? '✓ Dikunjungi'
+                        : isBusy
+                          ? 'Mengunjungi...'
+                          : '👋 Kunjungi & Elus (+10 XP)'}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      aria-disabled="true"
+                      onClick={() =>
+                        showToast('Teman Anda belum memiliki pet untuk dikunjungi')
+                      }
+                      className="min-h-[40px] px-3 py-2 rounded-xl bg-[#F0F2F5] text-[#667781] text-xs font-semibold shrink-0 whitespace-nowrap opacity-80 cursor-not-allowed"
+                    >
+                      Belum Punya Pet
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const isInActiveSubView =
+    Boolean(activePetBattle) ||
+    (petBattleSoloActive && Boolean(soloBattle)) ||
+    activeTrainingGame !== 'none';
+
+  const modalWidthClass =
+    activePetBattle || petBattleSoloActive || activeTrainingGame !== 'none'
+      ? 'max-w-lg'
+      : 'max-w-md';
+
+  const headerTitle = activePetBattle
+    ? 'Arena Adu Pet'
+    : petBattleSoloActive
+      ? 'Adu Pet vs Monster Liar'
+      : activeTrainingGame === 'runner'
+        ? 'Lari Rintangan Pet'
+        : activeTrainingGame === 'timing'
+          ? 'Latihan Jurus Pet'
+          : 'My Pet';
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="ssm-my-pet-title"
     >
       <div
         className="fixed inset-0 bg-black/45 backdrop-blur-[1px]"
-        onClick={onClose}
+        onClick={activePetBattle ? undefined : handleCloseModal}
         aria-hidden="true"
       />
 
-      <div className="relative z-10 w-full max-w-sm bg-white rounded-2xl shadow-2xl border border-black/5 overflow-hidden">
+      <div
+        className={`relative z-10 w-full ${modalWidthClass} bg-white rounded-2xl shadow-2xl border border-black/5 overflow-hidden flex flex-col max-h-[92vh]`}
+      >
         {/* Header */}
-        <header className="bg-[#008069] text-white px-5 py-4 flex items-center justify-between gap-3">
+        <header className="bg-[#008069] text-white px-4 sm:px-5 py-3.5 flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-8 h-8 rounded-full bg-white/15 flex items-center justify-center shrink-0 overflow-hidden">
               <PetVectorCharacter
                 species={petState.species}
                 level={petState.level}
+                isExplorer={isExpeditionRunning}
                 size={28}
               />
             </div>
@@ -276,22 +2290,45 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
                 id="ssm-my-pet-title"
                 className="font-display text-base font-semibold truncate"
               >
-                My Pet
+                {headerTitle}
               </h2>
               <p className="text-[11px] text-white/85 truncate">
-                {stage.stageTitle}
+                {stage.stageTitle} · Lv. {petState.level}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
             <div className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/15 text-white text-xs font-bold tabular-nums">
               <Coins className="w-3.5 h-3.5 text-amber-300 shrink-0" />
               <span>{petState.coins} Koin</span>
             </div>
             <button
               type="button"
-              onClick={onClose}
+              onClick={() => {
+                setIsSoundEnabled((prev) => {
+                  const next = !prev;
+                  if (next) {
+                    unlockGameAudio();
+                  } else {
+                    stopGameBgm();
+                  }
+                  return next;
+                });
+              }}
+              aria-label={isSoundEnabled ? 'Matikan suara pet' : 'Nyalakan suara pet'}
+              title={isSoundEnabled ? 'Suara Aktif' : 'Suara Mati'}
+              className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/15 transition-colors cursor-pointer"
+            >
+              {isSoundEnabled ? (
+                <Volume2 className="w-4 h-4" />
+              ) : (
+                <VolumeX className="w-4 h-4" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={handleCloseModal}
               aria-label="Tutup My Pet"
               className="w-9 h-9 -mr-1.5 rounded-full flex items-center justify-center hover:bg-white/15 transition-colors cursor-pointer"
             >
@@ -300,229 +2337,137 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
           </div>
         </header>
 
-        <div className="p-4 sm:p-5 space-y-4 max-h-[82vh] overflow-y-auto ssm-scroll">
-          {/* Vector Pet Habitat Stage & Pacing Vector Pet */}
-          <div className="space-y-2">
-            <div className="relative h-[196px] rounded-2xl overflow-hidden border border-[#E6ECE9] bg-[#FAF6EE]">
-              <PetHabitatBackground scene={scene} timeOfDay={timeInfo.id} />
-
-              {/* Top-Left Time Indicator Badge */}
-              <div
-                className={`absolute top-2 left-2 z-10 px-2.5 py-1 rounded-lg text-[11px] font-semibold shadow-xs backdrop-blur-xs pointer-events-none ${
-                  timeInfo.id === 'night'
-                    ? 'bg-slate-900/75 text-white border border-white/20'
-                    : 'bg-white/88 text-[#111B21] border border-black/10'
-                }`}
-              >
-                {timeInfo.badgeText}
-              </div>
-
-              {/* Top-Right Scene Switcher Button */}
-              <button
-                type="button"
-                onClick={handleCycleScene}
-                aria-label={`Pindah lokasi habitat (Saat ini: ${activeSceneMeta.fullLabel})`}
-                title={`Klik untuk ganti lokasi (Saat ini: ${activeSceneMeta.fullLabel})`}
-                className={`absolute top-2 right-2 z-10 min-h-[28px] px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1 shadow-xs backdrop-blur-xs transition-colors cursor-pointer ${
-                  timeInfo.id === 'night'
-                    ? 'bg-slate-900/75 hover:bg-slate-900/90 text-white border border-white/20'
-                    : 'bg-white/90 hover:bg-white text-[#111B21] border border-black/10'
-                }`}
-              >
-                <span aria-hidden="true">{activeSceneMeta.emoji}</span>
-                <span>{activeSceneMeta.shortLabel}</span>
-                <ChevronRight className="w-3.5 h-3.5 opacity-75" />
-              </button>
-
-              {/* Floating Speech Bubble */}
-              {(bubbleText || isSad) && (
-                <div className="absolute top-10 inset-x-0 flex justify-center px-3 pointer-events-none z-10">
-                  <div
-                    className={`px-3 py-1 rounded-xl text-xs font-bold shadow-sm border ${
-                      isCheering
-                        ? 'bg-[#D9FDD3] border-[#008069]/35 text-[#005C4B]'
-                        : isRejecting
-                          ? 'bg-amber-50 border-amber-300 text-amber-900'
-                          : 'bg-red-50 border-red-200 text-red-700'
-                    }`}
-                  >
-                    {bubbleText || 'Aku lapar / butuh main nih!'}
-                  </div>
-                </div>
-              )}
-
-              {/* Pacing Track -> Direction Flipper -> Walk Bob / Joy Jump / Head Shake */}
-              <div
-                className="absolute inset-x-0 bottom-2.5 flex justify-center pointer-events-none"
-                role="img"
-                aria-label={`${petState.name} (${stage.stageTitle})`}
-              >
-                <div
-                  className={
-                    isCheering || isRejecting || isSad
-                      ? 'ssm-pet-pace-paused'
-                      : 'ssm-pet-pace-track'
-                  }
+        {/* 4-Tab Bar (shown in main My Pet views) */}
+        {!isInActiveSubView && (
+          <nav
+            aria-label="Navigasi fitur My Pet"
+            className="grid grid-cols-4 bg-[#F0F2F5] border-b border-[#E6ECE9] shrink-0"
+          >
+            {(
+              [
+                { id: 'care', label: '🐾 Rawat', badge: isExpeditionReadyToClaim ? '!' : null },
+                {
+                  id: 'train_mission',
+                  label: '🏋️ Latihan',
+                  badge: hasReadyMissionToClaim ? '!' : null,
+                },
+                {
+                  id: 'battle',
+                  label: '⚔️ Adu Pet',
+                  badge:
+                    incomingPetInvites.length > 0 ? String(incomingPetInvites.length) : null,
+                },
+                { id: 'friends', label: '👋 Teman', badge: null },
+              ] as const
+            ).map((tab) => {
+              const isSelected = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    setBattleError(null);
+                    setActiveTab(tab.id);
+                  }}
+                  className={`relative min-h-[44px] px-1.5 py-2.5 text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1 whitespace-nowrap border-b-2 transition-colors cursor-pointer ${
+                    isSelected
+                      ? 'bg-white text-[#008069] border-[#008069]'
+                      : 'text-[#54656F] border-transparent hover:text-[#111B21] hover:bg-white/50'
+                  }`}
                 >
-                  <div
-                    className={
-                      isCheering || isRejecting || isSad
-                        ? 'ssm-pet-flip-paused'
-                        : 'ssm-pet-flip'
-                    }
-                  >
-                    <div
-                      className={
-                        isCheering
-                          ? 'ssm-pet-cheer'
-                          : isRejecting
-                            ? 'ssm-pet-shake'
-                            : isSad
-                              ? 'ssm-pet-droop'
-                              : 'ssm-pet-walk-bob'
-                      }
-                    >
-                      <PetVectorCharacter
-                        species={petState.species}
-                        level={petState.level}
-                        isHappy={isCheering}
-                        isSad={isSad}
-                        size={86}
-                      />
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
+                  <span>{tab.label}</span>
+                  {tab.badge && (
+                    <span className="min-w-[16px] h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center">
+                      {tab.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        )}
 
-            {/* Name & Stage Strip */}
-            <div className="flex items-center justify-between gap-2 px-1">
-              <p className="font-display text-base font-bold text-[#111B21] truncate">
-                {petState.name}
-              </p>
-              <span className="text-xs font-semibold text-[#008069] shrink-0">
-                {stage.stageTitle}
-              </span>
-            </div>
-          </div>
-
-          {/* Stats Section */}
-          <div className="space-y-3">
-            {/* Level & Progressive XP */}
-            <div className="bg-[#F8FAFB] border border-[#E6ECE9] rounded-xl p-3 space-y-1.5">
-              <div className="flex items-center justify-between text-xs font-semibold tabular-nums">
-                <span className="text-[#008069] font-bold">Level {petState.level}</span>
-                <span className="text-[#54656F]">
-                  {petState.xp} / {requiredXp} XP
-                </span>
-              </div>
-              <div className="h-2 rounded-full bg-[#E6ECE9] overflow-hidden">
-                <div
-                  className="h-full rounded-full bg-[#008069] transition-all duration-300"
-                  style={{ width: `${xpPercent}%` }}
+        {/* Active Body Content */}
+        <div className="flex-1 overflow-y-auto ssm-scroll">
+          {activePetBattle
+            ? renderMultiplayerPetBattle(activePetBattle)
+            : petBattleSoloActive && soloBattle
+              ? (
+                <PetBattleArena
+                  mode="bot"
+                  leftPet={soloBattle.playerPet}
+                  rightPet={soloBattle.monsterPet}
+                  leftHp={soloBattle.playerHp}
+                  rightHp={soloBattle.monsterHp}
+                  leftCooldown={soloBattle.playerCooldown}
+                  rightCooldown={soloBattle.monsterCooldown}
+                  leftDefending={soloBattle.playerDefending}
+                  rightDefending={soloBattle.monsterDefending}
+                  leftOwnerLabel="Kamu"
+                  rightOwnerLabel="Monster Liar"
+                  isMyTurn={soloBattle.turn === 'player'}
+                  isBotThinking={soloBattle.turn === 'bot' && !soloBattle.winner}
+                  isFinished={Boolean(soloBattle.winner)}
+                  didIWin={soloBattle.winner === 'player'}
+                  lastAction={soloBattle.lastAction}
+                  lastLog={soloBattle.lastLog}
+                  rematchDisabled={remainingDailyMonster <= 0}
+                  rematchLabel={
+                    remainingDailyMonster > 0
+                      ? `Lawan Lagi (${remainingDailyMonster}/5)`
+                      : 'Kuota Harian Habis (0/5)'
+                  }
+                  isSoundEnabled={isSoundEnabled}
+                  onAction={handleSoloBattleAction}
+                  onRematch={startSoloPetBattle}
+                  onExit={() => {
+                    setPetBattleSoloActive(false);
+                    setSoloBattle(null);
+                    setActiveTab('battle');
+                  }}
                 />
-              </div>
-            </div>
-
-            {/* Kenyang (Hunger) */}
-            <div className="space-y-1">
-              <div className="flex items-center justify-between text-xs font-semibold tabular-nums">
-                <span className="text-[#3B4A54] flex items-center gap-1.5">
-                  <Utensils className="w-3.5 h-3.5 text-[#008069]" />
-                  <span>Kenyang</span>
-                </span>
-                <span className={petState.hunger < 30 ? 'text-red-600 font-bold' : 'text-[#111B21]'}>
-                  {petState.hunger}%
-                </span>
-              </div>
-              <div className="h-2 rounded-full bg-[#E6ECE9] overflow-hidden">
-                <div
-                  className={`h-full rounded-full transition-all duration-300 ${
-                    petState.hunger < 30 ? 'bg-red-500' : 'bg-[#25D366]'
-                  }`}
-                  style={{ width: `${petState.hunger}%` }}
-                />
-              </div>
-            </div>
-
-            {/* Senang (Happiness) */}
-            <div className="space-y-1">
-              <div className="flex items-center justify-between text-xs font-semibold tabular-nums">
-                <span className="text-[#3B4A54] flex items-center gap-1.5">
-                  <Heart className="w-3.5 h-3.5 text-[#D97706]" />
-                  <span>Senang</span>
-                </span>
-                <span className={petState.happiness < 30 ? 'text-red-600 font-bold' : 'text-[#111B21]'}>
-                  {petState.happiness}%
-                </span>
-              </div>
-              <div className="h-2 rounded-full bg-[#E6ECE9] overflow-hidden">
-                <div
-                  className={`h-full rounded-full transition-all duration-300 ${
-                    petState.happiness < 30 ? 'bg-amber-500' : 'bg-[#008069]'
-                  }`}
-                  style={{ width: `${petState.happiness}%` }}
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Care Buttons */}
-          <div className="space-y-2 pt-1">
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                disabled={feedBlockedByCoins}
-                aria-disabled={isHungerFull || feedBlockedByCoins}
-                onClick={handleFeed}
-                title={
-                  isHungerFull
-                    ? 'Sudah kenyang (100%)'
-                    : '+25% Kenyang & +5 XP (-10 Koin)'
-                }
-                className={`min-h-[42px] px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
-                  feedBlockedByCoins
-                    ? 'bg-[#E6ECE9] text-[#667781] cursor-not-allowed'
-                    : isHungerFull
-                      ? 'bg-[#E6ECE9] text-[#667781] opacity-75 cursor-not-allowed'
-                      : 'bg-[#008069] hover:bg-[#006B57] text-white cursor-pointer'
-                }`}
-              >
-                <span>{isHungerFull ? '🍖 Kenyang (100%)' : '🍖 Makan (-10 Koin)'}</span>
-              </button>
-
-              <button
-                type="button"
-                disabled={playBlockedByCoins}
-                aria-disabled={isHappinessFull || playBlockedByCoins}
-                onClick={handlePlay}
-                title={
-                  isHappinessFull
-                    ? 'Sudah puas bermain (100%)'
-                    : '+20% Senang & +5 XP (-5 Koin)'
-                }
-                className={`min-h-[42px] px-3 py-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
-                  playBlockedByCoins
-                    ? 'bg-[#F0F2F5] border-[#D1D7DB] text-[#667781] cursor-not-allowed'
-                    : isHappinessFull
-                      ? 'bg-[#F0F2F5] border-[#D1D7DB] text-[#667781] opacity-75 cursor-not-allowed'
-                      : 'bg-[#F4FBF7] hover:bg-[#E7F8F2] border-[#008069]/30 text-[#008069] cursor-pointer'
-                }`}
-              >
-                <span>{isHappinessFull ? '🎾 Puas (100%)' : '🎾 Elus / Main (-5 Koin)'}</span>
-              </button>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setCustomizeOpen(true)}
-              className="w-full min-h-[40px] px-3 py-2 rounded-xl border border-[#D1D7DB] bg-white hover:bg-[#F0F2F5] text-[#111B21] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <Pencil className="w-3.5 h-3.5" />
-              <span>Ganti Nama / Pilih Hewan</span>
-            </button>
-          </div>
+              )
+              : activeTrainingGame === 'runner'
+                ? (
+                  <PetRunnerGame
+                    petName={petState.name}
+                    species={petState.species}
+                    level={petState.level}
+                    isSoundEnabled={isSoundEnabled}
+                    onSuccess={handleRunnerSuccess}
+                    onBack={() => setActiveTrainingGame('none')}
+                  />
+                )
+                : activeTrainingGame === 'timing'
+                  ? (
+                    <PetTimingTraining
+                      petName={petState.name}
+                      species={petState.species}
+                      level={petState.level}
+                      isSoundEnabled={isSoundEnabled}
+                      onSuccess={handleTimingSuccess}
+                      onBack={() => setActiveTrainingGame('none')}
+                    />
+                  )
+                  : activeTab === 'care'
+                    ? renderCareTab()
+                    : activeTab === 'train_mission'
+                      ? renderTrainAndMissionTab()
+                      : activeTab === 'battle'
+                        ? renderBattleHubTab()
+                        : renderFriendPetsTab()}
         </div>
+
+        {/* Floating Non-Intrusive Toast */}
+        {rewardToast && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="pointer-events-none absolute top-16 left-1/2 -translate-x-1/2 z-30 max-w-[90%] px-3.5 py-2 rounded-xl bg-[#111B21]/92 text-white text-xs font-semibold shadow-lg text-center"
+          >
+            {rewardToast}
+          </div>
+        )}
       </div>
 
       {/* Rename & Species Picker Sub-Modal */}

@@ -7,7 +7,7 @@ import type {
   PetBattleLastAction,
   PetSpecies,
 } from '../types/chat';
-import { getSpecialMoveInfo } from '../utils/petBattleUtils';
+import { getSpecialMoveInfo, isWildMonsterSpecies } from '../utils/petBattleUtils';
 import { getPetTimeOfDayInfo } from '../utils/petUtils';
 import { playGameTone, type GameSoundType } from '../utils/ticTacToeUtils';
 import { BattleArenaBackground, PetBattleVfxOverlay } from './PetBattleVfx';
@@ -33,6 +33,8 @@ interface PetBattleArenaProps {
   lastAction: PetBattleLastAction | null;
   lastLog: string;
   submitting?: boolean;
+  rematchDisabled?: boolean;
+  rematchLabel?: string;
   isSoundEnabled: boolean;
   onAction: (action: PetBattleActionType) => void;
   onRematch: () => void;
@@ -56,6 +58,16 @@ function getSpecialSfxForSpecies(species: BattlePetSpecies): GameSoundType {
       return 'windChick';
     case 'dragon':
       return 'fireDragon';
+    case 'wolf':
+      return 'windChick';
+    case 'scorpion':
+      return 'slashCat';
+    case 'bat':
+      return 'sonicDog';
+    case 'croc':
+      return 'attackHit';
+    case 'gorilla':
+      return 'shadowMonster';
     default:
       return 'shadowMonster';
   }
@@ -80,6 +92,8 @@ export const PetBattleArena: React.FC<PetBattleArenaProps> = ({
   lastAction,
   lastLog,
   submitting = false,
+  rematchDisabled = false,
+  rematchLabel = 'Main Lagi',
   isSoundEnabled,
   onAction,
   onRematch,
@@ -224,10 +238,15 @@ export const PetBattleArena: React.FC<PetBattleArenaProps> = ({
                 </span>
               </div>
 
-              {leftPet.isFitBonus && (
-                <p className="text-[10px] font-bold text-amber-700 leading-tight">
-                  Bugar! +15% ATK 🔥
-                </p>
+              {(leftPet.isFitBonus || (leftPet.critBuffPct ?? 0) > 0) && (
+                <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold leading-tight">
+                  {leftPet.isFitBonus && (
+                    <span className="text-amber-700">Bugar! +15% ATK 🔥</span>
+                  )}
+                  {(leftPet.critBuffPct ?? 0) > 0 && (
+                    <span className="text-emerald-700">+{leftPet.critBuffPct}% Crit ⚡</span>
+                  )}
+                </div>
               )}
 
               <div className="w-full h-2.5 bg-[#E2E8F0] rounded-full overflow-hidden">
@@ -311,7 +330,7 @@ export const PetBattleArena: React.FC<PetBattleArenaProps> = ({
             )}
             <PetVectorCharacter
               species={
-                (leftPet.species === 'monster' ? 'dragon' : leftPet.species) as PetSpecies
+                (isWildMonsterSpecies(leftPet.species) ? 'dragon' : leftPet.species) as PetSpecies
               }
               level={leftPet.level}
               isHappy={isFinished && didIWin}
@@ -339,8 +358,8 @@ export const PetBattleArena: React.FC<PetBattleArenaProps> = ({
               />
             )}
             <div className="scale-x-[-1]">
-              {rightPet.species === 'monster' ? (
-                <WildMonsterVector size={88} />
+              {isWildMonsterSpecies(rightPet.species) ? (
+                <WildMonsterVector species={rightPet.species} size={88} />
               ) : (
                 <PetVectorCharacter
                   species={rightPet.species as PetSpecies}
@@ -387,11 +406,11 @@ export const PetBattleArena: React.FC<PetBattleArenaProps> = ({
               <button
                 type="button"
                 onClick={onRematch}
-                disabled={submitting}
-                className="flex-1 py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] disabled:opacity-60 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                disabled={submitting || rematchDisabled}
+                className="flex-1 py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] disabled:bg-[#E2E8F0] disabled:text-[#667781] text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:cursor-not-allowed whitespace-nowrap"
               >
                 <RotateCcw className="w-4 h-4 shrink-0" />
-                <span>Main Lagi</span>
+                <span>{rematchLabel}</span>
               </button>
             )}
             <button

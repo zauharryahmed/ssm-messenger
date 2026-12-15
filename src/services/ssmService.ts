@@ -251,6 +251,78 @@ export async function saveUserPet(uid: string, pet: UserPet): Promise<void> {
   }
 }
 
+export async function fetchFriendPetProfiles(
+  friendUids: string[]
+): Promise<Record<string, UserPet | null>> {
+  const uniqueUids = Array.from(new Set(friendUids.filter(Boolean)));
+  const result: Record<string, UserPet | null> = {};
+  if (uniqueUids.length === 0) return result;
+
+  await Promise.all(
+    uniqueUids.map(async (uid) => {
+      try {
+        const snap = await getDoc(doc(db, 'users', uid));
+        if (!snap.exists()) {
+          result[uid] = null;
+          return;
+        }
+        const data = snap.data() as Partial<UserProfile>;
+        const rawPet = data?.pet;
+        if (
+          rawPet &&
+          typeof rawPet === 'object' &&
+          (rawPet.species === 'cat' ||
+            rawPet.species === 'dog' ||
+            rawPet.species === 'chick' ||
+            rawPet.species === 'dragon')
+        ) {
+          result[uid] = normalizePet(rawPet);
+        } else {
+          result[uid] = null;
+        }
+      } catch {
+        result[uid] = null;
+      }
+    })
+  );
+
+  return result;
+}
+
+export async function sendPetVisitChatNotification(params: {
+  currentUser: UserProfile;
+  friend: FriendEntry;
+  playerPetName: string;
+  friendPetName: string;
+}): Promise<void> {
+  const { currentUser, friend, playerPetName, friendPetName } = params;
+  const chatId = await createOrOpenChat(currentUser, {
+    uid: friend.uid,
+    pin: friend.pin,
+    displayName: friend.displayName,
+    avatarColor: friend.avatarColor,
+    about: friend.about || '',
+    photoURL: friend.photoURL ?? null,
+    isOnline: false,
+    lastSeen: null,
+  });
+
+  await sendChatMessage({
+    chatId,
+    sender: currentUser,
+    recipientUid: friend.uid,
+    recipientDetails: {
+      displayName: friend.displayName,
+      pin: friend.pin,
+      avatarColor: friend.avatarColor,
+      about: friend.about || '',
+      photoURL: friend.photoURL ?? null,
+    },
+    type: 'text',
+    text: `🐾 ${currentUser.displayName} & ${playerPetName} baru saja mampir mengunjungi dan mengelus ${friendPetName}!`,
+  });
+}
+
 async function dispatchPushNotification(params: {
   recipientUid: string;
   senderName: string;

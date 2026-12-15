@@ -39,6 +39,10 @@
           "minLength": 0,
           "maxLength": 160
         },
+        "pet": {
+          "type": "object",
+          "description": "Tamagotchi-style My Pet state including care stats, daily missions, training cooldowns, idle expedition, and daily friend visits."
+        },
         "isOnline": {
           "type": "boolean"
         },

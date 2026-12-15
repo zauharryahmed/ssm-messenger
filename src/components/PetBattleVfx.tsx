@@ -328,6 +328,101 @@ export const PetBattleVfxOverlay: React.FC<PetBattleVfxOverlayProps> = ({
           </svg>
         )}
 
+        {action.type === 'special' && action.species === 'wolf' && (
+          <svg
+            viewBox="0 0 100 100"
+            className={`w-full h-full ssm-vfx-slash ${flipForLeftTarget}`}
+            fill="none"
+          >
+            <path
+              d="M84 18 L24 78 M74 10 L14 66 M88 34 L34 88"
+              stroke="#38BDF8"
+              strokeWidth="7"
+              strokeLinecap="round"
+            />
+            <path
+              d="M84 18 L24 78 M74 10 L14 66"
+              stroke="#E0F2FE"
+              strokeWidth="2.8"
+              strokeLinecap="round"
+            />
+          </svg>
+        )}
+
+        {action.type === 'special' && action.species === 'scorpion' && (
+          <svg
+            viewBox="0 0 100 100"
+            className="w-full h-full ssm-vfx-slash"
+            fill="none"
+          >
+            <path
+              d="M50 12 L62 46 L50 86 L38 46 Z"
+              fill="#A855F7"
+              stroke="#4ADE80"
+              strokeWidth="3"
+            />
+            <circle cx="28" cy="34" r="6" fill="#22C55E" />
+            <circle cx="74" cy="40" r="5" fill="#A855F7" />
+            <circle cx="32" cy="70" r="4.5" fill="#4ADE80" />
+            <circle cx="68" cy="72" r="5.5" fill="#22C55E" />
+          </svg>
+        )}
+
+        {action.type === 'special' && action.species === 'bat' && (
+          <svg
+            viewBox="0 0 100 100"
+            className={`w-full h-full ${flyClass} ${flipForLeftTarget}`}
+            fill="none"
+          >
+            <path d="M24 28 Q50 50 24 72" stroke="#6366F1" strokeWidth="5.5" strokeLinecap="round" />
+            <path d="M44 18 Q76 50 44 82" stroke="#A855F7" strokeWidth="6" strokeLinecap="round" />
+            <path d="M70 24 A16 16 0 1 0 82 54 A12 12 0 0 1 70 24 Z" fill="#FDE047" />
+          </svg>
+        )}
+
+        {action.type === 'special' && action.species === 'croc' && (
+          <svg
+            viewBox="0 0 100 100"
+            className="w-full h-full ssm-vfx-slash"
+            fill="none"
+          >
+            <path
+              d="M12 68 Q34 38 56 62 T90 54 L90 86 L12 86 Z"
+              fill="#0D9488"
+              opacity="0.72"
+            />
+            <path
+              d="M20 26 L28 42 L36 26 L44 42 L52 26 L60 42 L68 26 L76 42"
+              stroke="#FFFFFF"
+              strokeWidth="4"
+              strokeLinejoin="round"
+            />
+            <path
+              d="M20 76 L28 60 L36 76 L44 60 L52 76 L60 60 L68 76 L76 60"
+              stroke="#FFFFFF"
+              strokeWidth="4"
+              strokeLinejoin="round"
+            />
+          </svg>
+        )}
+
+        {action.type === 'special' && action.species === 'gorilla' && (
+          <svg
+            viewBox="0 0 100 100"
+            className="w-full h-full ssm-vfx-slash"
+            fill="none"
+          >
+            <polygon
+              points="50,14 78,34 72,72 28,72 22,34"
+              fill="#78716C"
+              stroke="#F59E0B"
+              strokeWidth="3.5"
+            />
+            <path d="M10 82 Q50 96 90 82" stroke="#F59E0B" strokeWidth="5" strokeLinecap="round" />
+            <path d="M18 72 Q50 84 82 72" stroke="#FDE047" strokeWidth="3.5" strokeLinecap="round" />
+          </svg>
+        )}
+
         {action.type === 'special' && action.species === 'monster' && (
           <svg
             viewBox="0 0 100 100"

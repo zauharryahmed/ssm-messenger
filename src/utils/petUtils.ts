@@ -11,7 +11,78 @@ export const PET_SPECIES_OPTIONS: readonly {
   { id: 'dragon', label: 'Naga', baseEmoji: '🐲' },
 ];
 
+export const DAILY_MONSTER_LIMIT = 5;
+export const DAILY_TRAINING_LIMIT = 3;
+export const TRAINING_COOLDOWN_MS = 15 * 60 * 1000;
+export const EXPEDITION_DURATION_MS = 30 * 60 * 1000;
+
+export type DailyMissionId = 'feed' | 'play' | 'train' | 'monster';
+export type DailyMissionClaimKey = DailyMissionId | 'bonus';
+
+export interface DailyMissionDef {
+  id: DailyMissionId;
+  title: string;
+  target: number;
+  xpReward: number;
+  coinReward: number;
+}
+
+export const DAILY_MISSIONS: readonly DailyMissionDef[] = [
+  { id: 'feed', title: 'Beri makan pet 2x hari ini', target: 2, xpReward: 15, coinReward: 10 },
+  { id: 'play', title: 'Elus / main dengan pet 2x hari ini', target: 2, xpReward: 15, coinReward: 10 },
+  { id: 'train', title: 'Selesaikan 1x Latihan Pet', target: 1, xpReward: 15, coinReward: 10 },
+  { id: 'monster', title: 'Menang 1x Lawan Monster Liar', target: 1, xpReward: 20, coinReward: 15 },
+];
+
+export const DAILY_MISSION_BONUS_XP = 30;
+
+export function getTodayLocalDateStr(date: Date = new Date()): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+export function getWibDateAndHour(now: number = Date.now()): { dateStr: string; hour: number } {
+  const wibDate = new Date(now + 7 * 60 * 60 * 1000);
+  const year = wibDate.getUTCFullYear();
+  const month = String(wibDate.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(wibDate.getUTCDate()).padStart(2, '0');
+  const hour = wibDate.getUTCHours();
+  return {
+    dateStr: `${year}-${month}-${day}`,
+    hour,
+  };
+}
+
+export type ExpeditionSession = 'morning' | 'afternoon' | 'closed';
+
+export function getExpeditionSession(hourWib: number): ExpeditionSession {
+  if (hourWib >= 5 && hourWib <= 14) return 'morning';
+  if (hourWib >= 15 && hourWib <= 23) return 'afternoon';
+  return 'closed';
+}
+
+export function formatCountdownMmSs(remainingMs: number): string {
+  const totalSec = Math.max(0, Math.ceil(remainingMs / 1000));
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+export function getEffectiveDailyMonsterCount(
+  pet: Pick<UserPet, 'dailyMonsterCount' | 'dailyMonsterDate'>,
+  todayStr: string = getTodayLocalDateStr()
+): number {
+  if (pet.dailyMonsterDate !== todayStr) return 0;
+  const raw = pet.dailyMonsterCount ?? 0;
+  if (!Number.isFinite(raw)) return 0;
+  return clampInt(raw, 0, DAILY_MONSTER_LIMIT);
+}
+
 export function createDefaultPet(now: number = Date.now()): UserPet {
+  const todayStr = getTodayLocalDateStr(new Date(now));
+  const wibTodayStr = getWibDateAndHour(now).dateStr;
   return {
     name: 'Mochi',
     species: 'cat',
@@ -21,6 +92,27 @@ export function createDefaultPet(now: number = Date.now()): UserPet {
     happiness: 80,
     coins: 50,
     lastUpdated: Math.floor(now),
+    dailyMonsterCount: 0,
+    dailyMonsterDate: todayStr,
+    critBuff: 0,
+    trainingDate: todayStr,
+    runnerCount: 0,
+    runnerCooldownUntil: 0,
+    timingCount: 0,
+    timingCooldownUntil: 0,
+    missionDate: todayStr,
+    missionFeedCount: 0,
+    missionPlayCount: 0,
+    missionTrainCount: 0,
+    missionMonsterWinCount: 0,
+    missionClaimed: [],
+    expeditionDate: wibTodayStr,
+    expeditionMorningUsed: false,
+    expeditionAfternoonUsed: false,
+    expeditionEnd: null,
+    expeditionClaimed: true,
+    visitedFriendsDate: todayStr,
+    visitedFriendsToday: [],
   };
 }
 
@@ -30,6 +122,8 @@ export function clampInt(val: number, min: number, max: number): number {
 
 export function normalizePet(raw: Partial<UserPet> | null | undefined, now: number = Date.now()): UserPet {
   const def = createDefaultPet(now);
+  const todayStr = getTodayLocalDateStr(new Date(now));
+  const wibTodayStr = getWibDateAndHour(now).dateStr;
   if (!raw || typeof raw !== 'object') return def;
 
   const validSpecies: PetSpecies =
@@ -45,6 +139,66 @@ export function normalizePet(raw: Partial<UserPet> | null | undefined, now: numb
       ? raw.name.trim().slice(0, 30)
       : def.name;
 
+  const isDateStr = (val: unknown): val is string =>
+    typeof val === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(val);
+
+  const isTodayMonster = isDateStr(raw.dailyMonsterDate) && raw.dailyMonsterDate === todayStr;
+  const normalizedMonsterCount =
+    isTodayMonster && typeof raw.dailyMonsterCount === 'number' && Number.isFinite(raw.dailyMonsterCount)
+      ? clampInt(raw.dailyMonsterCount, 0, DAILY_MONSTER_LIMIT)
+      : 0;
+
+  const isTodayTraining = isDateStr(raw.trainingDate) && raw.trainingDate === todayStr;
+  const runnerCount =
+    isTodayTraining && typeof raw.runnerCount === 'number' && Number.isFinite(raw.runnerCount)
+      ? clampInt(raw.runnerCount, 0, DAILY_TRAINING_LIMIT)
+      : 0;
+  const timingCount =
+    isTodayTraining && typeof raw.timingCount === 'number' && Number.isFinite(raw.timingCount)
+      ? clampInt(raw.timingCount, 0, DAILY_TRAINING_LIMIT)
+      : 0;
+  const runnerCooldownUntil =
+    isTodayTraining && typeof raw.runnerCooldownUntil === 'number' && Number.isFinite(raw.runnerCooldownUntil)
+      ? Math.max(0, Math.floor(raw.runnerCooldownUntil))
+      : 0;
+  const timingCooldownUntil =
+    isTodayTraining && typeof raw.timingCooldownUntil === 'number' && Number.isFinite(raw.timingCooldownUntil)
+      ? Math.max(0, Math.floor(raw.timingCooldownUntil))
+      : 0;
+
+  const isTodayMission = isDateStr(raw.missionDate) && raw.missionDate === todayStr;
+  const validMissionKeys = new Set<string>(['feed', 'play', 'train', 'monster', 'bonus']);
+  const missionClaimed =
+    isTodayMission && Array.isArray(raw.missionClaimed)
+      ? Array.from(
+          new Set(
+            raw.missionClaimed.filter(
+              (item): item is string => typeof item === 'string' && validMissionKeys.has(item)
+            )
+          )
+        ).slice(0, 10)
+      : [];
+
+  const isTodayExpedition = isDateStr(raw.expeditionDate) && raw.expeditionDate === wibTodayStr;
+  const rawExpeditionEnd =
+    typeof raw.expeditionEnd === 'number' && Number.isFinite(raw.expeditionEnd) && raw.expeditionEnd > 0
+      ? Math.floor(raw.expeditionEnd)
+      : null;
+  const rawExpeditionClaimed =
+    typeof raw.expeditionClaimed === 'boolean' ? raw.expeditionClaimed : rawExpeditionEnd === null;
+
+  const isTodayVisited = isDateStr(raw.visitedFriendsDate) && raw.visitedFriendsDate === todayStr;
+  const visitedFriendsToday =
+    isTodayVisited && Array.isArray(raw.visitedFriendsToday)
+      ? Array.from(
+          new Set(
+            raw.visitedFriendsToday.filter(
+              (uid): uid is string => typeof uid === 'string' && uid.trim().length > 0 && uid.length <= 128
+            )
+          )
+        ).slice(0, 500)
+      : [];
+
   return {
     name: cleanName,
     species: validSpecies,
@@ -57,6 +211,42 @@ export function normalizePet(raw: Partial<UserPet> | null | undefined, now: numb
       typeof raw.lastUpdated === 'number' && Number.isFinite(raw.lastUpdated)
         ? Math.floor(raw.lastUpdated)
         : Math.floor(now),
+    dailyMonsterCount: normalizedMonsterCount,
+    dailyMonsterDate: todayStr,
+    critBuff:
+      typeof raw.critBuff === 'number' && Number.isFinite(raw.critBuff)
+        ? clampInt(raw.critBuff, 0, 25)
+        : 0,
+    trainingDate: todayStr,
+    runnerCount,
+    runnerCooldownUntil,
+    timingCount,
+    timingCooldownUntil,
+    missionDate: todayStr,
+    missionFeedCount:
+      isTodayMission && typeof raw.missionFeedCount === 'number' && Number.isFinite(raw.missionFeedCount)
+        ? clampInt(raw.missionFeedCount, 0, 1000)
+        : 0,
+    missionPlayCount:
+      isTodayMission && typeof raw.missionPlayCount === 'number' && Number.isFinite(raw.missionPlayCount)
+        ? clampInt(raw.missionPlayCount, 0, 1000)
+        : 0,
+    missionTrainCount:
+      isTodayMission && typeof raw.missionTrainCount === 'number' && Number.isFinite(raw.missionTrainCount)
+        ? clampInt(raw.missionTrainCount, 0, 1000)
+        : 0,
+    missionMonsterWinCount:
+      isTodayMission && typeof raw.missionMonsterWinCount === 'number' && Number.isFinite(raw.missionMonsterWinCount)
+        ? clampInt(raw.missionMonsterWinCount, 0, 1000)
+        : 0,
+    missionClaimed,
+    expeditionDate: wibTodayStr,
+    expeditionMorningUsed: isTodayExpedition ? Boolean(raw.expeditionMorningUsed) : false,
+    expeditionAfternoonUsed: isTodayExpedition ? Boolean(raw.expeditionAfternoonUsed) : false,
+    expeditionEnd: rawExpeditionClaimed ? null : rawExpeditionEnd,
+    expeditionClaimed: rawExpeditionClaimed,
+    visitedFriendsDate: todayStr,
+    visitedFriendsToday,
   };
 }
 

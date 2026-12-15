@@ -387,7 +387,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     return () => window.clearTimeout(timerId);
   }, [isOpen, soloActive, activeGame, soloTurn, soloBoard, botDifficulty, soloEvaluation.winner, isSoundEnabled]);
 
-  // Solo Tic-Tac-Toe match end sound, score update & My Pet reaction/reward
+  // Solo Tic-Tac-Toe match end sound & score update (tanpa hadiah koin)
   useEffect(() => {
     if (!soloActive || !soloEvaluation.winner) {
       soloLastScoredRef.current = null;
@@ -401,7 +401,6 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     if (soloEvaluation.winner === 'X') {
       setSoloScores((prev) => ({ ...prev, win: prev.win + 1 }));
       if (isSoundEnabled) playGameTone('win');
-      awardPetCoins(10);
     } else if (soloEvaluation.winner === 'O') {
       setSoloScores((prev) => ({ ...prev, lose: prev.lose + 1 }));
       if (isSoundEnabled) playGameTone('lose');
@@ -411,7 +410,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     }
   }, [soloActive, soloBoard, soloEvaluation.winner, isSoundEnabled]);
 
-  // Multiplayer Tic-Tac-Toe opponent move SFX & match end fanfare
+  // Multiplayer Tic-Tac-Toe opponent move SFX & match end fanfare (tanpa hadiah koin)
   useEffect(() => {
     if (!activeGame || activeGame.gameType !== 'tictactoe') {
       lastMultiWinnerRef.current = null;
@@ -459,7 +458,6 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
       if (isSoundEnabled) playGameTone('draw');
     } else if (activeGame.winner === mySymbol) {
       if (isSoundEnabled) playGameTone('win');
-      awardPetCoins(20);
     } else {
       if (isSoundEnabled) playGameTone('lose');
     }
@@ -793,9 +791,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
 
     return (
       <div className="p-5 space-y-5">
-        {/* Players Header */}
         <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 bg-[#F8FAFB] border border-[#E6ECE9] rounded-xl p-3">
-          {/* Player X */}
           <div
             className={`flex items-center gap-2.5 min-w-0 rounded-lg p-2 transition-colors ${
               !game.winner && !isFinishedByExit && game.turn === game.playerX
@@ -822,7 +818,6 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
 
           <span className="text-xs font-bold text-[#667781] px-1">VS</span>
 
-          {/* Player O */}
           <div
             className={`flex items-center justify-end gap-2.5 min-w-0 rounded-lg p-2 transition-colors ${
               !game.winner && !isFinishedByExit && game.turn === game.playerO
@@ -848,7 +843,6 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
           </div>
         </div>
 
-        {/* Turn / Winner Status Strip */}
         <div
           className={`rounded-xl px-4 py-2.5 text-center text-sm font-semibold border ${
             isFinishedByExit
@@ -867,7 +861,6 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
           {statusHeadline}
         </div>
 
-        {/* 3x3 Interactive Board */}
         <div className="max-w-[300px] mx-auto grid grid-cols-3 gap-2.5 bg-[#E6ECE9] p-2.5 rounded-2xl">
           {(game.board ?? EMPTY_TICTACTOE_BOARD).map((cell, idx) => {
             const isWinningCell = multiEvaluation.line?.includes(idx) ?? false;
@@ -902,7 +895,6 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
           })}
         </div>
 
-        {/* Post-Match / Exit Controls */}
         <div className="flex items-center justify-center gap-3 pt-1">
           {game.winner && !isFinishedByExit && (
             <button
@@ -947,7 +939,6 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
 
     return (
       <div className="p-5 space-y-5">
-        {/* Top Bar with Back & Scoreboard */}
         <div className="flex items-center justify-between gap-2 bg-[#F8FAFB] border border-[#E6ECE9] rounded-xl px-3.5 py-2.5">
           <button
             type="button"
@@ -967,7 +958,6 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
           </div>
         </div>
 
-        {/* Turn / Result Banner */}
         <div
           className={`rounded-xl px-4 py-2.5 text-center text-sm font-semibold border ${
             soloEvaluation.winner === 'X'
@@ -984,7 +974,6 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
           {statusHeadline}
         </div>
 
-        {/* 3x3 Board */}
         <div className="max-w-[300px] mx-auto grid grid-cols-3 gap-2.5 bg-[#E6ECE9] p-2.5 rounded-2xl">
           {soloBoard.map((cell, idx) => {
             const isWinningCell = soloEvaluation.line?.includes(idx) ?? false;
@@ -1016,7 +1005,6 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
           })}
         </div>
 
-        {/* Action Buttons */}
         <div className="flex items-center justify-center gap-3 pt-1">
           <button
             type="button"
@@ -1059,7 +1047,6 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
 
     return (
       <div className="p-4 sm:p-5 space-y-4 max-h-[82vh] overflow-y-auto ssm-scroll">
-        {/* Top HUD Bar */}
         <div className="flex flex-wrap items-center justify-between gap-2 bg-[#F8FAFB] border border-[#E6ECE9] rounded-xl px-3.5 py-2.5">
           <button
             type="button"
@@ -1087,7 +1074,6 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
           </div>
         </div>
 
-        {/* Status Banner */}
         {memoryStatus === 'game_over' ? (
           <div className="rounded-xl px-4 py-2.5 text-center text-sm font-semibold border bg-red-50 border-red-200 text-red-700">
             Yah, Jatah Salah Habis! (Game Over)
@@ -1106,7 +1092,6 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
           </div>
         )}
 
-        {/* Memory Cards Grid */}
         <div
           className={`mx-auto grid ${gridColsClass} ${
             levelConfig.cols >= 5 ? 'gap-1.5 sm:gap-2 p-2' : 'gap-2.5 p-2.5'
@@ -1161,7 +1146,6 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
           })}
         </div>
 
-        {/* Bottom Controls */}
         {memoryStatus === 'game_over' ? (
           <div className="flex items-center justify-center gap-3 pt-1">
             <button
@@ -1248,7 +1232,6 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
           </div>
         )}
 
-        {/* Incoming Pending Game Invites */}
         {incomingGameInvites.length > 0 && (
           <section className="space-y-2">
             <h3 className="text-xs font-bold uppercase tracking-wider text-[#008069]">
@@ -1309,7 +1292,6 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
           </section>
         )}
 
-        {/* Waiting for Friend Response */}
         {outgoingPendingInvite && (
           <section className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
@@ -1370,7 +1352,6 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
             02. Tic-Tac-Toe
           </h3>
 
-          {/* Solo Mode vs Bot */}
           <section className="rounded-2xl border border-[#E6ECE9] bg-[#F8FAFB] p-4 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
@@ -1441,7 +1422,6 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
             </div>
           </div>
 
-          {/* Pilihan Game Multiplayer */}
           <div className="grid grid-cols-2 p-1 bg-[#E6ECE9] rounded-xl">
             <button
               type="button"
@@ -1463,7 +1443,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                   : 'text-[#54656F] hover:text-[#111B21]'
               }`}
             >
-              ⭕ Tic-Tac-Toe (+20)
+              ⭕ Tic-Tac-Toe
             </button>
           </div>
 
@@ -1613,7 +1593,6 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
             : 'max-w-md'
         } bg-white rounded-2xl shadow-2xl border border-black/5 overflow-hidden`}
       >
-        {/* Header */}
         <header className="bg-[#008069] text-white px-5 py-4 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <Gamepad2 className="w-5 h-5 shrink-0" />
@@ -1714,7 +1693,6 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
           renderLobby()
         )}
 
-        {/* Floating Non-Intrusive Pet XP/Coin Reward Toast */}
         {rewardToast && (
           <div
             role="status"

@@ -194,21 +194,9 @@ service cloud.firestore {
       return chatDoc.data != null && request.auth.uid in chatDoc.data.participants;
     }
 
-    function isConfirmedFriend(userId) {
-      return isSignedIn() && (
-        (
-          exists(/databases/$(database)/documents/friendRequests/$(userId + '_' + request.auth.uid)) &&
-          get(/databases/$(database)/documents/friendRequests/$(userId + '_' + request.auth.uid)).data.status == 'accepted'
-        ) || (
-          exists(/databases/$(database)/documents/friendRequests/$(request.auth.uid + '_' + userId)) &&
-          get(/databases/$(database)/documents/friendRequests/$(request.auth.uid + '_' + userId)).data.status == 'accepted'
-        )
-      );
-    }
-
-    // 1. Private User Profiles (Owner + confirmed-friend get for Pet Teman + atomic PIN directory sync)
+    // 1. Private User Profiles (Owner + signed-in get by exact UID for Pet Teman + atomic PIN directory sync)
     match /users/{userId} {
-      allow get: if isValidId(userId) && (isOwner(userId) || isConfirmedFriend(userId));
+      allow get: if isValidId(userId) && isSignedIn();
       allow list: if isSignedIn() && existing().uid == request.auth.uid;
       allow create: if isValidId(userId) && isOwner(userId) &&
         isValidUserProfile(incoming()) &&
@@ -424,3 +412,4 @@ service cloud.firestore {
     }
   }
 }
+```[cite: 8]

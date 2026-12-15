@@ -1391,3 +1391,91 @@ export async function fetchNearbyUsersWithinRadius(params: {
     handleFirestoreError(error, OperationType.LIST, 'pinDirectory');
   }
 }
+
+
+export async function sendChatRequest(
+  currentUser: UserProfile,
+  targetUser: {
+    uid: string;
+    pin: string;
+    displayName: string;
+    avatarColor: string;
+    photoURL?: string | null;
+    about?: string;
+  },
+  message?: string
+): Promise<void> {
+  if (!currentUser.uid || !targetUser.uid || currentUser.uid === targetUser.uid) return;
+  const requestId = `${currentUser.uid}_${targetUser.uid}`;
+  const reqRef = doc(db, 'chatRequests', requestId);
+
+  try {
+    const existingSnap = await getDoc(reqRef);
+    if (existingSnap.exists()) {
+      const existingData = existingSnap.data() as import('../types/chat').ChatRequest;
+      if (existingData.status === 'pending') return;
+      await deleteDoc(reqRef);
+    }
+
+    await setDoc(reqRef, {
+      id: requestId,
+      fromUid: currentUser.uid,
+      fromPin: currentUser.pin,
+      fromName: currentUser.displayName,
+      fromAvatarColor: currentUser.avatarColor,
+      fromPhotoURL: currentUser.photoURL || null,
+      fromAbout: currentUser.about || '',
+      toUid: targetUser.uid,
+      toPin: targetUser.pin,
+      toName: targetUser.displayName,
+      toAvatarColor: targetUser.avatarColor,
+      toPhotoURL: targetUser.photoURL || null,
+      toAbout: targetUser.about || '',
+      message: (message || '').trim().slice(0, 180),
+      status: 'pending',
+      createdAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `chatRequests/${requestId}`);
+  }
+}
+
+export async function acceptChatRequest(
+  currentUser: UserProfile,
+  request: import('../types/chat').ChatRequest
+): Promise<string> {
+  if (!currentUser.uid || !request?.id || request.toUid !== currentUser.uid) {
+    throw new Error('Permintaan chat tidak valid.');
+  }
+
+  const chatId = await createOrOpenChat(currentUser, {
+    uid: request.fromUid,
+    pin: request.fromPin,
+    displayName: request.fromName,
+    avatarColor: request.fromAvatarColor,
+    photoURL: request.fromPhotoURL ?? null,
+    about: request.fromAbout || '',
+    isOnline: false,
+    lastSeen: null,
+  });
+
+  try {
+    await updateDoc(doc(db, 'chatRequests', request.id), {
+      status: 'accepted',
+      acceptedAt: Date.now(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `chatRequests/${request.id}`);
+  }
+
+  return chatId;
+}
+
+export async function declineChatRequest(requestId: string): Promise<void> {
+  if (!requestId) return;
+  try {
+    await deleteDoc(doc(db, 'chatRequests', requestId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `chatRequests/${requestId}`);
+  }
+}

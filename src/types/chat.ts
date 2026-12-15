@@ -248,3 +248,25 @@ export interface GameInvite {
   slLog?: string;
   createdAt: Timestamp | null;
 }
+
+export type ChatRequestStatus = 'pending' | 'accepted';
+
+export interface ChatRequest {
+  id: string;
+  fromUid: string;
+  fromPin: string;
+  fromName: string;
+  fromAvatarColor: string;
+  fromPhotoURL?: string | null;
+  fromAbout: string;
+  toUid: string;
+  toPin: string;
+  toName: string;
+  toAvatarColor: string;
+  toPhotoURL?: string | null;
+  toAbout: string;
+  message?: string;
+  status: ChatRequestStatus;
+  createdAt: Timestamp | null;
+  acceptedAt?: number;
+}

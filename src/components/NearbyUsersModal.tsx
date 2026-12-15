@@ -14,14 +14,17 @@ import {
   X,
 } from 'lucide-react';
 import type {
+  ChatRequest,
   FriendRequest,
   NearbyUserEntry,
   UserProfile,
 } from '../types/chat';
 import {
+  acceptChatRequest,
   acceptFriendRequest,
   createOrOpenChat,
   fetchNearbyUsersWithinRadius,
+  sendChatRequest,
   sendFriendRequest,
   updateMyNearbyLocation,
 } from '../services/ssmService';
@@ -32,6 +35,8 @@ interface NearbyUsersModalProps {
   currentUser: UserProfile;
   incomingFriendRequests: FriendRequest[];
   outgoingFriendRequests: FriendRequest[];
+  incomingChatRequests?: ChatRequest[];
+  outgoingChatRequests?: ChatRequest[];
   onClose: () => void;
   onChatStarted: (chatId: string) => void;
 }
@@ -56,6 +61,8 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
   currentUser,
   incomingFriendRequests,
   outgoingFriendRequests,
+  incomingChatRequests = [],
+  outgoingChatRequests = [],
   onClose,
   onChatStarted,
 }) => {
@@ -66,6 +73,8 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
   const [nearbyUsers, setNearbyUsers] = useState<NearbyUserEntry[]>([]);
   const [busyUid, setBusyUid] = useState<string | null>(null);
   const [isVisibleOnRadar, setIsVisibleOnRadar] = useState(true);
+  const [requestTarget, setRequestTarget] = useState<NearbyUserEntry | null>(null);
+  const [requestNote, setRequestNote] = useState('');
 
   const scanNearby = useCallback(() => {
     if (!navigator.geolocation) {
@@ -138,13 +147,65 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
 
   const handleOpenChatWithUser = async (target: NearbyUserEntry) => {
     if (busyUid) return;
-    setBusyUid(target.uid);
+    const isFriend = (currentUser.friends || []).some((f) => f.uid === target.uid);
+
+    // Jika ada permintaan chat masuk dari user ini, terima dan langsung buka chat
+    const incomingChatReq = incomingChatRequests.find(
+      (r) => r.fromUid === target.uid && r.status === 'pending'
+    );
+    if (incomingChatReq) {
+      setBusyUid(target.uid);
+      setErrorMsg(null);
+      try {
+        const chatId = await acceptChatRequest(currentUser, incomingChatReq);
+        onChatStarted(chatId);
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : 'Gagal menerima permintaan chat.');
+      } finally {
+        setBusyUid(null);
+      }
+      return;
+    }
+
+    // Jika sudah berteman, langsung buka chat
+    if (isFriend) {
+      setBusyUid(target.uid);
+      setErrorMsg(null);
+      try {
+        const chatId = await createOrOpenChat(currentUser, target);
+        onChatStarted(chatId);
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : 'Gagal membuka obrolan.');
+      } finally {
+        setBusyUid(null);
+      }
+      return;
+    }
+
+    // Jika belum berteman: buka dialog kirim Request Chat dulu (seperti IG)
+    const alreadySent = outgoingChatRequests.some(
+      (r) => r.toUid === target.uid && r.status === 'pending'
+    );
+    if (alreadySent) {
+      setErrorMsg('Permintaan chat sudah dikirim. Menunggu persetujuan pengguna.');
+      return;
+    }
+
+    setRequestTarget(target);
+    setRequestNote(`Hai ${target.displayName}, boleh ngobrol di SSM?`);
+  };
+
+  const handleConfirmSendChatRequest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!requestTarget || busyUid) return;
+    setBusyUid(requestTarget.uid);
     setErrorMsg(null);
     try {
-      const chatId = await createOrOpenChat(currentUser, target);
-      onChatStarted(chatId);
+      await sendChatRequest(currentUser, requestTarget, requestNote);
+      setRequestTarget(null);
+      setRequestNote('');
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Gagal membuka obrolan.');
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal mengirim permintaan chat.');
     } finally {
       setBusyUid(null);
     }
@@ -336,7 +397,7 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
                         {user.about || 'Ada di SSM!'}
                       </p>
                       <p className="text-[10px] text-[#8696A0] mt-0.5">
-                        PIN: {user.pin} · {formatUpdatedAgo(user.locationUpdatedAt)}
+                        PIN disembunyikan · {formatUpdatedAgo(user.locationUpdatedAt)}
                       </p>
                     </div>
                   </div>
@@ -379,22 +440,118 @@ export const NearbyUsersModal: React.FC<NearbyUsersModalProps> = ({
                       </button>
                     )}
 
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => handleOpenChatWithUser(user)}
-                      title="Sapa / Chat"
-                      className="px-3 h-9 rounded-xl bg-[#008069] hover:bg-[#006B57] disabled:opacity-60 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <MessageSquare className="w-3.5 h-3.5" />
-                      <span>Chat</span>
-                    </button>
+                    {(() => {
+                      const isOutgoingChatPending = outgoingChatRequests.some(
+                        (r) => r.toUid === user.uid && r.status === 'pending'
+                      );
+                      const isIncomingChatPending = incomingChatRequests.some(
+                        (r) => r.fromUid === user.uid && r.status === 'pending'
+                      );
+
+                      if (isOutgoingChatPending && !isFriend) {
+                        return (
+                          <span
+                            title="Permintaan Chat Terkirim"
+                            className="px-2.5 h-9 rounded-xl bg-[#F0F2F5] text-[#667781] text-xs font-semibold flex items-center gap-1"
+                          >
+                            <Clock className="w-3.5 h-3.5" />
+                            <span>Diminta</span>
+                          </span>
+                        );
+                      }
+
+                      return (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleOpenChatWithUser(user)}
+                          title={
+                            isFriend
+                              ? 'Buka Chat'
+                              : isIncomingChatPending
+                                ? 'Terima Permintaan Chat'
+                                : 'Kirim Permintaan Chat'
+                          }
+                          className="px-2.5 h-9 rounded-xl bg-[#008069] hover:bg-[#006B57] disabled:opacity-60 text-white text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                        >
+                          <MessageSquare className="w-3.5 h-3.5" />
+                          <span>
+                            {isFriend
+                              ? 'Chat'
+                              : isIncomingChatPending
+                                ? 'Terima Chat'
+                                : 'Req Chat'}
+                          </span>
+                        </button>
+                      );
+                    })()}
                   </div>
                 </div>
               );
             })
           )}
         </div>
+      {/* Modal Kirim Permintaan Chat (sebelum berteman) */}
+      {requestTarget && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Kirim Permintaan Chat"
+        >
+          <div
+            className="fixed inset-0 bg-black/55"
+            onClick={() => !busyUid && setRequestTarget(null)}
+          />
+          <form
+            onSubmit={handleConfirmSendChatRequest}
+            className="relative z-10 w-full max-w-sm bg-white rounded-2xl shadow-2xl border border-black/10 p-4 space-y-3"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-display text-sm font-bold text-[#111B21]">
+                Permintaan Chat ke {requestTarget.displayName}
+              </h3>
+              <button
+                type="button"
+                onClick={() => !busyUid && setRequestTarget(null)}
+                className="w-8 h-8 rounded-full flex items-center justify-center text-[#54656F] hover:bg-[#F0F2F5] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs text-[#54656F] leading-relaxed">
+              Karena belum berteman, kirim permintaan chat dulu. Obrolan akan terbuka setelah{' '}
+              <span className="font-semibold text-[#111B21]">{requestTarget.displayName}</span>{' '}
+              menyetujuinya.
+            </p>
+            <textarea
+              rows={2}
+              maxLength={180}
+              value={requestNote}
+              onChange={(e) => setRequestNote(e.target.value)}
+              placeholder="Tulis pesan sapaan singkat..."
+              className="w-full px-3 py-2 rounded-xl border border-[#D1D7DB] text-xs text-[#111B21] focus:outline-none focus:ring-2 focus:ring-[#008069]/30"
+            />
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={Boolean(busyUid)}
+                onClick={() => setRequestTarget(null)}
+                className="px-3.5 py-2 rounded-xl border border-[#D1D7DB] text-xs font-semibold text-[#54656F] hover:bg-[#F0F2F5] cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={Boolean(busyUid)}
+                className="px-4 py-2 rounded-xl bg-[#008069] hover:bg-[#006B57] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
+              >
+                {busyUid ? 'Mengirim...' : 'Kirim Request'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
       </div>
     </div>
   );

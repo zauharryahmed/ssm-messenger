@@ -47,40 +47,7 @@ import {
 } from '../utils/pinUtils';
 
 export async function fetchUserProfile(uid: string): Promise<UserProfile | null> {
-  const path = `users/${uid}`;
-  try {
-    const snap = await getDoc(doc(db, 'users', uid));
-    if (!snap.exists()) return null;
-    const data = snap.data() as UserProfile;
-    return {
-      ...data,
-      photoURL: data.photoURL ?? null,
-      fcmToken: data.fcmToken ?? null,
-      pushRegistered: Boolean(data.pushRegistered),
-      pushTopic: data.pushTopic ?? null,
-      blockedUsers: Array.isArray(data.blockedUsers) ? data.blockedUsers : [],
-      friends: Array.isArray(data.friends) ? data.friends : [],
-      pet: data.pet ? normalizePet(data.pet) : null,
-    };
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, path);
-  }
-}
-
-export async function ensureUserProfile(
-  firebaseUser: User,
-  preferredDisplayName?: string
-): Promise<UserProfile> {
-  const userRef = doc(db, 'users', firebaseUser.uid);
-  let existingProfile: UserProfile | null = null;
-
-  try {
-    const snap = await getDoc(userRef);
-    if (snap.exists()) {
-      existingProfile = snap.data() as UserProfile;
-    }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, `users/${firebaseUser.uid}`);
+  const path = `users/${uid}`; try { const snap = await getDoc(doc(db, 'users', uid)); if (!snap.exists()) return null; const data = snap.data() as UserProfile; return { ...data, photoURL: data.photoURL ?? null, fcmToken: data.fcmToken ?? null, pushRegistered: Boolean(data.pushRegistered), pushTopic: data.pushTopic ?? null, blockedUsers: Array.isArray(data.blockedUsers) ? data.blockedUsers : [], friends: Array.isArray(data.friends) ? data.friends : [], pet: data.pet ? normalizePet(data.pet) : null, }; } catch (error) { handleFirestoreError(error, OperationType.GET, path); } }  export async function ensureUserProfile( firebaseUser: User, preferredDisplayName?: string ): Promise<UserProfile> { const userRef = doc(db, 'users', firebaseUser.uid); let existingProfile: UserProfile \vert{} null = null;  try { const snap = await getDoc(userRef); if (snap.exists()) { existingProfile = snap.data() as UserProfile; } } catch (error) { handleFirestoreError(error, OperationType.GET, `users/${firebaseUser.uid}`);
   }
 
   if (existingProfile) {
@@ -111,34 +78,7 @@ export async function ensureUserProfile(
       }
       await batch.commit();
     } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, `users/${firebaseUser.uid}`);
-    }
-
-    return {
-      ...existingProfile,
-      photoURL: existingProfile.photoURL ?? null,
-      fcmToken: existingProfile.fcmToken ?? null,
-      pushRegistered: Boolean(existingProfile.pushRegistered),
-      pushTopic: existingProfile.pushTopic ?? null,
-      blockedUsers: Array.isArray(existingProfile.blockedUsers)
-        ? existingProfile.blockedUsers
-        : [],
-      friends: Array.isArray(existingProfile.friends) ? existingProfile.friends : [],
-      pet: existingProfile.pet ? normalizePet(existingProfile.pet) : null,
-      isOnline: true,
-    };
-  }
-
-  const uniquePin = await generateUniquePin();
-  const safeName = (
-    preferredDisplayName ||
-    firebaseUser.displayName ||
-    firebaseUser.email?.split('@')[0] ||
-    'Pengguna SSM'
-  )
-    .trim()
-    .slice(0, 60) || 'Pengguna SSM';
-  const safeEmail = (firebaseUser.email || `${firebaseUser.uid}@ssm.local`).slice(0, 254);
+      handleFirestoreError(error, OperationType.WRITE, `users/${firebaseUser.uid}`); }  return { ...existingProfile, photoURL: existingProfile.photoURL ?? null, fcmToken: existingProfile.fcmToken ?? null, pushRegistered: Boolean(existingProfile.pushRegistered), pushTopic: existingProfile.pushTopic ?? null, blockedUsers: Array.isArray(existingProfile.blockedUsers) ? existingProfile.blockedUsers : [], friends: Array.isArray(existingProfile.friends) ? existingProfile.friends : [], pet: existingProfile.pet ? normalizePet(existingProfile.pet) : null, isOnline: true, }; }  const uniquePin = await generateUniquePin(); const safeName = ( preferredDisplayName \vert{}\vert{} firebaseUser.displayName \vert{}\vert{} firebaseUser.email?.split('@')[0] \vert{}\vert{} 'Pengguna SSM' ) .trim() .slice(0, 60) \vert{}\vert{} 'Pengguna SSM'; const safeEmail = (firebaseUser.email \vert{}\vert{} `${firebaseUser.uid}@ssm.local`).slice(0, 254);
   const avatarColor = pickAvatarColor(firebaseUser.uid);
   const about = 'Ada di SSM!';
 
@@ -174,92 +114,7 @@ export async function ensureUserProfile(
   try {
     await batch.commit();
   } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, `users/${firebaseUser.uid}`);
-  }
-
-  return {
-    uid: firebaseUser.uid,
-    email: safeEmail,
-    pin: uniquePin,
-    displayName: safeName,
-    avatarColor,
-    about,
-    photoURL: null,
-    blockedUsers: [],
-    isOnline: true,
-    lastSeen: null,
-  };
-}
-
-export async function updatePresence(
-  uid: string,
-  pin: string,
-  isOnline: boolean
-): Promise<void> {
-  if (!uid || !pin) return;
-  const batch = writeBatch(db);
-  batch.update(doc(db, 'users', uid), {
-    isOnline,
-    lastSeen: serverTimestamp(),
-  });
-  batch.update(doc(db, 'pinDirectory', pin), {
-    isOnline,
-    lastSeen: serverTimestamp(),
-  });
-  try {
-    await batch.commit();
-  } catch (error) {
-    // Ignore transient presence errors on signout/unload
-    console.warn('Pembaruan status kehadiran tertunda:', error);
-  }
-}
-
-export async function updateMyNearbyLocation(
-  pin: string,
-  coords: { lat: number; lng: number } | null
-): Promise<void> {
-  if (!pin) return;
-  const dirRef = doc(db, 'pinDirectory', pin);
-  if (coords) {
-    await setDoc(
-      dirRef,
-      {
-        lat: coords.lat,
-        lng: coords.lng,
-        locationUpdatedAt: Date.now(),
-      },
-      { merge: true }
-    );
-  } else {
-    await setDoc(
-      dirRef,
-      {
-        lat: null,
-        lng: null,
-        locationUpdatedAt: null,
-      },
-      { merge: true }
-    );
-  }
-}
-export async function saveUserFcmToken(uid: string, fcmToken: string): Promise<void> {
-  const cleanToken = fcmToken.trim();
-  if (!uid || !cleanToken) return;
-
-  await updateDoc(doc(db, 'users', uid), {
-    fcmToken: cleanToken,
-    lastSeen: serverTimestamp(),
-  });
-}
-
-export async function saveAppMintPushRegistration(
-  uid: string,
-  fcmToken?: string | null
-): Promise<void> {
-  if (!uid) return;
-  const payload: Record<string, unknown> = {
-    pushRegistered: true,
-    pushTopic: `user_${uid}`,
+    handleFirestoreError(error, OperationType.CREATE, `users/${firebaseUser.uid}`); }  return { uid: firebaseUser.uid, email: safeEmail, pin: uniquePin, displayName: safeName, avatarColor, about, photoURL: null, blockedUsers: [], isOnline: true, lastSeen: null, }; }  export async function updatePresence( uid: string, pin: string, isOnline: boolean ): Promise<void> { if (!uid \vert{}\vert{} !pin) return; const batch = writeBatch(db); batch.update(doc(db, 'users', uid), { isOnline, lastSeen: serverTimestamp(), }); batch.update(doc(db, 'pinDirectory', pin), { isOnline, lastSeen: serverTimestamp(), }); try { await batch.commit(); } catch (error) { console.warn('Pembaruan status kehadiran tertunda:', error); } }  export async function saveUserFcmToken(uid: string, fcmToken: string): Promise<void> { const cleanToken = fcmToken.trim(); if (!uid \vert{}\vert{} !cleanToken) return;  await updateDoc(doc(db, 'users', uid), { fcmToken: cleanToken, lastSeen: serverTimestamp(), }); }  export async function saveAppMintPushRegistration( uid: string, fcmToken?: string \vert{} null ): Promise<void> { if (!uid) return; const payload: Record<string, unknown> = { pushRegistered: true, pushTopic: `user_${uid}`,
     lastSeen: serverTimestamp(),
   };
   if (fcmToken && fcmToken.trim().length > 0) {
@@ -347,34 +202,7 @@ export async function sendPetVisitChatNotification(params: {
       photoURL: friend.photoURL ?? null,
     },
     type: 'text',
-    text: `🐾 ${currentUser.displayName} & ${playerPetName} baru saja mampir mengunjungi dan mengelus ${friendPetName}!`,
-  });
-}
-
-async function dispatchPushNotification(params: {
-  recipientUid: string;
-  senderName: string;
-  messageText: string;
-  chatId: string;
-}): Promise<void> {
-  if (typeof window === 'undefined' || typeof fetch !== 'function') return;
-
-  const currentUid = auth.currentUser?.uid || '';
-  const recipientUid = params.recipientUid;
-
-  if (!recipientUid || recipientUid === currentUid) {
-    return;
-  }
-
-  console.log('Sending push to:', recipientUid, 'from:', currentUid);
-
-  try {
-    const idToken = await auth.currentUser?.getIdToken().catch(() => '');
-    await fetch('/api/send-push', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+    text: `🐾 ${currentUser.displayName} &${playerPetName} baru saja mampir mengunjungi dan mengelus ${friendPetName}!`, }); }  async function dispatchPushNotification(params: { recipientUid: string; senderName: string; messageText: string; chatId: string; }): Promise<void> { if (typeof window === 'undefined' \vert{}\vert{} typeof fetch !== 'function') return;  const currentUid = auth.currentUser?.uid \vert{}\vert{} ''; const recipientUid = params.recipientUid;  if (!recipientUid \vert{}\vert{} recipientUid === currentUid) { return; }  console.log('Sending push to:', recipientUid, 'from:', currentUid);  try { const idToken = await auth.currentUser?.getIdToken().catch(() => ''); await fetch('/api/send-push', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
       },
       body: JSON.stringify({
         recipientUid,
@@ -416,37 +244,7 @@ export async function updateProfileDetails(
   try {
     await batch.commit();
   } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `users/${uid}`);
-  }
-
-  return { displayName: cleanName, about: cleanAbout };
-}
-
-export async function updateProfilePhoto(
-  uid: string,
-  pin: string,
-  photoURL: string
-): Promise<string> {
-  const batch = writeBatch(db);
-  batch.update(doc(db, 'users', uid), {
-    photoURL,
-    lastSeen: serverTimestamp(),
-  });
-  batch.update(doc(db, 'pinDirectory', pin), {
-    photoURL,
-    lastSeen: serverTimestamp(),
-  });
-
-  // Also propagate updated photoURL to existing chat participantDetails & active stories
-  try {
-    const [chatsSnap, storiesSnap] = await Promise.all([
-      getDocs(query(collection(db, 'chats'), where('participants', 'array-contains', uid))),
-      getDocs(query(collection(db, 'stories'), where('uid', '==', uid))),
-    ]);
-
-    chatsSnap.docs.forEach((chatDoc) => {
-      batch.update(chatDoc.ref, {
-        [`participantDetails.${uid}.photoURL`]: photoURL,
+    handleFirestoreError(error, OperationType.UPDATE, `users/${uid}`); }  return { displayName: cleanName, about: cleanAbout }; }  export async function updateProfilePhoto( uid: string, pin: string, photoURL: string ): Promise<string> { const batch = writeBatch(db); batch.update(doc(db, 'users', uid), { photoURL, lastSeen: serverTimestamp(), }); batch.update(doc(db, 'pinDirectory', pin), { photoURL, lastSeen: serverTimestamp(), });  try { const [chatsSnap, storiesSnap] = await Promise.all([ getDocs(query(collection(db, 'chats'), where('participants', 'array-contains', uid))), getDocs(query(collection(db, 'stories'), where('uid', '==', uid))), ]);  chatsSnap.docs.forEach((chatDoc) => { batch.update(chatDoc.ref, { [`participantDetails.${uid}.photoURL`]: photoURL,
       });
     });
 
@@ -458,21 +256,7 @@ export async function updateProfilePhoto(
 
     await batch.commit();
   } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `users/${uid}`);
-  }
-
-  return photoURL;
-}
-
-export async function blockUser(uid: string, targetUid: string): Promise<void> {
-  if (!uid || !targetUid || uid === targetUid) return;
-  try {
-    await updateDoc(doc(db, 'users', uid), {
-      blockedUsers: arrayUnion(targetUid),
-      lastSeen: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `users/${uid}`);
+    handleFirestoreError(error, OperationType.UPDATE, `users/${uid}`); }  return photoURL; }  export async function blockUser(uid: string, targetUid: string): Promise<void> { if (!uid \vert{}\vert{} !targetUid \vert{}\vert{} uid === targetUid) return; try { await updateDoc(doc(db, 'users', uid), { blockedUsers: arrayUnion(targetUid), lastSeen: serverTimestamp(), }); } catch (error) { handleFirestoreError(error, OperationType.UPDATE, `users/${uid}`);
   }
 }
 
@@ -484,38 +268,7 @@ export async function unblockUser(uid: string, targetUid: string): Promise<void>
       lastSeen: serverTimestamp(),
     });
   } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `users/${uid}`);
-  }
-}
-
-export async function createTextStory(
-  user: UserProfile,
-  text: string,
-  bgColor: string
-): Promise<string> {
-  const trimmed = text.trim().slice(0, 280);
-  if (!trimmed) {
-    throw new Error('Tulis teks status terlebih dahulu.');
-  }
-
-  const storyRef = doc(collection(db, 'stories'));
-  const expiresAt = Timestamp.fromMillis(Date.now() + 24 * 60 * 60 * 1000);
-  const batch = writeBatch(db);
-  batch.set(storyRef, {
-    uid: user.uid,
-    displayName: user.displayName,
-    photoURL: user.photoURL ?? null,
-    avatarColor: user.avatarColor,
-    text: trimmed,
-    bgColor,
-    createdAt: serverTimestamp(),
-    expiresAt,
-  });
-
-  try {
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, `stories/${storyRef.id}`);
+    handleFirestoreError(error, OperationType.UPDATE, `users/${uid}`); } }  export async function createTextStory( user: UserProfile, text: string, bgColor: string ): Promise<string> { const trimmed = text.trim().slice(0, 280); if (!trimmed) { throw new Error('Tulis teks status terlebih dahulu.'); }  const storyRef = doc(collection(db, 'stories')); const expiresAt = Timestamp.fromMillis(Date.now() + 24 * 60 * 60 * 1000); const batch = writeBatch(db); batch.set(storyRef, { uid: user.uid, displayName: user.displayName, photoURL: user.photoURL ?? null, avatarColor: user.avatarColor, text: trimmed, bgColor, createdAt: serverTimestamp(), expiresAt, });  try { await batch.commit(); } catch (error) { handleFirestoreError(error, OperationType.CREATE, `stories/${storyRef.id}`);
   }
 
   return storyRef.id;
@@ -526,39 +279,7 @@ export async function deleteOwnStory(storyId: string): Promise<void> {
   try {
     await deleteDoc(doc(db, 'stories', storyId));
   } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, `stories/${storyId}`);
-  }
-}
-
-export async function permanentlyDeleteAccount(
-  user: UserProfile,
-  currentPassword: string
-): Promise<void> {
-  const firebaseUser = auth.currentUser;
-  if (!firebaseUser || !firebaseUser.email) {
-    throw new Error('Sesi autentikasi tidak ditemukan.');
-  }
-
-  // Re-authenticate first to prevent auth/requires-recent-login
-  const credential = EmailAuthProvider.credential(firebaseUser.email, currentPassword);
-  await reauthenticateWithCredential(firebaseUser, credential);
-
-  const batch = writeBatch(db);
-  batch.delete(doc(db, 'users', user.uid));
-  if (user.pin) {
-    batch.delete(doc(db, 'pinDirectory', user.pin));
-  }
-
-  try {
-    const ownStoriesSnap = await getDocs(
-      query(collection(db, 'stories'), where('uid', '==', user.uid))
-    );
-    ownStoriesSnap.docs.forEach((storyDoc) => {
-      batch.delete(storyDoc.ref);
-    });
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, `users/${user.uid}`);
+    handleFirestoreError(error, OperationType.DELETE, `stories/${storyId}`); } }  export async function permanentlyDeleteAccount( user: UserProfile, currentPassword: string ): Promise<void> { const firebaseUser = auth.currentUser; if (!firebaseUser \vert{}\vert{} !firebaseUser.email) { throw new Error('Sesi autentikasi tidak ditemukan.'); }  const credential = EmailAuthProvider.credential(firebaseUser.email, currentPassword); await reauthenticateWithCredential(firebaseUser, credential);  const batch = writeBatch(db); batch.delete(doc(db, 'users', user.uid)); if (user.pin) { batch.delete(doc(db, 'pinDirectory', user.pin)); }  try { const ownStoriesSnap = await getDocs( query(collection(db, 'stories'), where('uid', '==', user.uid)) ); ownStoriesSnap.docs.forEach((storyDoc) => { batch.delete(storyDoc.ref); }); await batch.commit(); } catch (error) { handleFirestoreError(error, OperationType.DELETE, `users/${user.uid}`);
   }
 
   await deleteUser(firebaseUser);
@@ -570,73 +291,7 @@ export async function searchUserByPin(rawPin: string): Promise<PinDirectoryEntry
     throw new Error('PIN harus terdiri dari 10 karakter huruf kapital & angka (tanpa O, 0, I, 1).');
   }
 
-  const path = `pinDirectory/${normalized}`;
-  try {
-    const snap = await getDoc(doc(db, 'pinDirectory', normalized));
-    if (!snap.exists()) return null;
-    const data = snap.data() as PinDirectoryEntry;
-    return {
-      ...data,
-      photoURL: data.photoURL ?? null,
-    };
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, path);
-  }
-}
-
-export async function createOrOpenChat(
-  currentUser: UserProfile,
-  contact: PinDirectoryEntry
-): Promise<string> {
-  if (contact.uid === currentUser.uid) {
-    throw new Error('Anda tidak dapat memulai obrolan dengan PIN Anda sendiri.');
-  }
-
-  const chatId = getSortedChatId(currentUser.uid, contact.uid);
-  const chatRef = doc(db, 'chats', chatId);
-  const sortedParticipants = [currentUser.uid, contact.uid].sort() as [string, string];
-
-  try {
-    const existing = await getDoc(chatRef);
-    const participantDetails = {
-      [currentUser.uid]: {
-        displayName: currentUser.displayName,
-        pin: currentUser.pin,
-        avatarColor: currentUser.avatarColor,
-        about: currentUser.about,
-        photoURL: currentUser.photoURL ?? null,
-      },
-      [contact.uid]: {
-        displayName: contact.displayName,
-        pin: contact.pin,
-        avatarColor: contact.avatarColor,
-        about: contact.about,
-        photoURL: contact.photoURL ?? null,
-      },
-    };
-
-    if (!existing.exists()) {
-      const batch = writeBatch(db);
-      batch.set(chatRef, {
-        participants: sortedParticipants,
-        participantDetails,
-        lastMessage: '',
-        lastMessageTimestamp: serverTimestamp(),
-        unreadCount: {
-          [currentUser.uid]: 0,
-          [contact.uid]: 0,
-        },
-      });
-      await batch.commit();
-    } else {
-      const batch = writeBatch(db);
-      batch.update(chatRef, {
-        participantDetails,
-      });
-      await batch.commit();
-    }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `chats/${chatId}`);
+  const path = `pinDirectory/${normalized}`; try { const snap = await getDoc(doc(db, 'pinDirectory', normalized)); if (!snap.exists()) return null; const data = snap.data() as PinDirectoryEntry; return { ...data, photoURL: data.photoURL ?? null, }; } catch (error) { handleFirestoreError(error, OperationType.GET, path); } }  export async function createOrOpenChat( currentUser: UserProfile, contact: PinDirectoryEntry ): Promise<string> { if (contact.uid === currentUser.uid) { throw new Error('Anda tidak dapat memulai obrolan dengan PIN Anda sendiri.'); }  const chatId = getSortedChatId(currentUser.uid, contact.uid); const chatRef = doc(db, 'chats', chatId); const sortedParticipants = [currentUser.uid, contact.uid].sort() as [string, string];  try { const existing = await getDoc(chatRef); const participantDetails = { [currentUser.uid]: { displayName: currentUser.displayName, pin: currentUser.pin, avatarColor: currentUser.avatarColor, about: currentUser.about, photoURL: currentUser.photoURL ?? null, }, [contact.uid]: { displayName: contact.displayName, pin: contact.pin, avatarColor: contact.avatarColor, about: contact.about, photoURL: contact.photoURL ?? null, }, };  if (!existing.exists()) { const batch = writeBatch(db); batch.set(chatRef, { participants: sortedParticipants, participantDetails, lastMessage: '', lastMessageTimestamp: serverTimestamp(), unreadCount: { [currentUser.uid]: 0, [contact.uid]: 0, }, }); await batch.commit(); } else { const batch = writeBatch(db); batch.update(chatRef, { participantDetails, }); await batch.commit(); } } catch (error) { handleFirestoreError(error, OperationType.WRITE, `chats/${chatId}`);
   }
 
   return chatId;
@@ -704,17 +359,7 @@ export async function sendChatMessage(params: SendMessageParams): Promise<void> 
 
   let previewText = trimmedText;
   if (type === 'image') {
-    previewText = trimmedText ? `📷 ${trimmedText}` : '📷 Foto';
-  } else if (type === 'location') {
-    previewText = '📍 Lokasi terkini';
-  }
-
-  const batch = writeBatch(db);
-  batch.set(msgRef, payload);
-  batch.update(chatRef, {
-    lastMessage: previewText.slice(0, 500),
-    lastMessageTimestamp: serverTimestamp(),
-    [`unreadCount.${recipientUid}`]: increment(1),
+    previewText = trimmedText ? `📷 ${trimmedText}` : '📷 Foto'; } else if (type === 'location') { previewText = '📍 Lokasi terkini'; }  const batch = writeBatch(db); batch.set(msgRef, payload); batch.update(chatRef, { lastMessage: previewText.slice(0, 500), lastMessageTimestamp: serverTimestamp(), [`unreadCount.${recipientUid}`]: increment(1),
     hiddenFor: arrayRemove(recipientUid),
     participantDetails: {
       [sender.uid]: {
@@ -734,42 +379,7 @@ export async function sendChatMessage(params: SendMessageParams): Promise<void> 
   try {
     await batch.commit();
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `chats/${chatId}/messages`);
-  }
-
-  void dispatchPushNotification({
-    recipientUid,
-    senderName: sender.displayName,
-    messageText: previewText.slice(0, 300),
-    chatId,
-  });
-}
-
-export async function markMessagesAsRead(
-  chatId: string,
-  senderUid: string,
-  currentUid: string,
-  unreadMessages: ChatMessage[],
-  currentUnreadCount: number
-): Promise<void> {
-  const targetMessages = unreadMessages.filter(
-    (msg) => msg.senderId === senderUid && msg.status === 'sent'
-  );
-  if (targetMessages.length === 0 && currentUnreadCount === 0) return;
-
-  const batch = writeBatch(db);
-  let hasWrites = false;
-
-  // Batch up to 400 updates safely per commit
-  targetMessages.slice(0, 400).forEach((msg) => {
-    const msgRef = doc(db, 'chats', chatId, 'messages', msg.id);
-    batch.update(msgRef, { status: 'read' });
-    hasWrites = true;
-  });
-
-  if (currentUnreadCount > 0) {
-    batch.update(doc(db, 'chats', chatId), {
-      [`unreadCount.${currentUid}`]: 0,
+    handleFirestoreError(error, OperationType.WRITE, `chats/${chatId}/messages`); }  void dispatchPushNotification({ recipientUid, senderName: sender.displayName, messageText: previewText.slice(0, 300), chatId, }); }  export async function markMessagesAsRead( chatId: string, senderUid: string, currentUid: string, unreadMessages: ChatMessage[], currentUnreadCount: number ): Promise<void> { const targetMessages = unreadMessages.filter( (msg) => msg.senderId === senderUid && msg.status === 'sent' ); if (targetMessages.length === 0 && currentUnreadCount === 0) return;  const batch = writeBatch(db); let hasWrites = false;  targetMessages.slice(0, 400).forEach((msg) => { const msgRef = doc(db, 'chats', chatId, 'messages', msg.id); batch.update(msgRef, { status: 'read' }); hasWrites = true; });  if (currentUnreadCount > 0) { batch.update(doc(db, 'chats', chatId), { [`unreadCount.${currentUid}`]: 0,
     });
     hasWrites = true;
   }
@@ -779,82 +389,7 @@ export async function markMessagesAsRead(
   try {
     await batch.commit();
   } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `chats/${chatId}`);
-  }
-}
-
-export async function deleteOwnMessage(
-  chatId: string,
-  messageId: string,
-  isLastMessage: boolean
-): Promise<void> {
-  const deletedLabel = '🚫 Pesan ini telah dihapus';
-  const batch = writeBatch(db);
-
-  batch.update(doc(db, 'chats', chatId, 'messages', messageId), {
-    isDeleted: true,
-    text: deletedLabel,
-    imageData: null,
-    location: null,
-  });
-
-  if (isLastMessage) {
-    batch.update(doc(db, 'chats', chatId), {
-      lastMessage: deletedLabel,
-      lastMessageTimestamp: serverTimestamp(),
-    });
-  }
-
-  try {
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `chats/${chatId}/messages/${messageId}`);
-  }
-}
-
-export async function sendFriendRequest(
-  currentUser: UserProfile,
-  targetUser: {
-    uid: string;
-    pin: string;
-    displayName: string;
-    avatarColor: string;
-    photoURL?: string | null;
-    about?: string;
-  }
-): Promise<void> {
-  if (!currentUser.uid || !targetUser.uid || currentUser.uid === targetUser.uid) return;
-  const requestId = `${currentUser.uid}_${targetUser.uid}`;
-  const reqRef = doc(db, 'friendRequests', requestId);
-
-  try {
-    const existingSnap = await getDoc(reqRef);
-    if (existingSnap.exists()) {
-      const existingData = existingSnap.data() as FriendRequest;
-      if (existingData.status === 'pending') return;
-      // Clean up stale accepted doc before creating a fresh pending request
-      await deleteDoc(reqRef);
-    }
-
-    await setDoc(reqRef, {
-      id: requestId,
-      fromUid: currentUser.uid,
-      fromPin: currentUser.pin,
-      fromName: currentUser.displayName,
-      fromAvatarColor: currentUser.avatarColor,
-      fromPhotoURL: currentUser.photoURL || null,
-      fromAbout: currentUser.about || '',
-      toUid: targetUser.uid,
-      toPin: targetUser.pin,
-      toName: targetUser.displayName,
-      toAvatarColor: targetUser.avatarColor,
-      toPhotoURL: targetUser.photoURL || null,
-      toAbout: targetUser.about || '',
-      status: 'pending',
-      createdAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `friendRequests/${requestId}`);
+    handleFirestoreError(error, OperationType.UPDATE, `chats/${chatId}`); } }  export async function deleteOwnMessage( chatId: string, messageId: string, isLastMessage: boolean ): Promise<void> { const deletedLabel = '🚫 Pesan ini telah dihapus'; const batch = writeBatch(db);  batch.update(doc(db, 'chats', chatId, 'messages', messageId), { isDeleted: true, text: deletedLabel, imageData: null, location: null, });  if (isLastMessage) { batch.update(doc(db, 'chats', chatId), { lastMessage: deletedLabel, lastMessageTimestamp: serverTimestamp(), }); }  try { await batch.commit(); } catch (error) { handleFirestoreError(error, OperationType.UPDATE, `chats/${chatId}/messages/${messageId}`); } }  export async function sendFriendRequest( currentUser: UserProfile, targetUser: { uid: string; pin: string; displayName: string; avatarColor: string; photoURL?: string \vert{} null; about?: string; } ): Promise<void> { if (!currentUser.uid \vert{}\vert{} !targetUser.uid \vert{}\vert{} currentUser.uid === targetUser.uid) return; const requestId = `${currentUser.uid}_${targetUser.uid}`; const reqRef = doc(db, 'friendRequests', requestId);  try { const existingSnap = await getDoc(reqRef); if (existingSnap.exists()) { const existingData = existingSnap.data() as FriendRequest; if (existingData.status === 'pending') return; await deleteDoc(reqRef); }  await setDoc(reqRef, { id: requestId, fromUid: currentUser.uid, fromPin: currentUser.pin, fromName: currentUser.displayName, fromAvatarColor: currentUser.avatarColor, fromPhotoURL: currentUser.photoURL \vert{}\vert{} null, fromAbout: currentUser.about \vert{}\vert{} '', toUid: targetUser.uid, toPin: targetUser.pin, toName: targetUser.displayName, toAvatarColor: targetUser.avatarColor, toPhotoURL: targetUser.photoURL \vert{}\vert{} null, toAbout: targetUser.about \vert{}\vert{} '', status: 'pending', createdAt: serverTimestamp(), }); } catch (error) { handleFirestoreError(error, OperationType.WRITE, `friendRequests/${requestId}`);
   }
 }
 
@@ -891,9 +426,10 @@ export async function acceptFriendRequest(
 
   try {
     const mySnap = await getDoc(myRef);
-    const myFriends = mySnap.exists() && Array.isArray((mySnap.data() as UserProfile).friends)
-      ? ((mySnap.data() as UserProfile).friends || []).filter((f) => f.uid !== request.fromUid)
-      : [];
+    const myFriends =
+      mySnap.exists() && Array.isArray((mySnap.data() as UserProfile).friends)
+        ? ((mySnap.data() as UserProfile).friends || []).filter((f) => f.uid !== request.fromUid)
+        : [];
 
     const batch = writeBatch(db);
     batch.update(myRef, {
@@ -910,23 +446,13 @@ export async function acceptFriendRequest(
     });
     await batch.commit();
 
-    // Clean up reverse pending request if both users sent requests simultaneously
     const reverseRef = doc(db, 'friendRequests', `${currentUser.uid}_${request.fromUid}`);
     const reverseSnap = await getDoc(reverseRef).catch(() => null);
     if (reverseSnap && reverseSnap.exists()) {
       await deleteDoc(reverseRef).catch(() => {});
     }
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `friendRequests/${request.id}`);
-  }
-}
-
-export async function declineFriendRequest(requestId: string): Promise<void> {
-  if (!requestId) return;
-  try {
-    await deleteDoc(doc(db, 'friendRequests', requestId));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, `friendRequests/${requestId}`);
+    handleFirestoreError(error, OperationType.WRITE, `friendRequests/${request.id}`); } }  export async function declineFriendRequest(requestId: string): Promise<void> { if (!requestId) return; try { await deleteDoc(doc(db, 'friendRequests', requestId)); } catch (error) { handleFirestoreError(error, OperationType.DELETE, `friendRequests/${requestId}`);
   }
 }
 
@@ -952,58 +478,7 @@ export async function addFriend(
       friends: [...friends, newFriend],
     });
   } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `users/${currentUserUid}`);
-  }
-}
-
-export async function removeFriend(currentUserUid: string, friendUid: string): Promise<void> {
-  const userRef = doc(db, 'users', currentUserUid);
-  const friendUserRef = doc(db, 'users', friendUid);
-  const reqRefAB = doc(db, 'friendRequests', `${currentUserUid}_${friendUid}`);
-  const reqRefBA = doc(db, 'friendRequests', `${friendUid}_${currentUserUid}`);
-
-  try {
-    const [mySnap, snapAB, snapBA] = await Promise.all([
-      getDoc(userRef),
-      getDoc(reqRefAB).catch(() => null),
-      getDoc(reqRefBA).catch(() => null),
-    ]);
-
-    const batch = writeBatch(db);
-    let hasWrites = false;
-
-    if (mySnap.exists()) {
-      const data = mySnap.data() as UserProfile;
-      const friends = Array.isArray(data.friends) ? data.friends : [];
-      const filtered = friends.filter((f) => f.uid !== friendUid);
-      batch.update(userRef, { friends: filtered });
-      hasWrites = true;
-    }
-
-    // If an accepted friendRequest record exists, also remove our entry from friend's friends array & delete request docs
-    if (snapAB && snapAB.exists()) {
-      const reqData = snapAB.data() as FriendRequest;
-      if (reqData.senderEntry) {
-        batch.update(friendUserRef, { friends: arrayRemove(reqData.senderEntry) });
-      }
-      batch.delete(reqRefAB);
-      hasWrites = true;
-    }
-
-    if (snapBA && snapBA.exists()) {
-      const reqData = snapBA.data() as FriendRequest;
-      if (reqData.receiverEntry) {
-        batch.update(friendUserRef, { friends: arrayRemove(reqData.receiverEntry) });
-      }
-      batch.delete(reqRefBA);
-      hasWrites = true;
-    }
-
-    if (hasWrites) {
-      await batch.commit();
-    }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `users/${currentUserUid}`);
+    handleFirestoreError(error, OperationType.UPDATE, `users/${currentUserUid}`); } }  export async function removeFriend(currentUserUid: string, friendUid: string): Promise<void> { const userRef = doc(db, 'users', currentUserUid); const friendUserRef = doc(db, 'users', friendUid); const reqRefAB = doc(db, 'friendRequests', `${currentUserUid}_${friendUid}`); const reqRefBA = doc(db, 'friendRequests', `${friendUid}_${currentUserUid}`);  try { const [mySnap, snapAB, snapBA] = await Promise.all([ getDoc(userRef), getDoc(reqRefAB).catch(() => null), getDoc(reqRefBA).catch(() => null), ]);  const batch = writeBatch(db); let hasWrites = false;  if (mySnap.exists()) { const data = mySnap.data() as UserProfile; const friends = Array.isArray(data.friends) ? data.friends : []; const filtered = friends.filter((f) => f.uid !== friendUid); batch.update(userRef, { friends: filtered }); hasWrites = true; }  if (snapAB && snapAB.exists()) { const reqData = snapAB.data() as FriendRequest; if (reqData.senderEntry) { batch.update(friendUserRef, { friends: arrayRemove(reqData.senderEntry) }); } batch.delete(reqRefAB); hasWrites = true; }  if (snapBA && snapBA.exists()) { const reqData = snapBA.data() as FriendRequest; if (reqData.receiverEntry) { batch.update(friendUserRef, { friends: arrayRemove(reqData.receiverEntry) }); } batch.delete(reqRefBA); hasWrites = true; }  if (hasWrites) { await batch.commit(); } } catch (error) { handleFirestoreError(error, OperationType.UPDATE, `users/${currentUserUid}`);
   }
 }
 
@@ -1011,11 +486,7 @@ export async function clearAndHideChat(chatId: string, currentUid: string): Prom
   const chatRef = doc(db, 'chats', chatId);
   try {
     await updateDoc(chatRef, {
-      [`clearedAt.${currentUid}`]: serverTimestamp(),
-      hiddenFor: arrayUnion(currentUid),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `chats/${chatId}`);
+      [`clearedAt.${currentUid}`]: serverTimestamp(), hiddenFor: arrayUnion(currentUid), }); } catch (error) { handleFirestoreError(error, OperationType.UPDATE, `chats/${chatId}`);
   }
 }
 
@@ -1031,29 +502,7 @@ export async function createGameInvite(
     throw new Error('Tidak dapat mengundang diri sendiri.');
   }
 
-  const inviteId = `${currentUser.uid}_${targetUser.uid}_${Date.now()}`;
-  const inviteRef = doc(db, 'gameInvites', inviteId);
-
-  try {
-    await setDoc(inviteRef, {
-      fromUid: currentUser.uid,
-      fromName: currentUser.displayName,
-      fromPhotoURL: currentUser.photoURL ?? null,
-      toUid: targetUser.uid,
-      toName: targetUser.displayName,
-      toPhotoURL: targetUser.photoURL ?? null,
-      gameType: 'tictactoe',
-      status: 'pending',
-      board: ['', '', '', '', '', '', '', '', ''],
-      playerX: currentUser.uid,
-      playerO: targetUser.uid,
-      turn: currentUser.uid,
-      winner: null,
-      createdAt: serverTimestamp(),
-    });
-    return inviteId;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, `gameInvites/${inviteId}`);
+  const inviteId = `${currentUser.uid}_${targetUser.uid}_${Date.now()}`; const inviteRef = doc(db, 'gameInvites', inviteId);  try { await setDoc(inviteRef, { fromUid: currentUser.uid, fromName: currentUser.displayName, fromPhotoURL: currentUser.photoURL ?? null, toUid: targetUser.uid, toName: targetUser.displayName, toPhotoURL: targetUser.photoURL ?? null, gameType: 'tictactoe', status: 'pending', board: ['', '', '', '', '', '', '', '', ''], playerX: currentUser.uid, playerO: targetUser.uid, turn: currentUser.uid, winner: null, createdAt: serverTimestamp(), }); return inviteId; } catch (error) { handleFirestoreError(error, OperationType.CREATE, `gameInvites/${inviteId}`);
   }
 }
 
@@ -1064,18 +513,7 @@ export async function acceptGameInvite(inviteId: string): Promise<void> {
       status: 'playing',
     });
   } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `gameInvites/${inviteId}`);
-  }
-}
-
-export async function declineGameInvite(inviteId: string): Promise<void> {
-  if (!inviteId) return;
-  try {
-    await updateDoc(doc(db, 'gameInvites', inviteId), {
-      status: 'declined',
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `gameInvites/${inviteId}`);
+    handleFirestoreError(error, OperationType.UPDATE, `gameInvites/${inviteId}`); } }  export async function declineGameInvite(inviteId: string): Promise<void> { if (!inviteId) return; try { await updateDoc(doc(db, 'gameInvites', inviteId), { status: 'declined', }); } catch (error) { handleFirestoreError(error, OperationType.UPDATE, `gameInvites/${inviteId}`);
   }
 }
 
@@ -1084,25 +522,7 @@ export async function cancelGameInvite(inviteId: string): Promise<void> {
   try {
     await deleteDoc(doc(db, 'gameInvites', inviteId));
   } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, `gameInvites/${inviteId}`);
-  }
-}
-
-export async function makeTicTacToeMove(
-  inviteId: string,
-  board: TicTacToeCell[],
-  nextTurnUid: string,
-  winner: TicTacToeWinner
-): Promise<void> {
-  if (!inviteId) return;
-  try {
-    await updateDoc(doc(db, 'gameInvites', inviteId), {
-      board,
-      turn: nextTurnUid,
-      winner,
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `gameInvites/${inviteId}`);
+    handleFirestoreError(error, OperationType.DELETE, `gameInvites/${inviteId}`); } }  export async function makeTicTacToeMove( inviteId: string, board: TicTacToeCell[], nextTurnUid: string, winner: TicTacToeWinner ): Promise<void> { if (!inviteId) return; try { await updateDoc(doc(db, 'gameInvites', inviteId), { board, turn: nextTurnUid, winner, }); } catch (error) { handleFirestoreError(error, OperationType.UPDATE, `gameInvites/${inviteId}`);
   }
 }
 
@@ -1119,18 +539,7 @@ export async function rematchTicTacToeGame(
       turn: startingTurnUid,
     });
   } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `gameInvites/${invite.id}`);
-  }
-}
-
-export async function finishGameInvite(inviteId: string): Promise<void> {
-  if (!inviteId) return;
-  try {
-    await updateDoc(doc(db, 'gameInvites', inviteId), {
-      status: 'finished',
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `gameInvites/${inviteId}`);
+    handleFirestoreError(error, OperationType.UPDATE, `gameInvites/${invite.id}`); } }  export async function finishGameInvite(inviteId: string): Promise<void> { if (!inviteId) return; try { await updateDoc(doc(db, 'gameInvites', inviteId), { status: 'finished', }); } catch (error) { handleFirestoreError(error, OperationType.UPDATE, `gameInvites/${inviteId}`);
   }
 }
 
@@ -1147,31 +556,7 @@ export async function createPetBattleInvite(
     throw new Error('Tidak dapat mengundang diri sendiri.');
   }
 
-  const inviteId = `${currentUser.uid}_${targetUser.uid}_${Date.now()}`;
-  const inviteRef = doc(db, 'gameInvites', inviteId);
-
-  try {
-    await setDoc(inviteRef, {
-      fromUid: currentUser.uid,
-      fromName: currentUser.displayName,
-      fromPhotoURL: currentUser.photoURL ?? null,
-      toUid: targetUser.uid,
-      toName: targetUser.displayName,
-      toPhotoURL: targetUser.photoURL ?? null,
-      gameType: 'petbattle',
-      status: 'pending',
-      turn: currentUser.uid,
-      winner: null,
-      player1Pet,
-      player2Pet: null,
-      hp1: player1Pet.maxHp,
-      hp2: 0,
-      cooldown1: 0,
-      cooldown2: 0,
-      defending1: false,
-      defending2: false,
-      lastAction: null,
-      lastLog: `${player1Pet.name} siap bertarung!`,
+  const inviteId = `${currentUser.uid}_${targetUser.uid}_${Date.now()}`; const inviteRef = doc(db, 'gameInvites', inviteId);  try { await setDoc(inviteRef, { fromUid: currentUser.uid, fromName: currentUser.displayName, fromPhotoURL: currentUser.photoURL ?? null, toUid: targetUser.uid, toName: targetUser.displayName, toPhotoURL: targetUser.photoURL ?? null, gameType: 'petbattle', status: 'pending', turn: currentUser.uid, winner: null, player1Pet, player2Pet: null, hp1: player1Pet.maxHp, hp2: 0, cooldown1: 0, cooldown2: 0, defending1: false, defending2: false, lastAction: null, lastLog: `${player1Pet.name} siap bertarung!`,
       createdAt: serverTimestamp(),
     });
     return inviteId;
@@ -1219,38 +604,9 @@ export async function submitPetBattleMove(
   try {
     await updateDoc(doc(db, 'gameInvites', inviteId), payload);
   } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `gameInvites/${inviteId}`);
+    handleFirestoreError(error, OperationType.UPDATE, `gameInvites/${inviteId}`); } }  export async function rematchPetBattleGame( invite: GameInvite, player1Pet: import('../types/chat').BattlePetSnapshot, player2Pet: import('../types/chat').BattlePetSnapshot, startingTurnUid: string ): Promise<void> { if (!invite.id) return; try { await updateDoc(doc(db, 'gameInvites', invite.id), { status: 'playing', player1Pet, player2Pet, hp1: player1Pet.maxHp, hp2: player2Pet.maxHp, cooldown1: 0, cooldown2: 0, defending1: false, defending2: false, winner: null, turn: startingTurnUid, lastAction: null, lastLog: 'Pertarungan ulang dimulai!', }); } catch (error) { handleFirestoreError(error, OperationType.UPDATE, `gameInvites/${invite.id}`);
   }
 }
-
-export async function rematchPetBattleGame(
-  invite: GameInvite,
-  player1Pet: import('../types/chat').BattlePetSnapshot,
-  player2Pet: import('../types/chat').BattlePetSnapshot,
-  startingTurnUid: string
-): Promise<void> {
-  if (!invite.id) return;
-  try {
-    await updateDoc(doc(db, 'gameInvites', invite.id), {
-      status: 'playing',
-      player1Pet,
-      player2Pet,
-      hp1: player1Pet.maxHp,
-      hp2: player2Pet.maxHp,
-      cooldown1: 0,
-      cooldown2: 0,
-      defending1: false,
-      defending2: false,
-      winner: null,
-      turn: startingTurnUid,
-      lastAction: null,
-      lastLog: 'Pertarungan ulang dimulai!',
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `gameInvites/${invite.id}`);
-  }
-}
-
 
 export async function createSnakesAndLaddersInvite(
   currentUser: UserProfile,
@@ -1264,27 +620,7 @@ export async function createSnakesAndLaddersInvite(
     throw new Error('Tidak dapat mengundang diri sendiri.');
   }
 
-  const inviteId = `${currentUser.uid}_${targetUser.uid}_${Date.now()}`;
-  const inviteRef = doc(db, 'gameInvites', inviteId);
-
-  try {
-    await setDoc(inviteRef, {
-      fromUid: currentUser.uid,
-      fromName: currentUser.displayName,
-      fromPhotoURL: currentUser.photoURL ?? null,
-      toUid: targetUser.uid,
-      toName: targetUser.displayName,
-      toPhotoURL: targetUser.photoURL ?? null,
-      gameType: 'snakesladders',
-      status: 'pending',
-      turn: currentUser.uid,
-      winner: null,
-      slPos1: 1,
-      slPos2: 1,
-      slLastDice: null,
-      slLastRollerUid: null,
-      slMoveSeq: 0,
-      slLog: `${currentUser.displayName} memulai permainan Ular Tangga!`,
+  const inviteId = `${currentUser.uid}_${targetUser.uid}_${Date.now()}`; const inviteRef = doc(db, 'gameInvites', inviteId);  try { await setDoc(inviteRef, { fromUid: currentUser.uid, fromName: currentUser.displayName, fromPhotoURL: currentUser.photoURL ?? null, toUid: targetUser.uid, toName: targetUser.displayName, toPhotoURL: targetUser.photoURL ?? null, gameType: 'snakesladders', status: 'pending', turn: currentUser.uid, winner: null, slPos1: 1, slPos2: 1, slLastDice: null, slLastRollerUid: null, slMoveSeq: 0, slLog: `${currentUser.displayName} memulai permainan Ular Tangga!`,
       createdAt: serverTimestamp(),
     });
     return inviteId;
@@ -1310,32 +646,9 @@ export async function submitSnakesAndLaddersMove(
   try {
     await updateDoc(doc(db, 'gameInvites', inviteId), payload);
   } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `gameInvites/${inviteId}`);
+    handleFirestoreError(error, OperationType.UPDATE, `gameInvites/${inviteId}`); } }  export async function rematchSnakesAndLaddersGame( inviteId: string, startingTurnUid: string ): Promise<void> { if (!inviteId) return; try { await updateDoc(doc(db, 'gameInvites', inviteId), { status: 'playing', slPos1: 1, slPos2: 1, slLastDice: null, slLastRollerUid: null, slMoveSeq: 0, slLog: 'Pertandingan ulang Ular Tangga dimulai!', winner: null, turn: startingTurnUid, }); } catch (error) { handleFirestoreError(error, OperationType.UPDATE, `gameInvites/${inviteId}`);
   }
 }
-
-export async function rematchSnakesAndLaddersGame(
-  inviteId: string,
-  startingTurnUid: string
-): Promise<void> {
-  if (!inviteId) return;
-  try {
-    await updateDoc(doc(db, 'gameInvites', inviteId), {
-      status: 'playing',
-      slPos1: 1,
-      slPos2: 1,
-      slLastDice: null,
-      slLastRollerUid: null,
-      slMoveSeq: 0,
-      slLog: 'Pertandingan ulang Ular Tangga dimulai!',
-      winner: null,
-      turn: startingTurnUid,
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `gameInvites/${inviteId}`);
-  }
-}
-
 
 function calculateHaversineKm(
   lat1: number,
@@ -1344,7 +657,7 @@ function calculateHaversineKm(
   lng2: number
 ): number {
   const toRad = (deg: number) => (deg * Math.PI) / 180;
-  const R = 6371; // Earth radius in km
+  const R = 6371;
   const dLat = toRad(lat2 - lat1);
   const dLng = toRad(lng2 - lng1);
   const a =
@@ -1371,100 +684,7 @@ export async function updateMyNearbyLocation(
       lastSeen: serverTimestamp(),
     });
   } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `pinDirectory/${pin}`);
-  }
-}
-
-export async function fetchNearbyUsersWithinRadius(params: {
-  currentUid: string;
-  myLat: number;
-  myLng: number;
-  radiusKm?: number;
-  maxAgeMs?: number;
-}): Promise<import('../types/chat').NearbyUserEntry[]> {
-  const {
-    currentUid,
-    myLat,
-    myLng,
-    radiusKm = 25,
-    maxAgeMs = 24 * 60 * 60 * 1000, // 24 hours active window
-  } = params;
-
-  const now = Date.now();
-  try {
-    const snap = await getDocs(collection(db, 'pinDirectory'));
-    const nearby: import('../types/chat').NearbyUserEntry[] = [];
-
-    snap.docs.forEach((d) => {
-      const entry = d.data() as PinDirectoryEntry;
-      if (!entry || entry.uid === currentUid) return;
-      if (typeof entry.lat !== 'number' || typeof entry.lng !== 'number') return;
-
-      const updatedAt = typeof entry.locationUpdatedAt === 'number' ? entry.locationUpdatedAt : 0;
-      if (updatedAt > 0 && now - updatedAt > maxAgeMs) return;
-
-      const distanceKm = calculateHaversineKm(myLat, myLng, entry.lat, entry.lng);
-      if (distanceKm <= radiusKm) {
-        nearby.push({
-          ...entry,
-          photoURL: entry.photoURL ?? null,
-          distanceKm,
-        });
-      }
-    });
-
-    nearby.sort((a, b) => a.distanceKm - b.distanceKm);
-    return nearby;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, 'pinDirectory');
-  }
-}
-
-
-export async function sendChatRequest(
-  currentUser: UserProfile,
-  targetUser: {
-    uid: string;
-    pin: string;
-    displayName: string;
-    avatarColor: string;
-    photoURL?: string | null;
-    about?: string;
-  },
-  message?: string
-): Promise<void> {
-  if (!currentUser.uid || !targetUser.uid || currentUser.uid === targetUser.uid) return;
-  const requestId = `${currentUser.uid}_${targetUser.uid}`;
-  const reqRef = doc(db, 'chatRequests', requestId);
-
-  try {
-    const existingSnap = await getDoc(reqRef);
-    if (existingSnap.exists()) {
-      const existingData = existingSnap.data() as import('../types/chat').ChatRequest;
-      if (existingData.status === 'pending') return;
-      await deleteDoc(reqRef);
-    }
-
-    await setDoc(reqRef, {
-      id: requestId,
-      fromUid: currentUser.uid,
-      fromPin: currentUser.pin,
-      fromName: currentUser.displayName,
-      fromAvatarColor: currentUser.avatarColor,
-      fromPhotoURL: currentUser.photoURL || null,
-      fromAbout: currentUser.about || '',
-      toUid: targetUser.uid,
-      toPin: targetUser.pin,
-      toName: targetUser.displayName,
-      toAvatarColor: targetUser.avatarColor,
-      toPhotoURL: targetUser.photoURL || null,
-      toAbout: targetUser.about || '',
-      message: (message || '').trim().slice(0, 180),
-      status: 'pending',
-      createdAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `chatRequests/${requestId}`);
+    handleFirestoreError(error, OperationType.UPDATE, `pinDirectory/${pin}`); } }  export async function fetchNearbyUsersWithinRadius(params: { currentUid: string; myLat: number; myLng: number; radiusKm?: number; maxAgeMs?: number; }): Promise<import('../types/chat').NearbyUserEntry[]> { const { currentUid, myLat, myLng, radiusKm = 25, maxAgeMs = 24 * 60 * 60 * 1000, } = params;  const now = Date.now(); try { const snap = await getDocs(collection(db, 'pinDirectory')); const nearby: import('../types/chat').NearbyUserEntry[] = [];  snap.docs.forEach((d) => { const entry = d.data() as PinDirectoryEntry; if (!entry \vert{}\vert{} entry.uid === currentUid) return; if (typeof entry.lat !== 'number' \vert{}\vert{} typeof entry.lng !== 'number') return;  const updatedAt = typeof entry.locationUpdatedAt === 'number' ? entry.locationUpdatedAt : 0; if (updatedAt > 0 && now - updatedAt > maxAgeMs) return;  const distanceKm = calculateHaversineKm(myLat, myLng, entry.lat, entry.lng); if (distanceKm <= radiusKm) { nearby.push({ ...entry, photoURL: entry.photoURL ?? null, distanceKm, }); } });  nearby.sort((a, b) => a.distanceKm - b.distanceKm); return nearby; } catch (error) { handleFirestoreError(error, OperationType.LIST, 'pinDirectory'); } }  export async function sendChatRequest( currentUser: UserProfile, targetUser: { uid: string; pin: string; displayName: string; avatarColor: string; photoURL?: string \vert{} null; about?: string; }, message?: string ): Promise<void> { if (!currentUser.uid \vert{}\vert{} !targetUser.uid \vert{}\vert{} currentUser.uid === targetUser.uid) return; const requestId = `${currentUser.uid}_${targetUser.uid}`; const reqRef = doc(db, 'chatRequests', requestId);  try { const existingSnap = await getDoc(reqRef); if (existingSnap.exists()) { const existingData = existingSnap.data() as import('../types/chat').ChatRequest; if (existingData.status === 'pending') return; await deleteDoc(reqRef); }  await setDoc(reqRef, { id: requestId, fromUid: currentUser.uid, fromPin: currentUser.pin, fromName: currentUser.displayName, fromAvatarColor: currentUser.avatarColor, fromPhotoURL: currentUser.photoURL \vert{}\vert{} null, fromAbout: currentUser.about \vert{}\vert{} '', toUid: targetUser.uid, toPin: targetUser.pin, toName: targetUser.displayName, toAvatarColor: targetUser.avatarColor, toPhotoURL: targetUser.photoURL \vert{}\vert{} null, toAbout: targetUser.about \vert{}\vert{} '', message: (message \vert{}\vert{} '').trim().slice(0, 180), status: 'pending', createdAt: serverTimestamp(), }); } catch (error) { handleFirestoreError(error, OperationType.WRITE, `chatRequests/${requestId}`);
   }
 }
 
@@ -1493,17 +713,6 @@ export async function acceptChatRequest(
       acceptedAt: Date.now(),
     });
   } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `chatRequests/${request.id}`);
-  }
-
-  return chatId;
-}
-
-export async function declineChatRequest(requestId: string): Promise<void> {
-  if (!requestId) return;
-  try {
-    await deleteDoc(doc(db, 'chatRequests', requestId));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, `chatRequests/${requestId}`);
+    handleFirestoreError(error, OperationType.UPDATE, `chatRequests/${request.id}`); }  return chatId; }  export async function declineChatRequest(requestId: string): Promise<void> { if (!requestId) return; try { await deleteDoc(doc(db, 'chatRequests', requestId)); } catch (error) { handleFirestoreError(error, OperationType.DELETE, `chatRequests/${requestId}`);
   }
 }

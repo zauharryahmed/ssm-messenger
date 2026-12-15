@@ -189,12 +189,21 @@ export function normalizePet(raw: Partial<UserPet> | null | undefined, now: numb
   const wibTodayStr = getWibDateAndHour(now).dateStr;
   if (!raw || typeof raw !== 'object') return def;
 
+  const rawSpeciesStr =
+    typeof raw.species === 'string'
+      ? raw.species.toLowerCase()
+      : typeof (raw as { type?: string }).type === 'string'
+      ? (raw as { type?: string }).type!.toLowerCase()
+      : '';
   const validSpecies: PetSpecies =
-    raw.species === 'cat' ||
-    raw.species === 'dog' ||
-    raw.species === 'chick' ||
-    raw.species === 'dragon'
-      ? raw.species
+    rawSpeciesStr === 'cat' || rawSpeciesStr === 'kucing'
+      ? 'cat'
+      : rawSpeciesStr === 'dog' || rawSpeciesStr === 'anjing'
+      ? 'dog'
+      : rawSpeciesStr === 'chick' || rawSpeciesStr === 'ayam' || rawSpeciesStr === 'elang'
+      ? 'chick'
+      : rawSpeciesStr === 'dragon' || rawSpeciesStr === 'naga'
+      ? 'dragon'
       : def.species;
 
   const cleanName =

@@ -270,10 +270,10 @@ export async function fetchFriendPetProfiles(
         if (
           rawPet &&
           typeof rawPet === 'object' &&
-          (rawPet.species === 'cat' ||
-            rawPet.species === 'dog' ||
-            rawPet.species === 'chick' ||
-            rawPet.species === 'dragon')
+          (rawPet.species ||
+            rawPet.type ||
+            rawPet.name ||
+            (typeof rawPet.level === 'number' && rawPet.level >= 1))
         ) {
           result[uid] = normalizePet(rawPet);
         } else {
@@ -1377,7 +1377,7 @@ export async function fetchNearbyUsersWithinRadius(params: {
       }
     });
 
-    nearby.sort((a, b) => a.distanceKm - b.distanceKm);
+    nearby.sort((a, b) => (a.distanceKm ?? 0) - (b.distanceKm ?? 0));
     return nearby;
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, 'pinDirectory');

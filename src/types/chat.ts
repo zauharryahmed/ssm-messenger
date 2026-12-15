@@ -74,6 +74,7 @@ export interface UserPet {
   expeditionClaimed?: boolean;
   visitedFriendsDate?: string;
   visitedFriendsToday?: string[];
+  type?: string;
 }
 
 export interface UserProfile {
@@ -109,6 +110,10 @@ export interface PinDirectoryEntry {
   lat?: number | null;
   lng?: number | null;
   locationUpdatedAt?: number | null;
+}
+
+export interface NearbyUserEntry extends PinDirectoryEntry {
+  distanceKm: number;
 }
 
 export interface ChatParticipantDetail {
@@ -178,7 +183,7 @@ export interface StoryGroup {
 }
 
 export type GameInviteStatus = 'pending' | 'playing' | 'finished' | 'declined';
-export type GameInviteType = 'tictactoe' | 'petbattle';
+export type GameInviteType = 'tictactoe' | 'petbattle' | 'snakesladders';
 export type TicTacToeCell = '' | 'X' | 'O';
 export type TicTacToeWinner = null | 'X' | 'O' | 'draw';
 
@@ -238,6 +243,12 @@ export interface GameInvite {
   defending2?: boolean;
   lastAction?: PetBattleLastAction | null;
   lastLog?: string;
+  slMoveSeq?: number;
+  slLastRollerUid?: string;
+  slPos1?: number;
+  slPos2?: number;
+  slLog?: string;
+  slLastDice?: number;
   createdAt: Timestamp | null;
 }
 

@@ -147,6 +147,18 @@ export interface Translations {
   unblockingBtn: string;
   userUnblocked: string;
   unblockFailed: string;
+  privacySettingsTitle: string;
+  hideFromRadarTitle: string;
+  hideFromRadarActiveDesc: string;
+  hideFromRadarInactiveDesc: string;
+  hiddenBtn: string;
+  hideBtn: string;
+  radarHiddenSuccess: string;
+  radarVisibleSuccess: string;
+  errGpsUnsupported: string;
+  errGpsPermission: string;
+  errGpsRetrieve: string;
+  errRadarUpdate: string;
   privateEmailTitle: string;
   privateEmailNote: string;
   pushStatusTitle: string;
@@ -412,6 +424,20 @@ const id: Translations = {
   unblockingBtn: 'Membuka...',
   userUnblocked: 'Blokir pengguna berhasil dibuka.',
   unblockFailed: 'Gagal membuka blokir pengguna.',
+  privacySettingsTitle: 'Pengaturan Privasi',
+  hideFromRadarTitle: 'Sembunyikan Saya dari Radar',
+  hideFromRadarActiveDesc:
+    'Aktif: lokasi & profil Anda tidak muncul di pencarian radar 25 KM.',
+  hideFromRadarInactiveDesc:
+    'Nonaktif: Anda dapat ditemukan dalam radius 25 KM saat radar aktif.',
+  hiddenBtn: 'Disembunyikan',
+  hideBtn: 'Sembunyikan',
+  radarHiddenSuccess: 'Lokasi Anda disembunyikan dari pencarian radar 25 KM.',
+  radarVisibleSuccess: 'Anda kini kembali tampil di radar 25 KM.',
+  errGpsUnsupported: 'Perangkat ini tidak mendukung GPS / Geolokasi.',
+  errGpsPermission: 'Izin lokasi ditolak. Aktifkan GPS untuk tampil di radar.',
+  errGpsRetrieve: 'Gagal mengambil lokasi GPS.',
+  errRadarUpdate: 'Gagal mengubah pengaturan radar.',
   privateEmailTitle: 'Email Terdaftar (Privat)',
   privateEmailNote: 'Email Anda tidak pernah ditampilkan kepada pengguna lain.',
   pushStatusTitle: 'Status Push Notification (FCM)',
@@ -687,6 +713,20 @@ const en: Translations = {
   unblockingBtn: 'Unblocking...',
   userUnblocked: 'User unblocked.',
   unblockFailed: 'Failed to unblock user.',
+  privacySettingsTitle: 'Privacy Settings',
+  hideFromRadarTitle: 'Hide Me from Radar',
+  hideFromRadarActiveDesc:
+    'Active: your location & profile do not appear in 25 KM radar search.',
+  hideFromRadarInactiveDesc:
+    'Inactive: you can be discovered within a 25 KM radius when radar is active.',
+  hiddenBtn: 'Hidden',
+  hideBtn: 'Hide',
+  radarHiddenSuccess: 'Your location is hidden from 25 KM radar search.',
+  radarVisibleSuccess: 'You are visible again on the 25 KM radar.',
+  errGpsUnsupported: 'This device does not support GPS / Geolocation.',
+  errGpsPermission: 'Location permission denied. Enable GPS to appear on radar.',
+  errGpsRetrieve: 'Failed to retrieve GPS location.',
+  errRadarUpdate: 'Failed to update radar settings.',
   privateEmailTitle: 'Registered Email (Private)',
   privateEmailNote: 'Your email is never shared with other users.',
   pushStatusTitle: 'Push Notification Status (FCM)',

@@ -56,6 +56,7 @@ import {
 } from '../utils/ticTacToeUtils';
 import { Avatar } from './Avatar';
 import { SnakesAndLaddersArena } from './SnakesAndLaddersArena';
+import { useTranslation } from '../i18n/LanguageContext';
 
 interface GameHubModalProps {
   isOpen: boolean;
@@ -123,6 +124,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
   onClose,
   onClearFinishedGame,
 }) => {
+  const { t, language } = useTranslation();
   // Solo Bot State (Tic-Tac-Toe)
   const [soloActive, setSoloActive] = useState(false);
   const [botDifficulty, setBotDifficulty] = useState<BotDifficulty>('hard');
@@ -1602,15 +1604,15 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
             >
               {activeGame
                 ? activeGame.gameType === 'snakesladders'
-                  ? 'Arena Ular Tangga'
-                  : 'Arena Tic-Tac-Toe'
+                  ? `Arena ${t.tabSnakesLadders}`
+                  : `Arena ${t.tabTicTacToe}`
                 : snakesSoloActive
-                  ? 'Ular Tangga (100 Kotak)'
+                  ? `${t.tabSnakesLadders} (100 Kotak)`
                   : soloActive
-                    ? 'Tic-Tac-Toe Solo'
+                    ? `${t.tabTicTacToe} Solo`
                     : memoryActive
-                      ? 'Tebak Gambar Solo'
-                      : 'Arena Game SSM'}
+                      ? `${t.tabMemory} Solo`
+                      : t.gameArenaTitle}
             </h2>
           </div>
 

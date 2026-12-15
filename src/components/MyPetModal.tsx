@@ -23,6 +23,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { db, isFirebaseConfigured } from '../firebase.js';
+import { useTranslation } from '../i18n/LanguageContext';
 import type {
   BattlePetSnapshot,
   BattlePetSpecies,
@@ -228,6 +229,7 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
   onClose,
   onClearFinishedPetBattle,
 }) => {
+  const { t, language } = useTranslation();
   const [petState, setPetState] = useState<UserPet>(() =>
     currentUser.pet ? normalizePet(currentUser.pet) : createDefaultPet()
   );
@@ -2393,14 +2395,14 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
       : 'max-w-md';
 
   const headerTitle = activePetBattle
-    ? 'Arena Adu Pet'
+    ? t.petBattleTab
     : petBattleSoloActive
-      ? 'Adu Pet vs Monster Liar'
+      ? t.wildMonsterArena
       : activeTrainingGame === 'runner'
-        ? 'Lari Rintangan Pet'
+        ? t.runnerGameTitle
         : activeTrainingGame === 'timing'
-          ? 'Latihan Jurus Pet'
-          : 'My Pet';
+          ? t.timingGameTitle
+          : t.myPetTitle;
 
   return (
     <div
@@ -2496,19 +2498,19 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
           >
             {(
               [
-                { id: 'care', label: '🐾 Rawat', badge: isExpeditionReadyToClaim ? '!' : null },
+                { id: 'care', label: `🐾 ${t.petCareTab}`, badge: isExpeditionReadyToClaim ? '!' : null },
                 {
                   id: 'train_mission',
-                  label: '🏋️ Latihan',
+                  label: `🏋️ ${t.petTrainTab}`,
                   badge: hasReadyMissionToClaim ? '!' : null,
                 },
                 {
                   id: 'battle',
-                  label: '⚔️ Adu Pet',
+                  label: `⚔️ ${t.petBattleTab}`,
                   badge:
                     incomingPetInvites.length > 0 ? String(incomingPetInvites.length) : null,
                 },
-                { id: 'friends', label: '👋 Teman', badge: null },
+                { id: 'friends', label: `👋 ${t.petFriendsTab}`, badge: null },
               ] as const
             ).map((tab) => {
               const isSelected = activeTab === tab.id;

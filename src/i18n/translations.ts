@@ -209,6 +209,74 @@ export interface Translations {
   deleteModalFailed: string;
   deleteAccountFailed: string;
 
+  // Game Arena & My Pet
+  gameArenaTitle: string;
+  tabTicTacToe: string;
+  tabSnakesLadders: string;
+  tabMemory: string;
+  lobbyTitle: string;
+  botEasy: string;
+  botHard: string;
+  playVsBot: string;
+  playSolo: string;
+  playSoloSnakes: string;
+  playMemoryLevel: string;
+  incomingGameInvites: string;
+  accept: string;
+  decline: string;
+  rematch: string;
+  exit: string;
+  backToLobby: string;
+  youWin: string;
+  botWin: string;
+  draw: string;
+  yourTurn: string;
+  waitingOpponent: string;
+  diceRoll: string;
+  rolling: string;
+  memoryScore: string;
+  memoryWrong: string;
+  memoryPairs: string;
+  memoryGameOver: string;
+  memoryLevelWon: string;
+  memoryAllCleared: string;
+  myPetTitle: string;
+  tabCare: string;
+  tabTrain: string;
+  tabBattle: string;
+  tabFriends: string;
+  feed: string;
+  play: string;
+  shop: string;
+  customize: string;
+  expedition: string;
+  missions: string;
+  hungerLabel: string;
+  happinessLabel: string;
+  levelLabel: string;
+  coinsLabel: string;
+  expLabel: string;
+  visitFriend: string;
+  alreadyVisited: string;
+  noFriendPet: string;
+  wildMonster: string;
+  standardAttack: string;
+  defendHeal: string;
+  runnerGameTitle: string;
+  timingGameTitle: string;
+  petCareTab: string;
+  petTrainTab: string;
+  petBattleTab: string;
+  petFriendsTab: string;
+  feedPetBtn: string;
+  playPetBtn: string;
+  shopTitle: string;
+  customizeTitle: string;
+  expeditionTitle: string;
+  dailyMissionsTitle: string;
+  wildMonsterArena: string;
+  inviteFriendBattle: string;
+
   // Add Contact Modal
   closeModal: string;
   tabInputPin: string;
@@ -561,6 +629,72 @@ const id: Translations = {
   msgSentStatus: 'Terkirim',
   notifNewMessageTitle: 'Pesan Baru',
   notifNewMessageBody: 'Mengirim pesan baru',
+  gameArenaTitle: 'Arena Game SSM',
+  tabTicTacToe: 'Tic-Tac-Toe',
+  tabSnakesLadders: 'Ular Tangga',
+  tabMemory: 'Tebak Gambar',
+  lobbyTitle: 'Lobby Game',
+  botEasy: 'Bot Mudah',
+  botHard: 'Bot Sulit',
+  playVsBot: 'Lawan Bot',
+  playSolo: 'Main Solo',
+  playSoloSnakes: 'Ular Tangga 100 Kotak',
+  playMemoryLevel: 'Level {n}',
+  incomingGameInvites: 'Undangan Bermain Masuk',
+  accept: 'Terima',
+  decline: 'Tolak',
+  rematch: 'Main Lagi',
+  exit: 'Keluar',
+  backToLobby: 'Kembali ke Lobby',
+  youWin: 'Kamu Menang!',
+  botWin: 'Bot Menang!',
+  draw: 'Hasil Seri!',
+  yourTurn: 'Giliran Kamu',
+  waitingOpponent: 'Menunggu lawan...',
+  diceRoll: 'Lempar Dadu',
+  rolling: 'Mengocok...',
+  memoryScore: 'Skor Memory',
+  memoryWrong: 'Salah',
+  memoryPairs: 'Pasang',
+  memoryGameOver: 'Yah, Jatah Salah Habis! (Game Over)',
+  memoryLevelWon: 'Level Selesai!',
+  memoryAllCleared: '🎉 Selamat! Semua 5 Level Tamat!',
+  myPetTitle: 'My Pet & Mini Game',
+  tabCare: 'Perawatan',
+  tabTrain: 'Latihan',
+  tabBattle: 'Adu Pet',
+  tabFriends: 'Teman',
+  feed: 'Beri Makan',
+  play: 'Main',
+  shop: 'Toko',
+  customize: 'Ubah Pet',
+  expedition: 'Jelajah',
+  missions: 'Misi Harian',
+  hungerLabel: 'Kelaparan',
+  happinessLabel: 'Kebahagiaan',
+  levelLabel: 'Level',
+  coinsLabel: 'Koin',
+  expLabel: 'XP',
+  visitFriend: 'Kunjungi & Elus',
+  alreadyVisited: '✓ Dikunjungi',
+  noFriendPet: 'Teman Anda belum memiliki pet',
+  wildMonster: 'Lawan Monster Liar',
+  standardAttack: 'Serang Biasa',
+  defendHeal: 'Bertahan & Pulih',
+  runnerGameTitle: 'Latihan Lari Pet',
+  timingGameTitle: 'Jurus Refleks Cepat',
+  petCareTab: 'Perawatan',
+  petTrainTab: 'Latihan',
+  petBattleTab: 'Adu Pet',
+  petFriendsTab: 'Teman',
+  feedPetBtn: 'Beri Makan Pet',
+  playPetBtn: 'Main Bersama Pet',
+  shopTitle: 'Toko Aksesoris',
+  customizeTitle: 'Ubah Karakter Pet',
+  expeditionTitle: 'Jelajah Alam Pet',
+  dailyMissionsTitle: 'Misi Harian Pet',
+  wildMonsterArena: 'Lawan Monster Liar',
+  inviteFriendBattle: 'Tantang Teman',
 };
 
 const en: Translations = {
@@ -849,6 +983,72 @@ const en: Translations = {
   msgSentStatus: 'Sent',
   notifNewMessageTitle: 'New Message',
   notifNewMessageBody: 'Sent a new message',
+  gameArenaTitle: 'SSM Game Arena',
+  tabTicTacToe: 'Tic-Tac-Toe',
+  tabSnakesLadders: 'Snakes & Ladders',
+  tabMemory: 'Memory Match',
+  lobbyTitle: 'Game Lobby',
+  botEasy: 'Easy Bot',
+  botHard: 'Hard Bot',
+  playVsBot: 'Play vs Bot',
+  playSolo: 'Play Solo',
+  playSoloSnakes: 'Snakes & Ladders 100 Cells',
+  playMemoryLevel: 'Level {n}',
+  incomingGameInvites: 'Incoming Game Invites',
+  accept: 'Accept',
+  decline: 'Decline',
+  rematch: 'Play Again',
+  exit: 'Exit',
+  backToLobby: 'Back to Lobby',
+  youWin: 'You Win!',
+  botWin: 'Bot Wins!',
+  draw: "It's a Draw!",
+  yourTurn: 'Your Turn',
+  waitingOpponent: 'Waiting for opponent...',
+  diceRoll: 'Roll Dice',
+  rolling: 'Rolling...',
+  memoryScore: 'Memory Score',
+  memoryWrong: 'Wrong',
+  memoryPairs: 'Pairs',
+  memoryGameOver: 'Out of mistakes! (Game Over)',
+  memoryLevelWon: 'Level Completed!',
+  memoryAllCleared: '🎉 Congrats! All 5 Levels Cleared!',
+  myPetTitle: 'My Pet & Mini Games',
+  tabCare: 'Care',
+  tabTrain: 'Training',
+  tabBattle: 'Pet Battle',
+  tabFriends: 'Friends',
+  feed: 'Feed',
+  play: 'Play',
+  shop: 'Shop',
+  customize: 'Customize',
+  expedition: 'Expedition',
+  missions: 'Daily Missions',
+  hungerLabel: 'Hunger',
+  happinessLabel: 'Happiness',
+  levelLabel: 'Level',
+  coinsLabel: 'Coins',
+  expLabel: 'XP',
+  visitFriend: 'Visit & Pet',
+  alreadyVisited: '✓ Visited',
+  noFriendPet: 'Your friend does not have a pet yet',
+  wildMonster: 'Battle Wild Monster',
+  standardAttack: 'Standard Attack',
+  defendHeal: 'Defend & Heal',
+  runnerGameTitle: 'Pet Running Training',
+  timingGameTitle: 'Quick Reflex Training',
+  petCareTab: 'Care',
+  petTrainTab: 'Training',
+  petBattleTab: 'Pet Battle',
+  petFriendsTab: 'Friends',
+  feedPetBtn: 'Feed Pet',
+  playPetBtn: 'Play with Pet',
+  shopTitle: 'Accessory Shop',
+  customizeTitle: 'Customize Pet',
+  expeditionTitle: 'Pet Expedition',
+  dailyMissionsTitle: 'Daily Missions',
+  wildMonsterArena: 'Battle Wild Monster',
+  inviteFriendBattle: 'Challenge Friend',
 };
 
 export const TRANSLATIONS: Record<AppLanguage, Translations> = { id, en };

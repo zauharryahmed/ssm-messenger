@@ -146,14 +146,15 @@ export interface MemoryLevelConfig {
   totalCards: number;
   totalPairs: number;
   maxWrong: number;
+  rewardCoins: number;
 }
 
 export const MEMORY_LEVELS: readonly MemoryLevelConfig[] = [
-  { level: 1, cols: 3, rows: 2, totalCards: 6, totalPairs: 3, maxWrong: Math.ceil(6 * 0.3) },
-  { level: 2, cols: 4, rows: 3, totalCards: 12, totalPairs: 6, maxWrong: Math.ceil(12 * 0.3) },
-  { level: 3, cols: 4, rows: 4, totalCards: 16, totalPairs: 8, maxWrong: Math.round(16 * 0.3) },
-  { level: 4, cols: 5, rows: 4, totalCards: 20, totalPairs: 10, maxWrong: Math.round(20 * 0.3) },
-  { level: 5, cols: 6, rows: 4, totalCards: 24, totalPairs: 12, maxWrong: Math.floor(24 * 0.3) },
+  { level: 1, cols: 3, rows: 2, totalCards: 6, totalPairs: 3, maxWrong: Math.ceil(6 * 0.3), rewardCoins: 10 },
+  { level: 2, cols: 4, rows: 3, totalCards: 12, totalPairs: 6, maxWrong: Math.ceil(12 * 0.3), rewardCoins: 15 },
+  { level: 3, cols: 4, rows: 4, totalCards: 16, totalPairs: 8, maxWrong: Math.round(16 * 0.3), rewardCoins: 20 },
+  { level: 4, cols: 5, rows: 4, totalCards: 20, totalPairs: 10, maxWrong: Math.round(20 * 0.3), rewardCoins: 30 },
+  { level: 5, cols: 6, rows: 4, totalCards: 24, totalPairs: 12, maxWrong: Math.floor(24 * 0.3), rewardCoins: 45 },
 ];
 
 export const MEMORY_EMOJI_POOL: readonly string[] = [

@@ -550,6 +550,16 @@ export interface Translations {
   gameInviteThisGameDesc: string;
   gameSelectLevelLabel: string;
   gameLevelOptionDetail: string;
+  gameMemoryTileSub: string;
+  gameMemoryDailyQuota: string;
+  gameMemoryDailyLimitReached: string;
+  gameMemoryDailyLimitError: string;
+  gameMemoryLevelLockedError: string;
+  gameMemoryLockedHint: string;
+  gameMemoryRewardBadge: string;
+  gameMemoryLevelRewardDetail: string;
+  gameMemoryLevelWonReward: string;
+  gameMemoryAllClearedReward: string;
   slDiceAriaVal: string;
   slDiceAriaReady: string;
   slCellLabel: string;
@@ -570,6 +580,13 @@ export interface Translations {
   slBouncedTo: string;
   slClimbedLadder: string;
   slBittenSnake: string;
+  slBumpedOther: string;
+  slSteppingStatus: string;
+  slDailyBotQuota: string;
+  slDailyBotLimitReached: string;
+  slDailyBotLimitError: string;
+  slBotRematchCount: string;
+  gameSnakesTileSub: string;
 
   // My Pet & Battle Arena extras
   petCoinsDisplay: string;
@@ -1386,7 +1403,7 @@ const id: Translations = {
   gameCancelInviteBtn: 'Batalkan',
   gameSec1Title: '01. Ular Tangga (100 Kotak)',
   gameSnakesVsBotTitle: 'Ular Tangga vs Bot (100 Kotak)',
-  gameSnakesVsBotDesc: '7 Tangga & 7 Ular · Menang dapat +15 Koin Pet',
+  gameSnakesVsBotDesc: '7 Tangga & 7 Ular · Menang +15 Koin · Maks. 10x/hari',
   gamePlaySnakesVsBotBtn: 'Main Ular Tangga vs Bot',
   gameSec2Title: '02. Tic-Tac-Toe',
   gameVsBotSoloTitle: 'Lawan Bot (Solo Mode)',
@@ -1414,6 +1431,21 @@ const id: Translations = {
   gameInviteThisGameDesc: 'Undang teman yang sedang online untuk bertanding langsung',
   gameSelectLevelLabel: 'Pilih Level Permainan',
   gameLevelOptionDetail: '{pairs} pasang gambar · Maks. {max} salah',
+  gameMemoryTileSub: 'Solo · Sisa {n}/5',
+  gameMemoryDailyQuota: 'Sisa {remaining}/{max}x hari ini',
+  gameMemoryDailyLimitReached: 'Kuota Harian Habis (0/{max})',
+  gameMemoryDailyLimitError:
+    'Kuota harian Memory Match hari ini sudah habis (maks. {max}x per hari). Coba lagi besok!',
+  gameMemoryLevelLockedError:
+    'Level {n} masih terkunci. Selesaikan Level {prev} terlebih dahulu!',
+  gameMemoryLockedHint: 'Terkunci · Selesaikan Lv.{prev} dulu',
+  gameMemoryRewardBadge: 'Hadiah +{coins} Koin',
+  gameMemoryLevelRewardDetail:
+    '{pairs} pasang · Maks. {max} salah · Hadiah +{coins} Koin Pet',
+  gameMemoryLevelWonReward:
+    '🎉 Hebat! Level {level} Selesai (+{coins} Koin Pet)! Level berikutnya terbuka.',
+  gameMemoryAllClearedReward:
+    '🏆 Luar Biasa! Semua 5 Level Selesai! Hadiah +{coins} Koin Pet!',
   slDiceAriaVal: 'Dadu angka {n}',
   slDiceAriaReady: 'Dadu siap dilempar',
   slCellLabel: 'Kotak {n} / 100',
@@ -1434,6 +1466,14 @@ const id: Translations = {
   slBouncedTo: ' memantul ke {n}',
   slClimbedLadder: ' 🪜 naik tangga ke {n}!',
   slBittenSnake: ' 🐍 digigit ular turun ke {n}!',
+  slBumpedOther: ' 💥 menendang {victim} kembali ke Kotak 1!',
+  slSteppingStatus: 'Melangkah...',
+  slDailyBotQuota: 'Sisa vs Bot: {remaining}/{max}x hari ini',
+  slDailyBotLimitReached: 'Kuota Lawan Bot Habis (0/{max})',
+  slDailyBotLimitError:
+    'Kuota Ular Tangga lawan Bot hari ini sudah habis (maks. {max}x per hari). Ajak teman online untuk lanjut bermain!',
+  slBotRematchCount: '{label} ({remaining}/{max})',
+  gameSnakesTileSub: 'Bot {n}/10 · Online',
 
   petCoinsDisplay: '{n} Koin',
   petSoundMuteAria: 'Matikan suara pet',
@@ -2248,7 +2288,7 @@ const en: Translations = {
   gameCancelInviteBtn: 'Cancel',
   gameSec1Title: '01. Snakes & Ladders (100 Cells)',
   gameSnakesVsBotTitle: 'Snakes & Ladders vs Bot (100 Cells)',
-  gameSnakesVsBotDesc: '7 Ladders & 7 Snakes · Win +15 Pet Coins',
+  gameSnakesVsBotDesc: '7 Ladders & 7 Snakes · Win +15 Coins · Max 10x/day',
   gamePlaySnakesVsBotBtn: 'Play Snakes & Ladders vs Bot',
   gameSec2Title: '02. Tic-Tac-Toe',
   gameVsBotSoloTitle: 'Battle Bot (Solo Mode)',
@@ -2276,6 +2316,21 @@ const en: Translations = {
   gameInviteThisGameDesc: 'Invite an online friend for a real-time match',
   gameSelectLevelLabel: 'Select Game Level',
   gameLevelOptionDetail: '{pairs} card pairs · Max {max} mistakes',
+  gameMemoryTileSub: 'Solo · {n}/5 left',
+  gameMemoryDailyQuota: '{remaining}/{max} left today',
+  gameMemoryDailyLimitReached: 'Daily Quota Used (0/{max})',
+  gameMemoryDailyLimitError:
+    'Today\'s Memory Match limit reached (max {max}x per day). Come back tomorrow!',
+  gameMemoryLevelLockedError:
+    'Level {n} is locked. Complete Level {prev} first!',
+  gameMemoryLockedHint: 'Locked · Clear Lv.{prev} first',
+  gameMemoryRewardBadge: 'Reward +{coins} Coins',
+  gameMemoryLevelRewardDetail:
+    '{pairs} pairs · Max {max} mistakes · Reward +{coins} Pet Coins',
+  gameMemoryLevelWonReward:
+    '🎉 Great! Level {level} Completed (+{coins} Pet Coins)! Next level unlocked.',
+  gameMemoryAllClearedReward:
+    '🏆 Amazing! All 5 Levels Cleared! Reward +{coins} Pet Coins!',
   slDiceAriaVal: 'Dice rolled {n}',
   slDiceAriaReady: 'Dice ready to roll',
   slCellLabel: 'Cell {n} / 100',
@@ -2296,6 +2351,14 @@ const en: Translations = {
   slBouncedTo: ' bounced back to {n}',
   slClimbedLadder: ' 🪜 climbed ladder to {n}!',
   slBittenSnake: ' 🐍 slid down snake to {n}!',
+  slBumpedOther: ' 💥 knocked {victim} back to Cell 1!',
+  slSteppingStatus: 'Stepping...',
+  slDailyBotQuota: 'Bot limit: {remaining}/{max} left today',
+  slDailyBotLimitReached: 'Daily Bot Quota Used (0/{max})',
+  slDailyBotLimitError:
+    'Today\'s Snakes & Ladders vs Bot limit reached (max {max}x per day). Invite an online friend to play!',
+  slBotRematchCount: '{label} ({remaining}/{max})',
+  gameSnakesTileSub: 'Bot {n}/10 · Online',
 
   petCoinsDisplay: '{n} Coins',
   petSoundMuteAria: 'Mute pet sound',

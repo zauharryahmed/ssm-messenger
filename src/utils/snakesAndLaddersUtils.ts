@@ -88,6 +88,7 @@ export const BOARD_CELLS_GRID: CellCoord[] = (() => {
 })();
 
 export interface SnakesAndLaddersStepResult {
+  steps: number[];
   landedCell: number;
   finalCell: number;
   bounced: boolean;
@@ -96,8 +97,9 @@ export interface SnakesAndLaddersStepResult {
 }
 
 /**
- * Menghitung posisi akhir setelah melempar dadu:
- * - Jika melebihi 100, bidak memantul mundur (misal di 98 + dadu 5 -> 97)
+ * Menghitung posisi akhir dan daftar langkah demi langkah setelah melempar dadu:
+ * - Berjalan satu kotak demi satu kotak
+ * - Jika melebihi 100, bidak memantul mundur (misal di 98 + dadu 5 -> 99, 100, 99, 98, 97)
  * - Jika mendarat di pangkal tangga atau kepala ular, langsung naik/turun
  */
 export function computeSnakesAndLaddersMove(
@@ -105,18 +107,27 @@ export function computeSnakesAndLaddersMove(
   dice: number
 ): SnakesAndLaddersStepResult {
   const start = Math.max(1, Math.min(100, currentPos));
-  let raw = start + dice;
+  const safeDice = Math.max(1, Math.min(6, Math.floor(dice)));
+  const steps: number[] = [];
+  let cursor = start;
+  let dir = 1;
   let bounced = false;
 
-  if (raw > 100) {
-    raw = 100 - (raw - 100);
-    bounced = true;
+  for (let i = 0; i < safeDice; i++) {
+    if (cursor === 100 && dir === 1) {
+      dir = -1;
+      bounced = true;
+    }
+    cursor += dir;
+    steps.push(cursor);
   }
 
+  const raw = cursor;
   const jump = JUMP_BY_START[raw] ?? null;
   const finalCell = jump ? jump.to : raw;
 
   return {
+    steps,
     landedCell: raw,
     finalCell,
     bounced,
@@ -127,4 +138,88 @@ export function computeSnakesAndLaddersMove(
 
 export function rollDiceValue(): number {
   return Math.floor(Math.random() * 6) + 1;
+}
+
+export interface SnakesDailyTheme {
+  id: 'meadow' | 'lagoon' | 'sakura' | 'canyon' | 'bamboo' | 'lavender' | 'alpine';
+  nameId: string;
+  nameEn: string;
+  accentHex: string;
+  hillBackHex: string;
+  hillFrontHex: string;
+  tileAltBg: string;
+}
+
+export const SNAKES_DAILY_THEMES: readonly SnakesDailyTheme[] = [
+  {
+    id: 'meadow',
+    nameId: 'Padang Hijau',
+    nameEn: 'Emerald Meadow',
+    accentHex: '#10B981',
+    hillBackHex: '#6EE7B7',
+    hillFrontHex: '#34D399',
+    tileAltBg: 'rgba(209, 250, 229, 0.72)',
+  },
+  {
+    id: 'lagoon',
+    nameId: 'Laguna Biru',
+    nameEn: 'Crystal Lagoon',
+    accentHex: '#0EA5E9',
+    hillBackHex: '#7DD3FC',
+    hillFrontHex: '#38BDF8',
+    tileAltBg: 'rgba(224, 242, 254, 0.72)',
+  },
+  {
+    id: 'sakura',
+    nameId: 'Taman Sakura',
+    nameEn: 'Sakura Garden',
+    accentHex: '#EC4899',
+    hillBackHex: '#F9A8D4',
+    hillFrontHex: '#F472B6',
+    tileAltBg: 'rgba(252, 231, 243, 0.72)',
+  },
+  {
+    id: 'canyon',
+    nameId: 'Ngarai Emas',
+    nameEn: 'Golden Canyon',
+    accentHex: '#D97706',
+    hillBackHex: '#FCD34D',
+    hillFrontHex: '#F59E0B',
+    tileAltBg: 'rgba(254, 243, 199, 0.72)',
+  },
+  {
+    id: 'bamboo',
+    nameId: 'Hutan Bambu',
+    nameEn: 'Bamboo Forest',
+    accentHex: '#0D9488',
+    hillBackHex: '#5EEAD4',
+    hillFrontHex: '#2DD4BF',
+    tileAltBg: 'rgba(204, 251, 241, 0.72)',
+  },
+  {
+    id: 'lavender',
+    nameId: 'Lembah Lavender',
+    nameEn: 'Lavender Valley',
+    accentHex: '#8B5CF6',
+    hillBackHex: '#C4B5FD',
+    hillFrontHex: '#A78BFA',
+    tileAltBg: 'rgba(237, 233, 254, 0.72)',
+  },
+  {
+    id: 'alpine',
+    nameId: 'Puncak Salju',
+    nameEn: 'Alpine Peaks',
+    accentHex: '#0284C7',
+    hillBackHex: '#93C5FD',
+    hillFrontHex: '#60A5FA',
+    tileAltBg: 'rgba(219, 234, 254, 0.72)',
+  },
+];
+
+export function getDailySnakesTheme(date: Date = new Date()): SnakesDailyTheme {
+  const dayNumber = Math.floor(
+    Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86_400_000
+  );
+  const idx = ((dayNumber % SNAKES_DAILY_THEMES.length) + SNAKES_DAILY_THEMES.length) % SNAKES_DAILY_THEMES.length;
+  return SNAKES_DAILY_THEMES[idx];
 }

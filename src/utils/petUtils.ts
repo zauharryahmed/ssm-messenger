@@ -174,6 +174,8 @@ export function isValidPetAccessoryId(val: unknown): val is PetAccessoryId {
 
 export const DAILY_MONSTER_LIMIT = 5;
 export const DAILY_TEAM_BATTLE_LIMIT = 5;
+export const DAILY_MEMORY_LIMIT = 5;
+export const DAILY_SL_BOT_LIMIT = 10;
 export const DAILY_TRAINING_LIMIT = 3;
 export const TRAINING_COOLDOWN_MS = 15 * 60 * 1000;
 export const EXPEDITION_DURATION_MS = 30 * 60 * 1000;
@@ -291,6 +293,26 @@ export function getEffectiveDailyTeamBattleCount(
   return clampInt(raw, 0, DAILY_TEAM_BATTLE_LIMIT);
 }
 
+export function getEffectiveDailyMemoryCount(
+  pet: Pick<UserPet, 'memoryDailyCount' | 'memoryDailyDate'>,
+  todayStr: string = getTodayLocalDateStr()
+): number {
+  if (pet.memoryDailyDate !== todayStr) return 0;
+  const raw = pet.memoryDailyCount ?? 0;
+  if (!Number.isFinite(raw)) return 0;
+  return clampInt(raw, 0, DAILY_MEMORY_LIMIT);
+}
+
+export function getEffectiveDailySlBotCount(
+  pet: Pick<UserPet, 'slBotDailyCount' | 'slBotDailyDate'>,
+  todayStr: string = getTodayLocalDateStr()
+): number {
+  if (pet.slBotDailyDate !== todayStr) return 0;
+  const raw = pet.slBotDailyCount ?? 0;
+  if (!Number.isFinite(raw)) return 0;
+  return clampInt(raw, 0, DAILY_SL_BOT_LIMIT);
+}
+
 function parseSpeciesString(rawSpeciesStr: string): PetSpecies | null {
   if (VALID_PET_SPECIES_SET.has(rawSpeciesStr)) {
     return rawSpeciesStr as PetSpecies;
@@ -363,6 +385,11 @@ export function createDefaultPet(
     expeditionClaimed: true,
     visitedFriendsDate: todayStr,
     visitedFriendsToday: [],
+    memoryUnlockedLevel: 1,
+    memoryDailyDate: todayStr,
+    memoryDailyCount: 0,
+    slBotDailyDate: todayStr,
+    slBotDailyCount: 0,
   };
 }
 
@@ -498,6 +525,26 @@ export function normalizePet(raw: Partial<UserPet> | null | undefined, now: numb
     typeof raw.teamBattleCount === 'number' &&
     Number.isFinite(raw.teamBattleCount)
       ? clampInt(raw.teamBattleCount, 0, DAILY_TEAM_BATTLE_LIMIT)
+      : 0;
+
+  const memoryUnlockedLevel =
+    typeof raw.memoryUnlockedLevel === 'number' && Number.isFinite(raw.memoryUnlockedLevel)
+      ? clampInt(raw.memoryUnlockedLevel, 1, 5)
+      : 1;
+  const isTodayMemory = isDateStr(raw.memoryDailyDate) && raw.memoryDailyDate === todayStr;
+  const memoryDailyCount =
+    isTodayMemory &&
+    typeof raw.memoryDailyCount === 'number' &&
+    Number.isFinite(raw.memoryDailyCount)
+      ? clampInt(raw.memoryDailyCount, 0, DAILY_MEMORY_LIMIT)
+      : 0;
+
+  const isTodaySlBot = isDateStr(raw.slBotDailyDate) && raw.slBotDailyDate === todayStr;
+  const slBotDailyCount =
+    isTodaySlBot &&
+    typeof raw.slBotDailyCount === 'number' &&
+    Number.isFinite(raw.slBotDailyCount)
+      ? clampInt(raw.slBotDailyCount, 0, DAILY_SL_BOT_LIMIT)
       : 0;
 
   const rawPetsList = Array.isArray(raw.pets) ? raw.pets : [];
@@ -645,6 +692,11 @@ export function normalizePet(raw: Partial<UserPet> | null | undefined, now: numb
     visitedFriendsDate: todayStr,
     visitedFriendsToday,
     bossRaidDate: isDateStr(raw.bossRaidDate) ? raw.bossRaidDate : undefined,
+    memoryUnlockedLevel,
+    memoryDailyDate: todayStr,
+    memoryDailyCount,
+    slBotDailyDate: todayStr,
+    slBotDailyCount,
   };
 }
 

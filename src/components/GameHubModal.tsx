@@ -9,6 +9,7 @@ import {
   Dices,
   Gamepad2,
   LayoutGrid,
+  Lock,
   RotateCcw,
   Users,
   Volume2,
@@ -36,9 +37,14 @@ import {
 } from '../services/ssmService';
 import { isContactEffectivelyOnline } from '../utils/presenceUtils';
 import {
+  DAILY_MEMORY_LIMIT,
+  DAILY_SL_BOT_LIMIT,
   applyPetDecay,
   applyPetXpAndCoins,
   createDefaultPet,
+  getEffectiveDailyMemoryCount,
+  getEffectiveDailySlBotCount,
+  getTodayLocalDateStr,
   normalizePet,
 } from '../utils/petUtils';
 import {
@@ -173,6 +179,13 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
   const [rewardToast, setRewardToast] = useState<string | null>(null);
   const rewardToastTimerRef = useRef<number | null>(null);
 
+  const memoryUnlockedLevel = Math.min(5, Math.max(1, petState.memoryUnlockedLevel ?? 1));
+  const memoryUsedToday = getEffectiveDailyMemoryCount(petState, getTodayLocalDateStr());
+  const remainingMemoryPlays = Math.max(0, DAILY_MEMORY_LIMIT - memoryUsedToday);
+
+  const slBotUsedToday = getEffectiveDailySlBotCount(petState, getTodayLocalDateStr());
+  const remainingSlBotPlays = Math.max(0, DAILY_SL_BOT_LIMIT - slBotUsedToday);
+
   const soloEvaluation = useMemo(() => evaluateTicTacToe(soloBoard), [soloBoard]);
   const multiEvaluation = useMemo(
     () =>
@@ -292,6 +305,41 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     }, 3000);
   };
 
+  const recordMemoryWin = (wonLevel: number, coinsGain: number) => {
+    const fromUser = currentUser.pet ? normalizePet(currentUser.pet) : null;
+    const prev =
+      fromUser && fromUser.lastUpdated > petStateRef.current.lastUpdated
+        ? fromUser
+        : petStateRef.current;
+    const nextNow = Math.max(Date.now(), prev.lastUpdated + 1);
+    const decayedBase = applyPetDecay(prev, nextNow).pet;
+    const rewardedBase = applyPetXpAndCoins(decayedBase, 0, coinsGain, nextNow).pet;
+    const currentUnlocked = Math.min(5, Math.max(1, rewardedBase.memoryUnlockedLevel ?? 1));
+    const nextUnlocked = Math.min(5, Math.max(currentUnlocked, wonLevel + 1));
+    const nextPet = normalizePet(
+      {
+        ...rewardedBase,
+        memoryUnlockedLevel: nextUnlocked,
+        lastUpdated: nextNow,
+      },
+      nextNow
+    );
+    petStateRef.current = nextPet;
+    setPetState(nextPet);
+    void saveUserPet(currentUser.uid, nextPet);
+
+    clearRewardToastTimer();
+    setRewardToast(
+      t.gameCoinRewardToast
+        .replace('{coins}', String(coinsGain))
+        .replace('{pet}', nextPet.name)
+    );
+    rewardToastTimerRef.current = window.setTimeout(() => {
+      setRewardToast(null);
+      rewardToastTimerRef.current = null;
+    }, 3000);
+  };
+
   // Sync pet state with Firestore snapshot when modal is open or user profile updates
   useEffect(() => {
     if (!currentUser.pet) return;
@@ -301,6 +349,11 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
       setPetState(incoming);
     }
   }, [currentUser.pet]);
+
+  // Keep selected memory level within unlocked range
+  useEffect(() => {
+    setMemoryLevel((prev) => (prev > memoryUnlockedLevel ? memoryUnlockedLevel : prev));
+  }, [memoryUnlockedLevel]);
 
   // Reset error & solo arena state when closing modal
   useEffect(() => {
@@ -488,7 +541,40 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     }
   };
 
+  const consumeSnakesBotPlay = (): boolean => {
+    const fromUser = currentUser.pet ? normalizePet(currentUser.pet) : null;
+    const latestPet =
+      fromUser && fromUser.lastUpdated > petStateRef.current.lastUpdated
+        ? fromUser
+        : petStateRef.current;
+
+    const todayStr = getTodayLocalDateStr();
+    const usedToday = getEffectiveDailySlBotCount(latestPet, todayStr);
+    if (usedToday >= DAILY_SL_BOT_LIMIT) {
+      setLobbyError(
+        t.slDailyBotLimitError.replace('{max}', String(DAILY_SL_BOT_LIMIT))
+      );
+      return false;
+    }
+
+    const nextNow = Math.max(Date.now(), latestPet.lastUpdated + 1);
+    const updatedPet = normalizePet(
+      {
+        ...latestPet,
+        slBotDailyDate: todayStr,
+        slBotDailyCount: usedToday + 1,
+        lastUpdated: nextNow,
+      },
+      nextNow
+    );
+    petStateRef.current = updatedPet;
+    setPetState(updatedPet);
+    void saveUserPet(currentUser.uid, updatedPet);
+    return true;
+  };
+
   const startSnakesSoloGame = () => {
+    if (!consumeSnakesBotPlay()) return;
     unlockGameAudio();
     setSnakesSoloActive(true);
     setSoloActive(false);
@@ -508,6 +594,45 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
 
   const startMemoryLevel = (targetLevel: number) => {
     const safeLevel = Math.min(5, Math.max(1, targetLevel));
+    const fromUser = currentUser.pet ? normalizePet(currentUser.pet) : null;
+    const latestPet =
+      fromUser && fromUser.lastUpdated > petStateRef.current.lastUpdated
+        ? fromUser
+        : petStateRef.current;
+
+    const currentUnlocked = Math.min(5, Math.max(1, latestPet.memoryUnlockedLevel ?? 1));
+    if (safeLevel > currentUnlocked) {
+      setLobbyError(
+        t.gameMemoryLevelLockedError
+          .replace('{n}', String(safeLevel))
+          .replace('{prev}', String(safeLevel - 1))
+      );
+      return;
+    }
+
+    const todayStr = getTodayLocalDateStr();
+    const usedToday = getEffectiveDailyMemoryCount(latestPet, todayStr);
+    if (usedToday >= DAILY_MEMORY_LIMIT) {
+      setLobbyError(
+        t.gameMemoryDailyLimitError.replace('{max}', String(DAILY_MEMORY_LIMIT))
+      );
+      return;
+    }
+
+    const nextNow = Math.max(Date.now(), latestPet.lastUpdated + 1);
+    const updatedPet = normalizePet(
+      {
+        ...latestPet,
+        memoryDailyDate: todayStr,
+        memoryDailyCount: usedToday + 1,
+        lastUpdated: nextNow,
+      },
+      nextNow
+    );
+    petStateRef.current = updatedPet;
+    setPetState(updatedPet);
+    void saveUserPet(currentUser.uid, updatedPet);
+
     clearMismatchTimer();
     unlockGameAudio();
     setMemoryLevel(safeLevel);
@@ -575,11 +700,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
         if (isSoundEnabled) {
           playGameTone('win');
         }
-        if (isFinalClear) {
-          awardPetCoins(40);
-        } else {
-          awardPetCoins(15);
-        }
+        recordMemoryWin(memoryLevel, levelConfig.rewardCoins);
       } else if (isSoundEnabled) {
         playGameTone('match');
       }
@@ -1100,17 +1221,24 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
           </div>
         ) : memoryStatus === 'level_won' ? (
           <div className="rounded-xl px-4 py-2.5 text-center text-sm font-semibold border bg-[#D9FDD3] border-[#008069]/30 text-[#005C4B]">
-            {t.memoryLevelWon}
+            {t.gameMemoryLevelWonReward
+              .replace('{level}', String(memoryLevel))
+              .replace('{coins}', String(levelConfig.rewardCoins))}
           </div>
         ) : memoryStatus === 'all_cleared' ? (
           <div className="rounded-xl px-4 py-2.5 text-center text-sm font-semibold border bg-[#D9FDD3] border-[#008069]/35 text-[#005C4B]">
-            {t.memoryAllCleared}
+            {t.gameMemoryAllClearedReward.replace('{coins}', String(levelConfig.rewardCoins))}
           </div>
         ) : (
-          <div className="rounded-xl px-4 py-2 text-center text-xs font-medium border bg-[#E7F8F2] border-[#008069]/20 text-[#008069]">
-            {t.memoryMatchHint
-              .replace('{total}', String(levelConfig.totalPairs))
-              .replace('{max}', String(levelConfig.maxWrong))}
+          <div className="rounded-xl px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs font-medium border bg-[#E7F8F2] border-[#008069]/20 text-[#008069]">
+            <span>
+              {t.memoryMatchHint
+                .replace('{total}', String(levelConfig.totalPairs))
+                .replace('{max}', String(levelConfig.maxWrong))}
+            </span>
+            <span className="font-bold tabular-nums">
+              {t.gameMemoryRewardBadge.replace('{coins}', String(levelConfig.rewardCoins))}
+            </span>
           </div>
         )}
 
@@ -1174,11 +1302,16 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
           <div className="flex items-center justify-center gap-3 pt-1">
             <button
               type="button"
+              disabled={remainingMemoryPlays <= 0}
               onClick={() => startMemoryLevel(memoryLevel)}
-              className="flex-1 py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+              className="flex-1 py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] disabled:bg-[#D1D7DB] disabled:text-[#54656F] text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:cursor-not-allowed whitespace-nowrap"
             >
               <RotateCcw className="w-4 h-4 shrink-0" />
-              <span>{t.memoryRetryLevel}</span>
+              <span>
+                {remainingMemoryPlays <= 0
+                  ? t.gameMemoryDailyLimitReached.replace('{max}', String(DAILY_MEMORY_LIMIT))
+                  : `${t.memoryRetryLevel} (${remainingMemoryPlays}/${DAILY_MEMORY_LIMIT})`}
+              </span>
             </button>
             <button
               type="button"
@@ -1192,10 +1325,15 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
           <div className="flex items-center justify-center gap-3 pt-1">
             <button
               type="button"
+              disabled={remainingMemoryPlays <= 0}
               onClick={() => startMemoryLevel(memoryLevel + 1)}
-              className="flex-1 py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+              className="flex-1 py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] disabled:bg-[#D1D7DB] disabled:text-[#54656F] text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:cursor-not-allowed whitespace-nowrap"
             >
-              <span>{t.memoryNextLevel}</span>
+              <span>
+                {remainingMemoryPlays <= 0
+                  ? t.gameMemoryDailyLimitReached.replace('{max}', String(DAILY_MEMORY_LIMIT))
+                  : `${t.memoryNextLevel} (${remainingMemoryPlays}/${DAILY_MEMORY_LIMIT})`}
+              </span>
             </button>
             <button
               type="button"
@@ -1209,11 +1347,16 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
           <div className="flex items-center justify-center gap-3 pt-1">
             <button
               type="button"
+              disabled={remainingMemoryPlays <= 0}
               onClick={() => startMemoryLevel(1)}
-              className="flex-1 py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+              className="flex-1 py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] disabled:bg-[#D1D7DB] disabled:text-[#54656F] text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:cursor-not-allowed whitespace-nowrap"
             >
               <RotateCcw className="w-4 h-4 shrink-0" />
-              <span>{t.memoryRestartLevel1}</span>
+              <span>
+                {remainingMemoryPlays <= 0
+                  ? t.gameMemoryDailyLimitReached.replace('{max}', String(DAILY_MEMORY_LIMIT))
+                  : `${t.memoryRestartLevel1} (${remainingMemoryPlays}/${DAILY_MEMORY_LIMIT})`}
+              </span>
             </button>
             <button
               type="button"
@@ -1227,11 +1370,16 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
           <div className="flex items-center justify-center gap-3 pt-1">
             <button
               type="button"
+              disabled={remainingMemoryPlays <= 0}
               onClick={() => startMemoryLevel(memoryLevel)}
-              className="flex-1 py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+              className="flex-1 py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] disabled:bg-[#D1D7DB] disabled:text-[#54656F] text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:cursor-not-allowed whitespace-nowrap"
             >
               <RotateCcw className="w-4 h-4 shrink-0" />
-              <span>{t.memoryRetryLevel}</span>
+              <span>
+                {remainingMemoryPlays <= 0
+                  ? t.gameMemoryDailyLimitReached.replace('{max}', String(DAILY_MEMORY_LIMIT))
+                  : `${t.memoryRetryLevel} (${remainingMemoryPlays}/${DAILY_MEMORY_LIMIT})`}
+              </span>
             </button>
             <button
               type="button"
@@ -1375,24 +1523,37 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
         {selectedGame === 'snakesladders' && (
           <div className="space-y-4">
             <section className="rounded-2xl border border-[#008069]/25 bg-[#F4FBF7] p-4 space-y-3">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-[#008069]/15 text-[#008069] flex items-center justify-center shrink-0">
-                  <Dices className="w-5 h-5" />
+              <div className="flex items-start justify-between gap-2.5">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-[#008069]/15 text-[#008069] flex items-center justify-center shrink-0">
+                    <Dices className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <h4 className="font-display text-sm font-bold text-[#111B21]">
+                      {t.gameSnakesVsBotTitle}
+                    </h4>
+                    <p className="text-xs text-[#54656F]">{t.gameSnakesVsBotDesc}</p>
+                  </div>
                 </div>
-                <div className="min-w-0">
-                  <h4 className="font-display text-sm font-bold text-[#111B21]">
-                    {t.gameSnakesVsBotTitle}
-                  </h4>
-                  <p className="text-xs text-[#54656F]">{t.gameSnakesVsBotDesc}</p>
-                </div>
+
+                <span
+                  className={`text-[11px] font-bold tabular-nums shrink-0 whitespace-nowrap ${
+                    remainingSlBotPlays > 0 ? 'text-[#008069]' : 'text-red-600'
+                  }`}
+                >
+                  {remainingSlBotPlays}/{DAILY_SL_BOT_LIMIT}
+                </span>
               </div>
 
               <button
                 type="button"
+                disabled={remainingSlBotPlays <= 0}
                 onClick={startSnakesSoloGame}
-                className="w-full py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap min-h-[42px]"
+                className="w-full py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] disabled:bg-[#D1D7DB] disabled:text-[#54656F] text-white text-xs font-semibold transition-colors cursor-pointer disabled:cursor-not-allowed whitespace-nowrap min-h-[42px]"
               >
-                {t.gamePlaySnakesVsBotBtn}
+                {remainingSlBotPlays <= 0
+                  ? t.slDailyBotLimitReached.replace('{max}', String(DAILY_SL_BOT_LIMIT))
+                  : t.gamePlaySnakesVsBotBtn}
               </button>
             </section>
 
@@ -1457,20 +1618,35 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
 
         {selectedGame === 'memory' && (
           <section className="rounded-2xl border border-[#E6ECE9] bg-[#F8FAFB] p-4 space-y-4">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-[#008069]/10 text-[#008069] flex items-center justify-center shrink-0">
-                <LayoutGrid className="w-5 h-5" />
+            <div className="flex items-start justify-between gap-2.5">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-[#008069]/10 text-[#008069] flex items-center justify-center shrink-0">
+                  <LayoutGrid className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h4 className="font-display text-sm font-bold text-[#111B21]">
+                    {t.gameMemoryCardTitle}
+                  </h4>
+                  <p className="text-xs text-[#54656F] tabular-nums">
+                    {t.gameMemoryLevelRewardDetail
+                      .replace('{pairs}', String(selectedLevelCfg.totalPairs))
+                      .replace('{max}', String(selectedLevelCfg.maxWrong))
+                      .replace('{coins}', String(selectedLevelCfg.rewardCoins))}
+                  </p>
+                </div>
               </div>
-              <div className="min-w-0">
-                <h4 className="font-display text-sm font-bold text-[#111B21]">
-                  {t.gameMemoryCardTitle}
-                </h4>
-                <p className="text-xs text-[#54656F] tabular-nums">
-                  {t.gameLevelOptionDetail
-                    .replace('{pairs}', String(selectedLevelCfg.totalPairs))
-                    .replace('{max}', String(selectedLevelCfg.maxWrong))}
-                </p>
-              </div>
+
+              <span
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold tabular-nums shrink-0 whitespace-nowrap ${
+                  remainingMemoryPlays > 0
+                    ? 'bg-[#D9FDD3] text-[#005C4B]'
+                    : 'bg-red-100 text-red-700'
+                }`}
+              >
+                {t.gameMemoryDailyQuota
+                  .replace('{remaining}', String(remainingMemoryPlays))
+                  .replace('{max}', String(DAILY_MEMORY_LIMIT))}
+              </span>
             </div>
 
             <div className="space-y-2">
@@ -1479,31 +1655,66 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
               </p>
               <div className="grid grid-cols-5 gap-1.5">
                 {MEMORY_LEVELS.map((lvl) => {
-                  const isActive = memoryLevel === lvl.level;
+                  const isUnlocked = lvl.level <= memoryUnlockedLevel;
+                  const isActive = memoryLevel === lvl.level && isUnlocked;
                   return (
                     <button
                       key={lvl.level}
                       type="button"
-                      onClick={() => setMemoryLevel(lvl.level)}
-                      className={`min-h-[42px] rounded-xl text-xs font-bold tabular-nums transition-colors cursor-pointer border ${
-                        isActive
-                          ? 'bg-[#008069] text-white border-[#008069] shadow-xs'
-                          : 'bg-white text-[#3B4A54] border-[#E6ECE9] hover:border-[#008069]/40'
+                      disabled={!isUnlocked}
+                      onClick={() => {
+                        if (!isUnlocked) return;
+                        setLobbyError(null);
+                        setMemoryLevel(lvl.level);
+                      }}
+                      title={
+                        !isUnlocked
+                          ? t.gameMemoryLockedHint.replace('{prev}', String(lvl.level - 1))
+                          : t.gameMemoryRewardBadge.replace('{coins}', String(lvl.rewardCoins))
+                      }
+                      className={`min-h-[50px] py-1.5 px-1 rounded-xl flex flex-col items-center justify-center gap-0.5 text-xs font-bold tabular-nums transition-colors border ${
+                        !isUnlocked
+                          ? 'bg-[#F0F2F5] text-[#8696A0] border-[#E6ECE9] cursor-not-allowed'
+                          : isActive
+                            ? 'bg-[#008069] text-white border-[#008069] shadow-xs cursor-pointer'
+                            : 'bg-white text-[#3B4A54] border-[#E6ECE9] hover:border-[#008069]/40 cursor-pointer'
                       }`}
                     >
-                      Lv.{lvl.level}
+                      <span className="inline-flex items-center gap-1">
+                        {!isUnlocked && <Lock className="w-3 h-3 shrink-0" aria-hidden="true" />}
+                        <span>Lv.{lvl.level}</span>
+                      </span>
+                      <span
+                        className={`text-[10px] font-semibold ${
+                          !isUnlocked
+                            ? 'text-[#8696A0]'
+                            : isActive
+                              ? 'text-[#D9FDD3]'
+                              : 'text-[#008069]'
+                        }`}
+                      >
+                        +{lvl.rewardCoins}🪙
+                      </span>
                     </button>
                   );
                 })}
               </div>
+              {memoryUnlockedLevel < 5 && (
+                <p className="text-[11px] text-[#54656F]">
+                  {t.gameMemoryLockedHint.replace('{prev}', String(memoryUnlockedLevel))}
+                </p>
+              )}
             </div>
 
             <button
               type="button"
+              disabled={remainingMemoryPlays <= 0}
               onClick={() => startMemoryLevel(memoryLevel)}
-              className="w-full py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap min-h-[44px]"
+              className="w-full py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] disabled:bg-[#D1D7DB] disabled:text-[#54656F] text-white text-xs font-semibold transition-colors cursor-pointer disabled:cursor-not-allowed whitespace-nowrap min-h-[44px]"
             >
-              {t.gameStartMemoryBtn}
+              {remainingMemoryPlays <= 0
+                ? t.gameMemoryDailyLimitReached.replace('{max}', String(DAILY_MEMORY_LIMIT))
+                : t.gameStartMemoryBtn}
             </button>
           </section>
         )}
@@ -1626,8 +1837,8 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                   <p className="font-display text-xs font-bold text-[#111B21] leading-tight line-clamp-2">
                     {t.tabSnakesLadders}
                   </p>
-                  <p className="text-[10px] text-[#54656F] truncate">
-                    {t.gameTileSoloOnline}
+                  <p className="text-[10px] text-[#54656F] truncate tabular-nums">
+                    {t.gameSnakesTileSub.replace('{n}', String(remainingSlBotPlays))}
                   </p>
                 </div>
               </button>
@@ -1690,8 +1901,8 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                   <p className="font-display text-xs font-bold text-[#111B21] leading-tight line-clamp-2">
                     {t.tabMemory}
                   </p>
-                  <p className="text-[10px] text-[#54656F] truncate">
-                    {t.gameTileSoloLevels}
+                  <p className="text-[10px] text-[#54656F] truncate tabular-nums">
+                    {t.gameMemoryTileSub.replace('{n}', String(remainingMemoryPlays))}
                   </p>
                 </div>
               </button>
@@ -1825,6 +2036,9 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
             currentUser={currentUser}
             isSoundEnabled={isSoundEnabled}
             multiGame={null}
+            remainingSoloPlays={remainingSlBotPlays}
+            maxSoloPlays={DAILY_SL_BOT_LIMIT}
+            onConsumeSoloPlay={consumeSnakesBotPlay}
             onExitToLobby={() => setSnakesSoloActive(false)}
             onAwardCoins={awardPetCoins}
           />

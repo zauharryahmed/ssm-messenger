@@ -12,8 +12,15 @@ import {
   SNAKES_AND_LADDERS_JUMPS,
   computeSnakesAndLaddersMove,
   getCellCoord,
+  getDailySnakesTheme,
   rollDiceValue,
+  type SnakesDailyTheme,
 } from '../utils/snakesAndLaddersUtils';
+import {
+  DAILY_SL_BOT_LIMIT,
+  getPetTimeOfDayInfo,
+  type PetTimeOfDay,
+} from '../utils/petUtils';
 import { playGameTone, startGameBgm, unlockGameAudio } from '../utils/ticTacToeUtils';
 import { useTranslation } from '../i18n/LanguageContext';
 import { Avatar } from './Avatar';
@@ -23,11 +30,22 @@ interface SnakesAndLaddersArenaProps {
   isSoundEnabled: boolean;
   /** Jika null -> Mode Solo vs Bot; jika ada GameInvite -> Mode Online Friend */
   multiGame: GameInvite | null;
+  remainingSoloPlays?: number;
+  maxSoloPlays?: number;
+  onConsumeSoloPlay?: () => boolean;
   onExitToLobby: () => void;
   onAwardCoins: (coins: number) => void;
 }
 
-function DiceFace({ value, rolling }: { value: number | null; rolling: boolean }) {
+function DiceFace({
+  value,
+  rolling,
+  landedHold,
+}: {
+  value: number | null;
+  rolling: boolean;
+  landedHold: boolean;
+}) {
   const { t } = useTranslation();
   const face = value ?? 1;
   // Pip positions on a 3x3 grid (indices 0..8)
@@ -43,8 +61,12 @@ function DiceFace({ value, rolling }: { value: number | null; rolling: boolean }
 
   return (
     <div
-      className={`w-12 h-12 rounded-xl bg-white border-2 border-[#008069]/35 shadow-sm grid grid-cols-3 grid-rows-3 p-1.5 gap-0.5 transition-transform duration-150 ${
-        rolling ? 'animate-bounce scale-105 ring-2 ring-[#25D366]/50' : ''
+      className={`w-12 h-12 rounded-xl bg-white border-2 shadow-sm grid grid-cols-3 grid-rows-3 p-1.5 gap-0.5 transition-all duration-200 ${
+        rolling
+          ? 'border-[#25D366] animate-bounce scale-105 rotate-3 ring-2 ring-[#25D366]/45'
+          : landedHold
+            ? 'border-[#008069] scale-110 ring-2 ring-[#008069]/55 shadow-md'
+            : 'border-[#008069]/35'
       }`}
       aria-label={value ? t.slDiceAriaVal.replace('{n}', String(value)) : t.slDiceAriaReady}
     >
@@ -63,51 +85,227 @@ function DiceFace({ value, rolling }: { value: number | null; rolling: boolean }
   );
 }
 
+function SnakesBoardBackdrop({
+  timeOfDay,
+  theme,
+}: {
+  timeOfDay: PetTimeOfDay;
+  theme: SnakesDailyTheme;
+}) {
+  const skyStops =
+    timeOfDay === 'morning'
+      ? ['#FDE68A', '#E0F2FE']
+      : timeOfDay === 'day'
+        ? ['#7DD3FC', '#F0F9FF']
+        : timeOfDay === 'sunset'
+          ? ['#FB923C', '#FDE68A']
+          : ['#0F172A', '#1E293B'];
+
+  const isNight = timeOfDay === 'night';
+
+  return (
+    <svg
+      viewBox="0 0 1000 1000"
+      preserveAspectRatio="none"
+      className="pointer-events-none absolute inset-0 w-full h-full"
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id={`sl-sky-${timeOfDay}-${theme.id}`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={skyStops[0]} />
+          <stop offset="100%" stopColor={skyStops[1]} />
+        </linearGradient>
+      </defs>
+
+      <rect width="1000" height="1000" fill={`url(#sl-sky-${timeOfDay}-${theme.id})`} />
+
+      {/* Sun / Moon & Sky Accents */}
+      {timeOfDay === 'morning' && (
+        <g opacity="0.72">
+          <circle cx="820" cy="175" r="78" fill="#FBBF24" />
+          <circle cx="820" cy="175" r="112" fill="#FDE68A" opacity="0.38" />
+          <ellipse cx="240" cy="170" rx="115" ry="34" fill="#FFFFFF" opacity="0.65" />
+          <ellipse cx="480" cy="240" rx="85" ry="26" fill="#FFFFFF" opacity="0.52" />
+        </g>
+      )}
+      {timeOfDay === 'day' && (
+        <g opacity="0.75">
+          <circle cx="210" cy="160" r="68" fill="#FACC15" />
+          <circle cx="210" cy="160" r="98" fill="#FEF08A" opacity="0.35" />
+          <ellipse cx="640" cy="165" rx="135" ry="38" fill="#FFFFFF" opacity="0.72" />
+          <ellipse cx="745" cy="215" rx="90" ry="28" fill="#FFFFFF" opacity="0.58" />
+        </g>
+      )}
+      {timeOfDay === 'sunset' && (
+        <g opacity="0.78">
+          <circle cx="500" cy="430" r="120" fill="#F59E0B" opacity="0.65" />
+          <circle cx="500" cy="430" r="165" fill="#FDBA74" opacity="0.28" />
+          <ellipse cx="220" cy="220" rx="125" ry="30" fill="#FED7AA" opacity="0.5" />
+          <ellipse cx="810" cy="250" rx="105" ry="26" fill="#FECACA" opacity="0.45" />
+        </g>
+      )}
+      {isNight && (
+        <g>
+          <circle cx="805" cy="175" r="56" fill="#F8FAFC" opacity="0.92" />
+          <circle cx="826" cy="164" r="48" fill="#0F172A" />
+          {[
+            [130, 120, 4],
+            [270, 210, 3],
+            [390, 95, 5],
+            [520, 165, 3.5],
+            [640, 115, 4.5],
+            [185, 315, 3],
+            [450, 290, 4],
+            [700, 285, 3],
+            [905, 320, 4],
+          ].map(([sx, sy, sr], idx) => (
+            <circle key={idx} cx={sx} cy={sy} r={sr} fill="#F8FAFC" opacity="0.75" />
+          ))}
+        </g>
+      )}
+
+      {/* Daily Rotating Horizon Hills */}
+      <path
+        d="M 0 650 Q 260 520 530 640 T 1000 590 L 1000 1000 L 0 1000 Z"
+        fill={isNight ? '#1E293B' : theme.hillBackHex}
+        opacity={isNight ? 0.85 : 0.42}
+      />
+      <path
+        d="M 0 770 Q 310 660 640 770 T 1000 725 L 1000 1000 L 0 1000 Z"
+        fill={isNight ? '#0F172A' : theme.hillFrontHex}
+        opacity={isNight ? 0.92 : 0.36}
+      />
+
+      {/* Daily Scenic Silhouette Motif */}
+      {theme.id === 'lagoon' && (
+        <path
+          d="M 0 855 Q 125 830 250 855 T 500 855 T 750 855 T 1000 855 L 1000 1000 L 0 1000 Z"
+          fill={isNight ? '#1E3A5F' : '#38BDF8'}
+          opacity="0.32"
+        />
+      )}
+      {theme.id === 'sakura' && (
+        <g opacity={isNight ? 0.38 : 0.55} fill="#F472B6">
+          <circle cx="145" cy="640" r="46" />
+          <circle cx="195" cy="615" r="38" />
+          <circle cx="855" cy="675" r="52" />
+          <circle cx="800" cy="650" r="36" />
+        </g>
+      )}
+      {theme.id === 'bamboo' && (
+        <g opacity={isNight ? 0.32 : 0.42} stroke={theme.accentHex} strokeWidth="14" strokeLinecap="round">
+          <line x1="95" y1="980" x2="105" y2="590" />
+          <line x1="138" y1="980" x2="132" y2="635" />
+          <line x1="895" y1="980" x2="885" y2="600" />
+        </g>
+      )}
+      {theme.id === 'alpine' && (
+        <g opacity={isNight ? 0.4 : 0.5}>
+          <polygon points="90,740 240,515 390,740" fill="#94A3B8" />
+          <polygon points="200,575 240,515 280,575 256,563 240,578 224,563" fill="#FFFFFF" />
+          <polygon points="620,760 790,505 960,760" fill="#64748B" />
+          <polygon points="742,576 790,505 838,576 808,562 790,580 772,562" fill="#FFFFFF" />
+        </g>
+      )}
+      {theme.id === 'canyon' && (
+        <g opacity={isNight ? 0.36 : 0.42} fill="#D97706">
+          <path d="M 40 810 L 95 620 L 210 620 L 265 810 Z" />
+          <path d="M 730 830 L 795 645 L 910 645 L 970 830 Z" />
+        </g>
+      )}
+    </svg>
+  );
+}
+
 function SnakesAndLaddersBoardSvg({
   pos1,
   pos2,
   p1Label,
   p2Label,
+  activeSteppingActor,
+  stepTransitionMs,
+  timeOfDay,
+  dailyTheme,
 }: {
   pos1: number;
   pos2: number;
   p1Label: string;
   p2Label: string;
+  activeSteppingActor: 'p1' | 'p2' | null;
+  stepTransitionMs: number;
+  timeOfDay: PetTimeOfDay;
+  dailyTheme: SnakesDailyTheme;
 }) {
   const p1Coord = getCellCoord(pos1);
   const p2Coord = getCellCoord(pos2);
   const sameCell = pos1 === pos2;
+  const isNight = timeOfDay === 'night';
 
   return (
-    <div className="relative w-full max-w-[390px] mx-auto aspect-square rounded-2xl overflow-hidden border-2 border-[#008069]/30 shadow-sm bg-[#F8FAFB] select-none">
+    <div
+      className={`relative w-full max-w-[390px] mx-auto aspect-square rounded-2xl overflow-hidden border-2 shadow-sm select-none ${
+        isNight ? 'border-indigo-400/40 bg-[#0F172A]' : 'border-[#008069]/30 bg-[#F8FAFB]'
+      }`}
+    >
+      {/* Dynamic Time-of-Day & Daily Theme Backdrop */}
+      <SnakesBoardBackdrop timeOfDay={timeOfDay} theme={dailyTheme} />
+
       {/* 10x10 CSS Grid Cells */}
-      <div className="grid grid-cols-10 grid-rows-10 w-full h-full">
+      <div className="relative z-10 grid grid-cols-10 grid-rows-10 w-full h-full">
         {BOARD_CELLS_GRID.map((cell) => {
           const jump = JUMP_BY_START[cell.cell];
           const isFinish = cell.cell === 100;
           const isStart = cell.cell === 1;
           const isCheckerAlt = (cell.row + cell.col) % 2 === 1;
 
-          let bgClass = isCheckerAlt ? 'bg-[#ECF6F2]' : 'bg-white';
-          if (isFinish) bgClass = 'bg-amber-100';
-          else if (isStart) bgClass = 'bg-[#D9FDD3]';
-          else if (jump?.type === 'ladder') bgClass = 'bg-emerald-50';
-          else if (jump?.type === 'snake') bgClass = 'bg-rose-50/90';
+          let customBgStyle: React.CSSProperties | undefined;
+          let bgClass = isNight
+            ? isCheckerAlt
+              ? 'bg-[#1E293B]/74'
+              : 'bg-[#0F172A]/78'
+            : isCheckerAlt
+              ? ''
+              : 'bg-white/76';
+
+          if (!isNight && isCheckerAlt && !isFinish && !isStart && !jump) {
+            customBgStyle = { backgroundColor: dailyTheme.tileAltBg };
+          }
+
+          if (isFinish) {
+            bgClass = isNight ? 'bg-amber-900/80' : 'bg-amber-100/90';
+          } else if (isStart) {
+            bgClass = isNight ? 'bg-emerald-900/80' : 'bg-[#D9FDD3]/88';
+          } else if (jump?.type === 'ladder') {
+            bgClass = isNight ? 'bg-emerald-950/76' : 'bg-emerald-50/82';
+          } else if (jump?.type === 'snake') {
+            bgClass = isNight ? 'bg-rose-950/76' : 'bg-rose-50/84';
+          }
 
           return (
             <div
               key={cell.cell}
-              className={`relative border-[0.5px] border-[#D8E3DF] flex flex-col items-start justify-between p-[2px] sm:p-1 ${bgClass}`}
+              style={customBgStyle}
+              className={`relative border-[0.5px] ${
+                isNight ? 'border-slate-700/75' : 'border-[#D8E3DF]/85'
+              } flex flex-col items-start justify-between p-[2px] sm:p-1 ${bgClass}`}
             >
               <span
                 className={`text-[8px] sm:text-[9px] font-bold leading-none tabular-nums ${
                   isFinish
-                    ? 'text-amber-800'
+                    ? isNight
+                      ? 'text-amber-200'
+                      : 'text-amber-800'
                     : jump?.type === 'ladder'
-                      ? 'text-emerald-700'
+                      ? isNight
+                        ? 'text-emerald-300'
+                        : 'text-emerald-700'
                       : jump?.type === 'snake'
-                        ? 'text-rose-700'
-                        : 'text-[#54656F]'
+                        ? isNight
+                          ? 'text-rose-300'
+                          : 'text-rose-700'
+                        : isNight
+                          ? 'text-slate-100'
+                          : 'text-[#3B4A54]'
                 }`}
               >
                 {cell.cell}
@@ -119,12 +317,20 @@ function SnakesAndLaddersBoardSvg({
                 </span>
               )}
               {jump?.type === 'ladder' && (
-                <span className="self-end text-[7px] font-extrabold text-emerald-700 leading-none">
+                <span
+                  className={`self-end text-[7px] font-extrabold leading-none ${
+                    isNight ? 'text-emerald-300' : 'text-emerald-700'
+                  }`}
+                >
                   ↑{jump.to}
                 </span>
               )}
               {jump?.type === 'snake' && (
-                <span className="self-end text-[7px] font-extrabold text-rose-600 leading-none">
+                <span
+                  className={`self-end text-[7px] font-extrabold leading-none ${
+                    isNight ? 'text-rose-300' : 'text-rose-600'
+                  }`}
+                >
                   ↓{jump.to}
                 </span>
               )}
@@ -136,7 +342,7 @@ function SnakesAndLaddersBoardSvg({
       {/* SVG Overlay: Tangga (Ladders), Ular (Snakes), dan Bidak Pemain */}
       <svg
         viewBox="0 0 1000 1000"
-        className="pointer-events-none absolute inset-0 w-full h-full"
+        className="pointer-events-none absolute inset-0 z-20 w-full h-full"
         aria-hidden="true"
       >
         {/* Render Tangga (Ladders) */}
@@ -151,14 +357,13 @@ function SnakesAndLaddersBoardSvg({
           const steps = Math.max(4, Math.floor(len / 55));
 
           return (
-            <g key={`ladder-${ladder.from}-${ladder.to}`} opacity="0.88">
-              {/* Dua tiang tangga */}
+            <g key={`ladder-${ladder.from}-${ladder.to}`} opacity={isNight ? '0.92' : '0.88'}>
               <line
                 x1={start.cx + nx}
                 y1={start.cy + ny}
                 x2={end.cx + nx}
                 y2={end.cy + ny}
-                stroke="#0D9488"
+                stroke={isNight ? '#34D399' : '#0D9488'}
                 strokeWidth="7"
                 strokeLinecap="round"
               />
@@ -167,11 +372,10 @@ function SnakesAndLaddersBoardSvg({
                 y1={start.cy - ny}
                 x2={end.cx - nx}
                 y2={end.cy - ny}
-                stroke="#0D9488"
+                stroke={isNight ? '#34D399' : '#0D9488'}
                 strokeWidth="7"
                 strokeLinecap="round"
               />
-              {/* Anak tangga */}
               {Array.from({ length: steps - 1 }).map((_, idx) => {
                 const t = (idx + 1) / steps;
                 const rx = start.cx + dx * t;
@@ -183,7 +387,7 @@ function SnakesAndLaddersBoardSvg({
                     y1={ry + ny}
                     x2={rx - nx}
                     y2={ry - ny}
-                    stroke="#14B8A6"
+                    stroke={isNight ? '#6EE7B7' : '#14B8A6'}
                     strokeWidth="5.5"
                     strokeLinecap="round"
                   />
@@ -207,17 +411,15 @@ function SnakesAndLaddersBoardSvg({
 
           const c1x = (head.cx + midX) / 2 + perpX;
           const c1y = (head.cy + midY) / 2 + perpY;
-          const c2x = (midX + tail.cx) / 2 - perpX;
-          const c2y = (midY + tail.cy) / 2 - perpY;
 
           const pathD = `M ${head.cx} ${head.cy} Q ${c1x} ${c1y}, ${midX} ${midY} T ${tail.cx} ${tail.cy}`;
 
           return (
-            <g key={`snake-${snake.from}-${snake.to}`} opacity="0.88">
+            <g key={`snake-${snake.from}-${snake.to}`} opacity={isNight ? '0.92' : '0.88'}>
               <path
                 d={pathD}
                 fill="none"
-                stroke="#E11D48"
+                stroke={isNight ? '#FB7185' : '#E11D48'}
                 strokeWidth="12"
                 strokeLinecap="round"
               />
@@ -229,8 +431,7 @@ function SnakesAndLaddersBoardSvg({
                 strokeDasharray="12 14"
                 strokeLinecap="round"
               />
-              {/* Kepala Ular di kotak asal */}
-              <circle cx={head.cx} cy={head.cy} r="16" fill="#BE123C" />
+              <circle cx={head.cx} cy={head.cy} r="16" fill={isNight ? '#F43F5E' : '#BE123C'} />
               <circle cx={head.cx - 5} cy={head.cy - 4} r="3" fill="#FFFFFF" />
               <circle cx={head.cx + 5} cy={head.cy - 4} r="3" fill="#FFFFFF" />
             </g>
@@ -240,16 +441,13 @@ function SnakesAndLaddersBoardSvg({
         {/* Bidak Pemain 1 (Hijau SSM) */}
         <g
           style={{
-            transform: `translate(${p1Coord.cx + (sameCell ? -18 : 0)}px, ${p1Coord.cy}px)`,
-            transition: 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)',
+            transform: `translate(${p1Coord.cx + (sameCell ? -18 : 0)}px, ${p1Coord.cy}px) scale(${
+              activeSteppingActor === 'p1' ? 1.15 : 1
+            })`,
+            transition: `transform ${stepTransitionMs}ms cubic-bezier(0.22, 1, 0.36, 1)`,
           }}
         >
-          <circle
-            r="26"
-            fill="#008069"
-            stroke="#FFFFFF"
-            strokeWidth="5"
-          />
+          <circle r="26" fill="#008069" stroke="#FFFFFF" strokeWidth="5" />
           <text
             y="8"
             textAnchor="middle"
@@ -265,16 +463,13 @@ function SnakesAndLaddersBoardSvg({
         {/* Bidak Pemain 2 / Bot (Oranye/Amber) */}
         <g
           style={{
-            transform: `translate(${p2Coord.cx + (sameCell ? 18 : 0)}px, ${p2Coord.cy}px)`,
-            transition: 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)',
+            transform: `translate(${p2Coord.cx + (sameCell ? 18 : 0)}px, ${p2Coord.cy}px) scale(${
+              activeSteppingActor === 'p2' ? 1.15 : 1
+            })`,
+            transition: `transform ${stepTransitionMs}ms cubic-bezier(0.22, 1, 0.36, 1)`,
           }}
         >
-          <circle
-            r="26"
-            fill="#D97706"
-            stroke="#FFFFFF"
-            strokeWidth="5"
-          />
+          <circle r="26" fill="#D97706" stroke="#FFFFFF" strokeWidth="5" />
           <text
             y="8"
             textAnchor="middle"
@@ -302,35 +497,210 @@ type SoloSlLog =
       bounced: boolean;
       jumpType?: 'ladder' | 'snake';
       finalCell: number;
+      bumpedVictim?: 'player' | 'bot' | null;
     };
 
 export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
   currentUser,
   isSoundEnabled,
   multiGame,
+  remainingSoloPlays = DAILY_SL_BOT_LIMIT,
+  maxSoloPlays = DAILY_SL_BOT_LIMIT,
+  onConsumeSoloPlay,
   onExitToLobby,
   onAwardCoins,
 }) => {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
+
+  // Dynamic time-of-day + daily background clock
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const currentDate = useMemo(() => new Date(nowMs), [nowMs]);
+  const timeInfo = useMemo(
+    () => getPetTimeOfDayInfo(currentDate, language),
+    [currentDate, language]
+  );
+  const dailyTheme = useMemo(() => getDailySnakesTheme(currentDate), [currentDate]);
+  const dailyThemeLabel = language === 'en' ? dailyTheme.nameEn : dailyTheme.nameId;
+
   // Solo vs Bot state
   const [soloPosPlayer, setSoloPosPlayer] = useState(1);
   const [soloPosBot, setSoloPosBot] = useState(1);
+  const soloPosPlayerRef = useRef(soloPosPlayer);
+  soloPosPlayerRef.current = soloPosPlayer;
+  const soloPosBotRef = useRef(soloPosBot);
+  soloPosBotRef.current = soloPosBot;
+
   const [soloTurn, setSoloTurn] = useState<'player' | 'bot'>('player');
   const [soloWinner, setSoloWinner] = useState<'player' | 'bot' | null>(null);
   const [soloLastDice, setSoloLastDice] = useState<number | null>(null);
   const [soloLogState, setSoloLogState] = useState<SoloSlLog>({ kind: 'start' });
+
+  // Dice roll & step-by-step animation shared state
   const [isRolling, setIsRolling] = useState(false);
+  const [rollingFace, setRollingFace] = useState<number | null>(null);
+  const [diceLandedHold, setDiceLandedHold] = useState(false);
+  const [isAnimatingMove, setIsAnimatingMove] = useState(false);
+  const [activeSteppingActor, setActiveSteppingActor] = useState<'p1' | 'p2' | null>(null);
+  const [stepTransitionMs, setStepTransitionMs] = useState(190);
   const [submittingMulti, setSubmittingMulti] = useState(false);
+
+  // Visual positions for multiplayer step-by-step playback
+  const [multiVisualPos1, setMultiVisualPos1] = useState<number>(multiGame?.slPos1 ?? 1);
+  const [multiVisualPos2, setMultiVisualPos2] = useState<number>(multiGame?.slPos2 ?? 1);
+  const [multiVisualDice, setMultiVisualDice] = useState<number | null>(
+    multiGame?.slLastDice ?? null
+  );
 
   const soloAwardedRef = useRef(false);
   const multiAwardedSeqRef = useRef<string | null>(null);
   const prevMultiSeqRef = useRef<number | null>(null);
+  const prevMultiPositionsRef = useRef<{ pos1: number; pos2: number }>({
+    pos1: multiGame?.slPos1 ?? 1,
+    pos2: multiGame?.slPos2 ?? 1,
+  });
+  const localAnimatedSeqRef = useRef<number | null>(null);
+  const isSoundEnabledRef = useRef(isSoundEnabled);
+  isSoundEnabledRef.current = isSoundEnabled;
+
+  // Clean timer tracking & cancellation session
+  const animSessionRef = useRef(0);
+  const timeoutsRef = useRef<number[]>([]);
+
+  const clearAllAnimations = () => {
+    animSessionRef.current += 1;
+    timeoutsRef.current.forEach((id) => window.clearTimeout(id));
+    timeoutsRef.current = [];
+  };
+
+  const waitStep = (ms: number, session: number): Promise<boolean> => {
+    return new Promise((resolve) => {
+      if (animSessionRef.current !== session) {
+        resolve(false);
+        return;
+      }
+      const id = window.setTimeout(() => {
+        timeoutsRef.current = timeoutsRef.current.filter((tId) => tId !== id);
+        resolve(animSessionRef.current === session);
+      }, ms);
+      timeoutsRef.current.push(id);
+    });
+  };
+
+  useEffect(() => {
+    return () => {
+      clearAllAnimations();
+    };
+  }, []);
+
+  // Multi-step dice roll visual + hold pause before movement
+  const runDiceRollWithHold = async (
+    finalDice: number,
+    soundTone: 'moveX' | 'moveO',
+    onSetFinalDice: (dice: number) => void,
+    session: number
+  ): Promise<boolean> => {
+    setIsRolling(true);
+    setDiceLandedHold(false);
+    if (isSoundEnabledRef.current) playGameTone(soundTone);
+
+    let lastPreview = finalDice;
+    for (let i = 0; i < 7; i++) {
+      let nextFace = ((lastPreview % 6) + 1 + Math.floor(Math.random() * 4)) % 6 + 1;
+      if (nextFace === lastPreview) nextFace = (lastPreview % 6) + 1;
+      lastPreview = nextFace;
+      setRollingFace(nextFace);
+      if (!(await waitStep(95, session))) return false;
+    }
+
+    setRollingFace(null);
+    onSetFinalDice(finalDice);
+    setIsRolling(false);
+    setDiceLandedHold(true);
+    if (isSoundEnabledRef.current) playGameTone('move');
+
+    // Clear pause on stopped dice face so user clearly sees the rolled number
+    if (!(await waitStep(520, session))) return false;
+    setDiceLandedHold(false);
+    return true;
+  };
+
+  // Step-by-step cell hopping -> optional ladder/snake slide -> optional kick opponent back to 1
+  const runStepByStepMove = async ({
+    actorSide,
+    steps,
+    jump,
+    finalCell,
+    otherPos,
+    setActorPos,
+    setOtherPos,
+    session,
+  }: {
+    actorSide: 'p1' | 'p2';
+    steps: number[];
+    jump: { from: number; to: number; type: 'ladder' | 'snake' } | null;
+    finalCell: number;
+    otherPos: number;
+    setActorPos: React.Dispatch<React.SetStateAction<number>>;
+    setOtherPos: React.Dispatch<React.SetStateAction<number>>;
+    session: number;
+  }): Promise<{ completed: boolean; bumped: boolean }> => {
+    setIsAnimatingMove(true);
+    setActiveSteppingActor(actorSide);
+    setStepTransitionMs(185);
+
+    for (const stepCell of steps) {
+      setActorPos(stepCell);
+      if (isSoundEnabledRef.current) playGameTone('move');
+      if (!(await waitStep(210, session))) {
+        return { completed: false, bumped: false };
+      }
+    }
+
+    if (jump) {
+      if (!(await waitStep(220, session))) {
+        return { completed: false, bumped: false };
+      }
+      setStepTransitionMs(420);
+      if (isSoundEnabledRef.current) {
+        playGameTone(jump.type === 'ladder' ? 'match' : 'mismatch');
+      }
+      setActorPos(finalCell);
+      if (!(await waitStep(440, session))) {
+        return { completed: false, bumped: false };
+      }
+    } else {
+      if (!(await waitStep(170, session))) {
+        return { completed: false, bumped: false };
+      }
+    }
+
+    const bumped = finalCell > 1 && finalCell < 100 && finalCell === otherPos;
+    if (bumped) {
+      setStepTransitionMs(360);
+      if (isSoundEnabledRef.current) playGameTone('mismatch');
+      setOtherPos(1);
+      if (!(await waitStep(320, session))) {
+        return { completed: false, bumped: false };
+      }
+    }
+
+    setActiveSteppingActor(null);
+    setStepTransitionMs(190);
+    setIsAnimatingMove(false);
+    return { completed: true, bumped };
+  };
 
   const soloLogText = useMemo(() => {
     if (soloLogState.kind === 'start') {
       return t.slStartHint;
     }
     const actorName = soloLogState.actor === 'player' ? t.youLabel : 'Bot';
+    const victimName = soloLogState.bumpedVictim === 'bot' ? 'Bot' : t.youLabel;
     let desc = t.slRolledDice
       .replace('{actor}', actorName)
       .replace('{dice}', String(soloLogState.dice))
@@ -344,141 +714,225 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
     } else if (soloLogState.jumpType === 'snake') {
       desc += t.slBittenSnake.replace('{n}', String(soloLogState.finalCell));
     }
+    if (soloLogState.bumpedVictim) {
+      desc += t.slBumpedOther.replace('{victim}', victimName);
+    }
     return desc;
   }, [soloLogState, t]);
 
-  // Reset solo state when mounting solo mode
+  // Reset solo state for rematch (respects 10x/day limit)
   const resetSoloMatch = () => {
+    if (onConsumeSoloPlay && !onConsumeSoloPlay()) {
+      return;
+    }
+    clearAllAnimations();
     unlockGameAudio();
     setSoloPosPlayer(1);
     setSoloPosBot(1);
     setSoloTurn('player');
     setSoloWinner(null);
     setSoloLastDice(null);
+    setRollingFace(null);
+    setDiceLandedHold(false);
     setSoloLogState({ kind: 'start' });
     setIsRolling(false);
+    setIsAnimatingMove(false);
+    setActiveSteppingActor(null);
     soloAwardedRef.current = false;
   };
 
-  // Bot automatic turn in Solo mode
+  // Bot automatic turn in Solo mode (with roll cycle, landed hold, step-by-step & bump rule)
   useEffect(() => {
     if (multiGame) return;
-    if (soloWinner !== null || soloTurn !== 'bot' || isRolling) return;
+    if (soloWinner !== null || soloTurn !== 'bot' || isRolling || isAnimatingMove) return;
 
-    const timer = window.setTimeout(() => {
-      setIsRolling(true);
-      if (isSoundEnabled) playGameTone('moveO');
+    const session = ++animSessionRef.current;
+    void (async () => {
+      if (!(await waitStep(520, session))) return;
+      const dice = rollDiceValue();
+      const rolledOk = await runDiceRollWithHold(dice, 'moveO', setSoloLastDice, session);
+      if (!rolledOk) return;
 
-      window.setTimeout(() => {
-        const dice = rollDiceValue();
-        setSoloLastDice(dice);
-        setIsRolling(false);
+      const prevBot = soloPosBotRef.current;
+      const playerPos = soloPosPlayerRef.current;
+      const res = computeSnakesAndLaddersMove(prevBot, dice);
 
-        setSoloPosBot((prevBot) => {
-          const res = computeSnakesAndLaddersMove(prevBot, dice);
-          if (res.jump?.type === 'ladder') {
-            if (isSoundEnabled) playGameTone('match');
-          } else if (res.jump?.type === 'snake') {
-            if (isSoundEnabled) playGameTone('mismatch');
-          }
+      const moveOutcome = await runStepByStepMove({
+        actorSide: 'p2',
+        steps: res.steps,
+        jump: res.jump,
+        finalCell: res.finalCell,
+        otherPos: playerPos,
+        setActorPos: setSoloPosBot,
+        setOtherPos: setSoloPosPlayer,
+        session,
+      });
+      if (!moveOutcome.completed) return;
 
-          setSoloLogState({
-            kind: 'move',
-            actor: 'bot',
-            dice,
-            from: prevBot,
-            landed: res.landedCell,
-            bounced: res.bounced,
-            jumpType: res.jump?.type,
-            finalCell: res.finalCell,
-          });
+      setSoloLogState({
+        kind: 'move',
+        actor: 'bot',
+        dice,
+        from: prevBot,
+        landed: res.landedCell,
+        bounced: res.bounced,
+        jumpType: res.jump?.type,
+        finalCell: res.finalCell,
+        bumpedVictim: moveOutcome.bumped ? 'player' : null,
+      });
 
-          if (res.won) {
-            setSoloWinner('bot');
-            if (isSoundEnabled) playGameTone('lose');
-          } else {
-            setSoloTurn('player');
-          }
-          return res.finalCell;
-        });
-      }, 420);
-    }, 650);
+      if (res.won) {
+        setSoloWinner('bot');
+        if (isSoundEnabledRef.current) playGameTone('lose');
+      } else {
+        setSoloTurn('player');
+      }
+    })();
 
-    return () => window.clearTimeout(timer);
-  }, [multiGame, soloWinner, soloTurn, isRolling, isSoundEnabled]);
+    return () => {
+      clearAllAnimations();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [multiGame, soloWinner, soloTurn]);
 
-  // Multiplayer SFX & Reward observer
+  // Multiplayer SFX, Step-by-Step Remote Playback & Reward observer
   useEffect(() => {
     if (!multiGame || multiGame.gameType !== 'snakesladders') {
       prevMultiSeqRef.current = null;
       multiAwardedSeqRef.current = null;
+      localAnimatedSeqRef.current = null;
       return;
     }
 
+    const pos1 = multiGame.slPos1 ?? 1;
+    const pos2 = multiGame.slPos2 ?? 1;
     const seq = multiGame.slMoveSeq ?? 0;
-    if (
-      prevMultiSeqRef.current !== null &&
-      seq > prevMultiSeqRef.current &&
-      isSoundEnabled
-    ) {
-      playGameTone(
-        multiGame.slLastRollerUid === multiGame.fromUid ? 'moveX' : 'moveO'
-      );
+
+    if (prevMultiSeqRef.current === null || seq === 0) {
+      if (prevMultiSeqRef.current !== null && seq === 0) {
+        clearAllAnimations();
+        setIsRolling(false);
+        setDiceLandedHold(false);
+        setIsAnimatingMove(false);
+        setActiveSteppingActor(null);
+      }
+      prevMultiSeqRef.current = seq;
+      prevMultiPositionsRef.current = { pos1, pos2 };
+      setMultiVisualPos1(pos1);
+      setMultiVisualPos2(pos2);
+      setMultiVisualDice(multiGame.slLastDice ?? null);
+    } else if (seq > prevMultiSeqRef.current) {
+      const prevPositions = prevMultiPositionsRef.current;
+      prevMultiSeqRef.current = seq;
+      prevMultiPositionsRef.current = { pos1, pos2 };
+
+      if (localAnimatedSeqRef.current === seq) {
+        localAnimatedSeqRef.current = null;
+        setMultiVisualPos1(pos1);
+        setMultiVisualPos2(pos2);
+        setMultiVisualDice(multiGame.slLastDice ?? null);
+      } else {
+        const rollerIsP1 = multiGame.slLastRollerUid === multiGame.fromUid;
+        const startPos = rollerIsP1 ? prevPositions.pos1 : prevPositions.pos2;
+        const otherPrevPos = rollerIsP1 ? prevPositions.pos2 : prevPositions.pos1;
+        const remoteDice = multiGame.slLastDice ?? 1;
+        const res = computeSnakesAndLaddersMove(startPos, remoteDice);
+        const session = ++animSessionRef.current;
+
+        void (async () => {
+          const rolledOk = await runDiceRollWithHold(
+            remoteDice,
+            rollerIsP1 ? 'moveX' : 'moveO',
+            setMultiVisualDice,
+            session
+          );
+          if (!rolledOk) return;
+          const moveOutcome = await runStepByStepMove({
+            actorSide: rollerIsP1 ? 'p1' : 'p2',
+            steps: res.steps,
+            jump: res.jump,
+            finalCell: res.finalCell,
+            otherPos: otherPrevPos,
+            setActorPos: rollerIsP1 ? setMultiVisualPos1 : setMultiVisualPos2,
+            setOtherPos: rollerIsP1 ? setMultiVisualPos2 : setMultiVisualPos1,
+            session,
+          });
+          if (!moveOutcome.completed) return;
+          setMultiVisualPos1(pos1);
+          setMultiVisualPos2(pos2);
+        })();
+      }
     }
-    prevMultiSeqRef.current = seq;
 
     if (multiGame.winner && multiGame.status !== 'finished') {
       const awardKey = `${multiGame.id}:${seq}:${multiGame.winner}`;
       if (multiAwardedSeqRef.current !== awardKey) {
         multiAwardedSeqRef.current = awardKey;
         if (multiGame.winner === currentUser.uid) {
-          if (isSoundEnabled) playGameTone('win');
+          if (isSoundEnabledRef.current) playGameTone('win');
           onAwardCoins(30);
         } else {
-          if (isSoundEnabled) playGameTone('lose');
+          if (isSoundEnabledRef.current) playGameTone('lose');
         }
       }
     }
-  }, [multiGame, currentUser.uid, isSoundEnabled, onAwardCoins]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [multiGame, currentUser.uid, onAwardCoins]);
 
   // Handle Player Roll (Solo Mode)
   const handleSoloRoll = () => {
-    if (multiGame || soloWinner !== null || soloTurn !== 'player' || isRolling) return;
+    if (
+      multiGame ||
+      soloWinner !== null ||
+      soloTurn !== 'player' ||
+      isRolling ||
+      isAnimatingMove
+    ) {
+      return;
+    }
+
     unlockGameAudio();
     if (isSoundEnabled) {
       startGameBgm();
-      playGameTone('moveX');
     }
 
-    setIsRolling(true);
-    window.setTimeout(() => {
-      const dice = rollDiceValue();
-      setSoloLastDice(dice);
-      setIsRolling(false);
+    const session = ++animSessionRef.current;
+    const startPlayer = soloPosPlayerRef.current;
+    const currentBot = soloPosBotRef.current;
+    const dice = rollDiceValue();
 
-      const res = computeSnakesAndLaddersMove(soloPosPlayer, dice);
-      setSoloPosPlayer(res.finalCell);
+    void (async () => {
+      const rolledOk = await runDiceRollWithHold(dice, 'moveX', setSoloLastDice, session);
+      if (!rolledOk) return;
 
-      if (res.jump?.type === 'ladder') {
-        if (isSoundEnabled) playGameTone('match');
-      } else if (res.jump?.type === 'snake') {
-        if (isSoundEnabled) playGameTone('mismatch');
-      }
+      const res = computeSnakesAndLaddersMove(startPlayer, dice);
+      const moveOutcome = await runStepByStepMove({
+        actorSide: 'p1',
+        steps: res.steps,
+        jump: res.jump,
+        finalCell: res.finalCell,
+        otherPos: currentBot,
+        setActorPos: setSoloPosPlayer,
+        setOtherPos: setSoloPosBot,
+        session,
+      });
+      if (!moveOutcome.completed) return;
 
       setSoloLogState({
         kind: 'move',
         actor: 'player',
         dice,
-        from: soloPosPlayer,
+        from: startPlayer,
         landed: res.landedCell,
         bounced: res.bounced,
         jumpType: res.jump?.type,
         finalCell: res.finalCell,
+        bumpedVictim: moveOutcome.bumped ? 'bot' : null,
       });
 
       if (res.won) {
         setSoloWinner('player');
-        if (isSoundEnabled) playGameTone('win');
+        if (isSoundEnabledRef.current) playGameTone('win');
         if (!soloAwardedRef.current) {
           soloAwardedRef.current = true;
           onAwardCoins(15);
@@ -486,7 +940,7 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
       } else {
         setSoloTurn('bot');
       }
-    }, 360);
+    })();
   };
 
   // Handle Player Roll (Multiplayer Online Friend Mode)
@@ -497,6 +951,7 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
       multiGame.winner !== null ||
       multiGame.turn !== currentUser.uid ||
       isRolling ||
+      isAnimatingMove ||
       submittingMulti
     ) {
       return;
@@ -505,66 +960,93 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
     unlockGameAudio();
     if (isSoundEnabled) {
       startGameBgm();
-      playGameTone('moveX');
     }
 
-    setIsRolling(true);
-    window.setTimeout(async () => {
-      const dice = rollDiceValue();
-      setIsRolling(false);
+    const session = ++animSessionRef.current;
+    const isPlayer1 = multiGame.fromUid === currentUser.uid;
+    const currentPos = isPlayer1 ? multiGame.slPos1 ?? 1 : multiGame.slPos2 ?? 1;
+    const otherPos = isPlayer1 ? multiGame.slPos2 ?? 1 : multiGame.slPos1 ?? 1;
+    const opponentUid = isPlayer1 ? multiGame.toUid : multiGame.fromUid;
+    const myName = isPlayer1 ? multiGame.fromName : multiGame.toName;
+    const opponentName = isPlayer1 ? multiGame.toName : multiGame.fromName;
 
-      const isPlayer1 = multiGame.fromUid === currentUser.uid;
-      const currentPos = isPlayer1
-        ? multiGame.slPos1 ?? 1
-        : multiGame.slPos2 ?? 1;
-      const opponentUid = isPlayer1 ? multiGame.toUid : multiGame.fromUid;
-      const myName = isPlayer1 ? multiGame.fromName : multiGame.toName;
+    const dice = rollDiceValue();
+    const rolledOk = await runDiceRollWithHold(
+      dice,
+      isPlayer1 ? 'moveX' : 'moveO',
+      setMultiVisualDice,
+      session
+    );
+    if (!rolledOk) return;
 
-      const res = computeSnakesAndLaddersMove(currentPos, dice);
-      const nextPos1 = isPlayer1 ? res.finalCell : multiGame.slPos1 ?? 1;
-      const nextPos2 = isPlayer1 ? multiGame.slPos2 ?? 1 : res.finalCell;
+    const res = computeSnakesAndLaddersMove(currentPos, dice);
+    const moveOutcome = await runStepByStepMove({
+      actorSide: isPlayer1 ? 'p1' : 'p2',
+      steps: res.steps,
+      jump: res.jump,
+      finalCell: res.finalCell,
+      otherPos,
+      setActorPos: isPlayer1 ? setMultiVisualPos1 : setMultiVisualPos2,
+      setOtherPos: isPlayer1 ? setMultiVisualPos2 : setMultiVisualPos1,
+      session,
+    });
+    if (!moveOutcome.completed) return;
 
-      let desc = t.slRolledDice
-        .replace('{actor}', myName)
-        .replace('{dice}', String(dice))
-        .replace('{from}', String(currentPos))
-        .replace('{landed}', String(res.landedCell));
-      if (res.bounced) {
-        desc += t.slBouncedTo.replace('{n}', String(res.landedCell));
-      }
-      if (res.jump?.type === 'ladder') {
-        desc += t.slClimbedLadder.replace('{n}', String(res.finalCell));
-      } else if (res.jump?.type === 'snake') {
-        desc += t.slBittenSnake.replace('{n}', String(res.finalCell));
-      }
+    const nextPos1 = isPlayer1
+      ? res.finalCell
+      : moveOutcome.bumped
+        ? 1
+        : otherPos;
+    const nextPos2 = isPlayer1
+      ? moveOutcome.bumped
+        ? 1
+        : otherPos
+      : res.finalCell;
 
-      setSubmittingMulti(true);
-      try {
-        await submitSnakesAndLaddersMove(multiGame.id, {
-          slPos1: nextPos1,
-          slPos2: nextPos2,
-          slLastDice: dice,
-          slLastRollerUid: currentUser.uid,
-          slMoveSeq: (multiGame.slMoveSeq ?? 0) + 1,
-          slLog: desc,
-          turn: res.won ? currentUser.uid : opponentUid,
-          winner: res.won ? currentUser.uid : null,
-        });
-      } finally {
-        setSubmittingMulti(false);
-      }
-    }, 340);
+    let desc = t.slRolledDice
+      .replace('{actor}', myName)
+      .replace('{dice}', String(dice))
+      .replace('{from}', String(currentPos))
+      .replace('{landed}', String(res.landedCell));
+    if (res.bounced) {
+      desc += t.slBouncedTo.replace('{n}', String(res.landedCell));
+    }
+    if (res.jump?.type === 'ladder') {
+      desc += t.slClimbedLadder.replace('{n}', String(res.finalCell));
+    } else if (res.jump?.type === 'snake') {
+      desc += t.slBittenSnake.replace('{n}', String(res.finalCell));
+    }
+    if (moveOutcome.bumped) {
+      desc += t.slBumpedOther.replace('{victim}', opponentName);
+    }
+
+    const nextSeq = (multiGame.slMoveSeq ?? 0) + 1;
+    localAnimatedSeqRef.current = nextSeq;
+    setSubmittingMulti(true);
+    try {
+      await submitSnakesAndLaddersMove(multiGame.id, {
+        slPos1: nextPos1,
+        slPos2: nextPos2,
+        slLastDice: dice,
+        slLastRollerUid: currentUser.uid,
+        slMoveSeq: nextSeq,
+        slLog: desc,
+        turn: res.won ? currentUser.uid : opponentUid,
+        winner: res.won ? currentUser.uid : null,
+      });
+    } finally {
+      setSubmittingMulti(false);
+    }
   };
 
   const handleMultiRematch = async () => {
     if (!multiGame || submittingMulti) return;
+    clearAllAnimations();
     unlockGameAudio();
     setSubmittingMulti(true);
     try {
       const nextStarter =
-        multiGame.winner === multiGame.fromUid
-          ? multiGame.toUid
-          : multiGame.fromUid;
+        multiGame.winner === multiGame.fromUid ? multiGame.toUid : multiGame.fromUid;
       await rematchSnakesAndLaddersGame(multiGame.id, nextStarter);
     } finally {
       setSubmittingMulti(false);
@@ -572,6 +1054,7 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
   };
 
   const handleMultiExit = async () => {
+    clearAllAnimations();
     if (!multiGame) {
       onExitToLobby();
       return;
@@ -590,10 +1073,11 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
   // RENDER MULTIPLAYER ARENA
   if (multiGame) {
     const isPlayer1 = multiGame.fromUid === currentUser.uid;
-    const pos1 = multiGame.slPos1 ?? 1;
-    const pos2 = multiGame.slPos2 ?? 1;
+    const pos1 = multiVisualPos1;
+    const pos2 = multiVisualPos2;
     const opponentName = isPlayer1 ? multiGame.toName : multiGame.fromName;
     const isFinishedByExit = multiGame.status === 'finished';
+    const isBusyAnimating = isRolling || diceLandedHold || isAnimatingMove;
     const isMyTurn =
       multiGame.status === 'playing' &&
       !multiGame.winner &&
@@ -606,6 +1090,8 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
       statusHeadline = t.slMultiYouWon;
     } else if (multiGame.winner) {
       statusHeadline = t.gameOpponentWon.replace('{name}', opponentName);
+    } else if (isAnimatingMove) {
+      statusHeadline = t.slSteppingStatus;
     } else if (isMyTurn) {
       statusHeadline = t.slYourTurnRoll;
     } else {
@@ -613,7 +1099,7 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
     }
 
     return (
-      <div className="p-4 sm:p-5 space-y-3.5 max-h-[84vh] overflow-y-auto ssm-scroll">
+      <div className="p-4 sm:p-5 space-y-3 max-h-[84vh] overflow-y-auto ssm-scroll">
         {/* Players Score Strip */}
         <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 bg-[#F8FAFB] border border-[#E6ECE9] rounded-xl p-2.5">
           <div
@@ -665,21 +1151,26 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
           </div>
         </div>
 
-        {/* Turn / Status Strip */}
-        <div
-          className={`rounded-xl px-3.5 py-2 text-center text-xs sm:text-sm font-semibold border ${
-            isFinishedByExit
-              ? 'bg-[#F0F2F5] border-[#D1D7DB] text-[#54656F]'
-              : multiGame.winner === currentUser.uid
-                ? 'bg-[#D9FDD3] border-[#008069]/30 text-[#005C4B]'
-                : multiGame.winner
-                  ? 'bg-red-50 border-red-200 text-red-700'
-                  : isMyTurn
-                    ? 'bg-[#E7F8F2] border-[#008069]/25 text-[#008069]'
-                    : 'bg-[#F8FAFB] border-[#E6ECE9] text-[#54656F]'
-          }`}
-        >
-          {statusHeadline}
+        {/* Turn / Status Strip + Quiet Scene Subtitle */}
+        <div className="space-y-1.5">
+          <div
+            className={`rounded-xl px-3.5 py-2 text-center text-xs sm:text-sm font-semibold border ${
+              isFinishedByExit
+                ? 'bg-[#F0F2F5] border-[#D1D7DB] text-[#54656F]'
+                : multiGame.winner === currentUser.uid
+                  ? 'bg-[#D9FDD3] border-[#008069]/30 text-[#005C4B]'
+                  : multiGame.winner
+                    ? 'bg-red-50 border-red-200 text-red-700'
+                    : isMyTurn
+                      ? 'bg-[#E7F8F2] border-[#008069]/25 text-[#008069]'
+                      : 'bg-[#F8FAFB] border-[#E6ECE9] text-[#54656F]'
+            }`}
+          >
+            {statusHeadline}
+          </div>
+          <p className="text-[11px] font-medium text-[#54656F] text-center">
+            {timeInfo.badgeText} <span aria-hidden="true">·</span> {dailyThemeLabel}
+          </p>
         </div>
 
         {/* 100-Cell Board */}
@@ -688,6 +1179,10 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
           pos2={pos2}
           p1Label="P1"
           p2Label="P2"
+          activeSteppingActor={activeSteppingActor}
+          stepTransitionMs={stepTransitionMs}
+          timeOfDay={timeInfo.id}
+          dailyTheme={dailyTheme}
         />
 
         {/* Last Move Log */}
@@ -698,27 +1193,33 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
         {/* Dice & Action Controls */}
         {!multiGame.winner && !isFinishedByExit ? (
           <div className="flex items-center justify-between gap-3 bg-[#F8FAFB] border border-[#E6ECE9] rounded-xl p-3">
-            <DiceFace value={multiGame.slLastDice ?? null} rolling={isRolling} />
+            <DiceFace
+              value={rollingFace ?? multiVisualDice}
+              rolling={isRolling}
+              landedHold={diceLandedHold}
+            />
             <button
               type="button"
-              disabled={!isMyTurn || isRolling || submittingMulti}
+              disabled={!isMyTurn || isBusyAnimating || submittingMulti}
               onClick={() => void handleMultiRoll()}
-              className="flex-1 py-3 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] disabled:bg-[#E6ECE9] disabled:text-[#667781] text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:cursor-not-allowed"
+              className="flex-1 py-3 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] disabled:bg-[#E6ECE9] disabled:text-[#667781] text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:cursor-not-allowed whitespace-nowrap"
             >
               <Dices className="w-4 h-4 shrink-0" />
               <span>
                 {isRolling
                   ? t.slRollingDice
-                  : isMyTurn
-                    ? t.diceRoll
-                    : t.gameOpponentTurn.replace('{name}', opponentName)}
+                  : isAnimatingMove
+                    ? t.slSteppingStatus
+                    : isMyTurn
+                      ? t.diceRoll
+                      : t.gameOpponentTurn.replace('{name}', opponentName)}
               </span>
             </button>
             <button
               type="button"
               onClick={() => void handleMultiExit()}
               disabled={submittingMulti}
-              className="py-3 px-3 rounded-xl border border-[#D1D7DB] bg-white hover:bg-[#F0F2F5] text-xs font-semibold text-[#54656F] cursor-pointer"
+              className="py-3 px-3 rounded-xl border border-[#D1D7DB] bg-white hover:bg-[#F0F2F5] text-xs font-semibold text-[#54656F] cursor-pointer whitespace-nowrap"
             >
               {t.exit}
             </button>
@@ -730,7 +1231,7 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
                 type="button"
                 onClick={() => void handleMultiRematch()}
                 disabled={submittingMulti}
-                className="flex-1 py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] disabled:opacity-60 text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                className="flex-1 py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] disabled:opacity-60 text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
               >
                 <RotateCcw className="w-4 h-4 shrink-0" />
                 <span>{t.rematch}</span>
@@ -742,7 +1243,7 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
               disabled={submittingMulti}
               className={`${
                 multiGame.winner && !isFinishedByExit ? 'flex-1' : 'w-full'
-              } py-2.5 px-4 rounded-xl border border-[#D1D7DB] bg-white hover:bg-[#F0F2F5] text-[#111B21] text-xs sm:text-sm font-semibold transition-colors cursor-pointer`}
+              } py-2.5 px-4 rounded-xl border border-[#D1D7DB] bg-white hover:bg-[#F0F2F5] text-[#111B21] text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap`}
             >
               {isFinishedByExit ? t.backToLobby : t.exit}
             </button>
@@ -752,21 +1253,26 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
     );
   }
 
+  const isBusySolo = isRolling || diceLandedHold || isAnimatingMove;
+
   // RENDER SOLO VS BOT ARENA
   return (
-    <div className="p-4 sm:p-5 space-y-3.5 max-h-[84vh] overflow-y-auto ssm-scroll">
+    <div className="p-4 sm:p-5 space-y-3 max-h-[84vh] overflow-y-auto ssm-scroll">
       {/* Top Bar */}
       <div className="flex items-center justify-between gap-2 bg-[#F8FAFB] border border-[#E6ECE9] rounded-xl px-3.5 py-2">
         <button
           type="button"
-          onClick={onExitToLobby}
+          onClick={() => {
+            clearAllAnimations();
+            onExitToLobby();
+          }}
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#54656F] hover:text-[#111B21] cursor-pointer whitespace-nowrap min-h-[34px]"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>{t.lobbyTitle}</span>
         </button>
 
-        <div className="flex items-center gap-3 text-xs font-semibold tabular-nums">
+        <div className="flex items-center gap-2.5 text-xs font-semibold tabular-nums">
           <span className="text-[#008069]">{t.slYouPos.replace('{n}', String(soloPosPlayer))}</span>
           <span className="text-[#8696A0]">·</span>
           <span className="text-[#D97706] inline-flex items-center gap-1">
@@ -775,25 +1281,38 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
         </div>
       </div>
 
-      {/* Status Banner */}
-      <div
-        className={`rounded-xl px-3.5 py-2 text-center text-xs sm:text-sm font-semibold border ${
-          soloWinner === 'player'
-            ? 'bg-[#D9FDD3] border-[#008069]/30 text-[#005C4B]'
+      {/* Status Banner + Quiet Scene Metadata */}
+      <div className="space-y-1.5">
+        <div
+          className={`rounded-xl px-3.5 py-2 text-center text-xs sm:text-sm font-semibold border ${
+            soloWinner === 'player'
+              ? 'bg-[#D9FDD3] border-[#008069]/30 text-[#005C4B]'
+              : soloWinner === 'bot'
+                ? 'bg-red-50 border-red-200 text-red-700'
+                : isAnimatingMove
+                  ? 'bg-[#E7F8F2] border-[#008069]/25 text-[#008069]'
+                  : soloTurn === 'player'
+                    ? 'bg-[#E7F8F2] border-[#008069]/25 text-[#008069]'
+                    : 'bg-[#F8FAFB] border-[#E6ECE9] text-[#54656F]'
+          }`}
+        >
+          {soloWinner === 'player'
+            ? t.slSoloWon
             : soloWinner === 'bot'
-              ? 'bg-red-50 border-red-200 text-red-700'
-              : soloTurn === 'player'
-                ? 'bg-[#E7F8F2] border-[#008069]/25 text-[#008069]'
-                : 'bg-[#F8FAFB] border-[#E6ECE9] text-[#54656F]'
-        }`}
-      >
-        {soloWinner === 'player'
-          ? t.slSoloWon
-          : soloWinner === 'bot'
-            ? t.slSoloBotWon
-            : soloTurn === 'player'
-              ? t.slYourTurnP1
-              : t.slBotTurnBanner}
+              ? t.slSoloBotWon
+              : isAnimatingMove
+                ? t.slSteppingStatus
+                : soloTurn === 'player'
+                  ? t.slYourTurnP1
+                  : t.slBotTurnBanner}
+        </div>
+        <p className="text-[11px] font-medium text-[#54656F] text-center tabular-nums">
+          {timeInfo.badgeText} <span aria-hidden="true">·</span> {dailyThemeLabel}{' '}
+          <span aria-hidden="true">·</span>{' '}
+          {t.slDailyBotQuota
+            .replace('{remaining}', String(remainingSoloPlays))
+            .replace('{max}', String(maxSoloPlays))}
+        </p>
       </div>
 
       {/* 100-Cell Board */}
@@ -802,6 +1321,10 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
         pos2={soloPosBot}
         p1Label="P1"
         p2Label="BOT"
+        activeSteppingActor={activeSteppingActor}
+        stepTransitionMs={stepTransitionMs}
+        timeOfDay={timeInfo.id}
+        dailyTheme={dailyTheme}
       />
 
       {/* Action Log */}
@@ -812,20 +1335,26 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
       {/* Dice & Controls */}
       {soloWinner === null ? (
         <div className="flex items-center justify-between gap-3 bg-[#F8FAFB] border border-[#E6ECE9] rounded-xl p-3">
-          <DiceFace value={soloLastDice} rolling={isRolling} />
+          <DiceFace
+            value={rollingFace ?? soloLastDice}
+            rolling={isRolling}
+            landedHold={diceLandedHold}
+          />
           <button
             type="button"
-            disabled={soloTurn !== 'player' || isRolling}
+            disabled={soloTurn !== 'player' || isBusySolo}
             onClick={handleSoloRoll}
-            className="flex-1 py-3 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] disabled:bg-[#E6ECE9] disabled:text-[#667781] text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:cursor-not-allowed"
+            className="flex-1 py-3 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] disabled:bg-[#E6ECE9] disabled:text-[#667781] text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:cursor-not-allowed whitespace-nowrap"
           >
             <Dices className="w-4 h-4 shrink-0" />
             <span>
               {isRolling
                 ? t.rolling
-                : soloTurn === 'player'
-                  ? t.diceRoll
-                  : t.slBotMoving}
+                : isAnimatingMove || diceLandedHold
+                  ? t.slSteppingStatus
+                  : soloTurn === 'player'
+                    ? t.diceRoll
+                    : t.slBotMoving}
             </span>
           </button>
         </div>
@@ -833,16 +1362,27 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
         <div className="flex items-center justify-center gap-3">
           <button
             type="button"
+            disabled={remainingSoloPlays <= 0}
             onClick={resetSoloMatch}
-            className="flex-1 py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            className="flex-1 py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] disabled:bg-[#D1D7DB] disabled:text-[#54656F] text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:cursor-not-allowed whitespace-nowrap"
           >
             <Sparkles className="w-4 h-4 shrink-0" />
-            <span>{t.rematch}</span>
+            <span>
+              {remainingSoloPlays <= 0
+                ? t.slDailyBotLimitReached.replace('{max}', String(maxSoloPlays))
+                : t.slBotRematchCount
+                    .replace('{label}', t.rematch)
+                    .replace('{remaining}', String(remainingSoloPlays))
+                    .replace('{max}', String(maxSoloPlays))}
+            </span>
           </button>
           <button
             type="button"
-            onClick={onExitToLobby}
-            className="flex-1 py-2.5 px-4 rounded-xl border border-[#D1D7DB] bg-white hover:bg-[#F0F2F5] text-[#111B21] text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+            onClick={() => {
+              clearAllAnimations();
+              onExitToLobby();
+            }}
+            className="flex-1 py-2.5 px-4 rounded-xl border border-[#D1D7DB] bg-white hover:bg-[#F0F2F5] text-[#111B21] text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
           >
             <span>{t.backToLobby}</span>
           </button>

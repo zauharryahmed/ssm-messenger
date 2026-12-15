@@ -108,6 +108,11 @@ export interface UserPet {
   visitedFriendsDate?: string;
   visitedFriendsToday?: string[];
   bossRaidDate?: string;
+  memoryUnlockedLevel?: number;
+  memoryDailyDate?: string;
+  memoryDailyCount?: number;
+  slBotDailyDate?: string;
+  slBotDailyCount?: number;
   type?: string;
 }
 

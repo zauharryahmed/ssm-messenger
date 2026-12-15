@@ -13,7 +13,6 @@ import {
   Ban,
   Check,
   Clock,
-  Image as ImageIcon,
   Loader2,
   MapPin,
   MoreVertical,
@@ -43,7 +42,6 @@ import {
   unblockUser,
 } from '../services/ssmService';
 import { OperationType, handleFirestoreError } from '../utils/firestoreErrors';
-import { compressImageToBase64 } from '../utils/imageUtils';
 import {
   formatContactPresence,
   isContactEffectivelyOnline,
@@ -105,7 +103,6 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
   const [textInput, setTextInput] = useState('');
   const [replyTo, setReplyTo] = useState<MessageReplyTo | null>(null);
   const [sending, setSending] = useState(false);
-  const [uploadingImage, setUploadingImage] = useState(false);
   const [sharingLocation, setSharingLocation] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [isInputFocused, setIsInputFocused] = useState(false);
@@ -118,7 +115,6 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
   const chatSectionRef = useRef<HTMLElement | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const messagesContainerRef = useRef<HTMLDivElement | null>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const textInputRef = useRef<HTMLInputElement | null>(null);
   const focusTimerRef = useRef<number | null>(null);
   const initialHeightRef = useRef<number>(
@@ -535,37 +531,6 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
     } finally {
       setSending(false);
       textInputRef.current?.focus();
-    }
-  };
-
-  const handleImageSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file || isContactBlocked) return;
-
-    setActionError(null);
-    setUploadingImage(true);
-    try {
-      const compressedBase64 = await compressImageToBase64(file);
-      const caption = textInput.trim();
-      const activeReply = replyTo;
-      setTextInput('');
-      setReplyTo(null);
-
-      await sendChatMessage({
-        chatId: activeChat.id,
-        sender: currentUser,
-        recipientUid: otherUid,
-        recipientDetails,
-        type: 'image',
-        text: caption,
-        imageData: compressedBase64,
-        replyTo: activeReply,
-      });
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : t.errPhotoFailed);
-    } finally {
-      setUploadingImage(false);
     }
   };
 
@@ -1048,29 +1013,6 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
           onSubmit={handleSendText}
           className="bg-[#F0F2F5] px-2.5 sm:px-4 py-2.5 border-t border-[#E2E6E9] flex items-center gap-1.5 sm:gap-2 shrink-0"
         >
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/*"
-            onChange={handleImageSelected}
-            className="hidden"
-          />
-
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            disabled={uploadingImage}
-            title={t.sendPhotoTitle}
-            aria-label={t.sendPhotoTitle}
-            className="w-11 h-11 rounded-full flex items-center justify-center text-[#54656F] hover:text-[#008069] hover:bg-black/5 disabled:opacity-50 transition-colors cursor-pointer shrink-0"
-          >
-            {uploadingImage ? (
-              <Loader2 className="w-5 h-5 animate-spin text-[#008069]" />
-            ) : (
-              <ImageIcon className="w-5 h-5" />
-            )}
-          </button>
-
           <button
             type="button"
             onClick={handleShareLocation}

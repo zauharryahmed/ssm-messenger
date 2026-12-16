@@ -1,6 +1,6 @@
 import React from 'react';
-import { FACTIONS, HERO_BY_ID } from './constants';
-import type { HeroId, UnitTeam } from './types';
+import { FACTIONS, HERO_BY_ID, ROLES } from './constants';
+import type { FactionId, HeroId, RoleId, UnitTeam } from './types';
 
 export const CoinVectorIcon: React.FC<{ className?: string }> = ({
   className = 'w-4 h-4',
@@ -92,6 +92,126 @@ export const MiniChessLogoIcon: React.FC<{ className?: string }> = ({
     />
   </svg>
 );
+
+export const FactionVectorIcon: React.FC<{
+  factionId: FactionId;
+  size?: number;
+  className?: string;
+}> = ({ factionId, size = 10, className = '' }) => {
+  const fac = FACTIONS[factionId];
+  const color = fac.colorHex;
+  const title = fac.name;
+
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      className={`shrink-0 ${className}`}
+      aria-label={title}
+    >
+      <title>{title}</title>
+      {factionId === 'rim_rimba' && (
+        <path
+          d="M13 3C8.2 3 4.2 5.9 3.4 10.6C3.2 11.6 3.9 12.6 5 12.5C9.8 12 13 8.3 13 3Z M4 13L9.5 7.5"
+          fill={color}
+          stroke={color}
+          strokeWidth="1.3"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      )}
+      {factionId === 'bara_senja' && (
+        <path
+          d="M8.5 1.8C9.2 4.6 12.2 6.2 12.2 9.5C12.2 12 10.3 14 8 14C5.7 14 3.8 12.1 3.8 9.6C3.8 7.5 5 5.9 6.2 4.8C6.3 6.3 7 7 7.6 7.2C7.3 5.2 7.6 3.2 8.5 1.8Z"
+          fill={color}
+        />
+      )}
+      {factionId === 'bayu_angin' && (
+        <path
+          d="M2.2 6H10.6C11.8 6 12.6 5.2 12.6 4.2C12.6 3.2 11.8 2.5 10.8 2.6M2.2 9H12.4C13.5 9 14.2 9.8 14.2 10.8C14.2 11.8 13.4 12.6 12.2 12.5M2.2 12H8.4"
+          fill="none"
+          stroke={color}
+          strokeWidth="1.8"
+          strokeLinecap="round"
+        />
+      )}
+      {factionId === 'karang_batu' && (
+        <polygon
+          points="8,1.8 13.4,4.9 13.4,11.1 8,14.2 2.6,11.1 2.6,4.9"
+          fill={color}
+          stroke="#FFFFFF"
+          strokeWidth="0.9"
+        />
+      )}
+      {factionId === 'taring_liar' && (
+        <path
+          d="M4.2 2.5C5.2 6.2 5.4 9.8 4 13.4C6.6 11.6 7.8 8.3 7.4 4.2L4.2 2.5ZM9.8 2.5C10.8 6.2 11 9.8 9.6 13.4C12.2 11.6 13.4 8.3 13 4.2L9.8 2.5Z"
+          fill={color}
+        />
+      )}
+      {factionId === 'embunnusa' && (
+        <path
+          d="M8 2C10.8 5.4 12.4 7.8 12.4 10C12.4 12.4 10.4 14.2 8 14.2C5.6 14.2 3.6 12.4 3.6 10C3.6 7.8 5.2 5.4 8 2Z"
+          fill={color}
+        />
+      )}
+    </svg>
+  );
+};
+
+export const RoleVectorIcon: React.FC<{
+  roleId: RoleId;
+  size?: number;
+  className?: string;
+}> = ({ roleId, size = 10, className = '' }) => {
+  const rol = ROLES[roleId];
+  const color = rol.colorHex;
+  const title = rol.name;
+
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      className={`shrink-0 ${className}`}
+      aria-label={title}
+    >
+      <title>{title}</title>
+      {roleId === 'defender' && (
+        <path
+          d="M8 1.8L13.2 3.8V8.1C13.2 11.2 10.9 13.6 8 14.5C5.1 13.6 2.8 11.2 2.8 8.1V3.8L8 1.8Z"
+          fill={color}
+        />
+      )}
+      {roleId === 'bruiser' && (
+        <path
+          d="M3.2 4.2H12.8V8.8H9.2V14H6.8V8.8H3.2V4.2Z"
+          fill={color}
+        />
+      )}
+      {roleId === 'swordsman' && (
+        <path
+          d="M13.6 2.2L9.5 3.3L4.7 9.6L6.4 11.3L12.7 6.5L13.6 2.2ZM3.4 10.2L5.8 12.6L3.2 14.1L2.1 13L3.4 10.2Z"
+          fill={color}
+        />
+      )}
+      {roleId === 'marksman' && (
+        <g fill="none" stroke={color} strokeWidth="1.6">
+          <circle cx="8" cy="8" r="5" />
+          <path d="M8 1.5V4.2M8 11.8V14.5M1.5 8H4.2M11.8 8H14.5" strokeLinecap="round" />
+          <circle cx="8" cy="8" r="1.4" fill={color} stroke="none" />
+        </g>
+      )}
+      {roleId === 'mage' && (
+        <path
+          d="M8 1.5L9.7 6.3L14.5 8L9.7 9.7L8 14.5L6.3 9.7L1.5 8L6.3 6.3L8 1.5Z"
+          fill={color}
+        />
+      )}
+    </svg>
+  );
+};
 
 function HeroIllustration({ heroId }: { heroId: HeroId }) {
   switch (heroId) {

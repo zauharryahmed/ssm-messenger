@@ -4,8 +4,10 @@ import { useTranslation } from '../../i18n/LanguageContext';
 import {
   CoinVectorIcon,
   EliminatedVectorIcon,
+  FactionVectorIcon,
   MiniChessHeroVector,
   ParticipantVectorAvatar,
+  RoleVectorIcon,
   SwordVectorIcon,
   TrophyVectorIcon,
 } from './assets';
@@ -49,11 +51,13 @@ import {
 } from './engine';
 import type {
   BattleUnit,
+  FactionId,
   FloatingCombatPopup,
   GamePhase,
   GoGoCardDef,
   OwnedUnit,
   ParticipantState,
+  RoleId,
   RoundBannerSummary,
   ShopSlot,
   StarLevel,
@@ -954,29 +958,24 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
             : mc.phaseOver;
 
   return (
-    <div className="p-2.5 sm:p-3.5 space-y-2 max-h-[84vh] overflow-y-auto ssm-scroll bg-[#F8FAFB]">
-      {/* Compact Header Strip */}
-      <div className="flex items-center justify-between gap-2 bg-white border border-[#E6ECE9] rounded-xl px-2.5 py-2">
+    <div className="p-2 sm:p-2.5 space-y-1.5 max-h-[85vh] overflow-y-auto ssm-scroll bg-[#F8FAFB]">
+      {/* Combined Compact Header Strip (Gold moved near Shop/Controls) */}
+      <div className="flex items-center justify-between gap-1.5 bg-white border border-[#E6ECE9] rounded-xl px-2 py-1">
         <button
           type="button"
           onClick={handleExit}
-          className="inline-flex items-center gap-1 text-xs font-semibold text-[#54656F] hover:text-[#111B21] cursor-pointer whitespace-nowrap min-h-[34px] px-1"
+          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#54656F] hover:text-[#111B21] cursor-pointer whitespace-nowrap min-h-[28px] px-0.5 shrink-0"
         >
-          <ArrowLeft className="w-4 h-4" />
+          <ArrowLeft className="w-3.5 h-3.5" />
           <span>{mc.lobby}</span>
         </button>
 
-        <div className="flex items-center gap-2 text-[11px] font-semibold text-[#111B21] tabular-nums">
+        <div className="flex items-center gap-1.5 text-[10.5px] font-semibold text-[#111B21] tabular-nums min-w-0 truncate">
           <span className="font-display font-bold text-[#008069]">R{round}</span>
           <span className="text-[#CBD5E1]" aria-hidden="true">·</span>
-          <span>{phaseLabel}</span>
+          <span className="truncate">{phaseLabel}</span>
           <span className="text-[#CBD5E1]" aria-hidden="true">·</span>
-          <span className="inline-flex items-center gap-1 text-amber-700 font-bold">
-            <CoinVectorIcon className="w-3.5 h-3.5" />
-            {gold}
-          </span>
-          <span className="text-[#CBD5E1]" aria-hidden="true">·</span>
-          <span className="text-[#008069] font-bold">
+          <span className="text-[#008069] font-bold shrink-0">
             {mc.teamLabel} {boardUnits.length}/{deployCap}
           </span>
         </div>
@@ -985,14 +984,14 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
           type="button"
           onClick={handleToggleMute}
           aria-label={soundEnabled ? mc.muteAria : mc.unmuteAria}
-          className="w-8 h-8 rounded-lg flex items-center justify-center text-[#54656F] hover:bg-[#F0F2F5] hover:text-[#111B21] transition-colors cursor-pointer shrink-0"
+          className="w-7 h-7 rounded-lg flex items-center justify-center text-[#54656F] hover:bg-[#F0F2F5] hover:text-[#111B21] transition-colors cursor-pointer shrink-0"
         >
-          {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+          {soundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
         </button>
       </div>
 
-      {/* 4-Participant Standings (Kamu + 3 Bot · Top 2 Win) */}
-      <div className="grid grid-cols-4 gap-1.5">
+      {/* Tight 4-Participant Standings */}
+      <div className="grid grid-cols-4 gap-1">
         {participants.map((p) => {
           const isCurrentOpponent =
             !p.isPlayer && nextOpponentBot?.id === p.id && !p.eliminated;
@@ -1000,7 +999,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
           return (
             <div
               key={p.id}
-              className={`rounded-lg border px-1.5 py-1.5 flex items-center gap-1.5 min-w-0 bg-white ${
+              className={`rounded-lg border px-1.5 py-1 flex items-center gap-1 min-w-0 bg-white ${
                 p.eliminated
                   ? 'border-slate-200 opacity-60'
                   : isCurrentOpponent
@@ -1015,18 +1014,18 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                 accentHex={p.accentHex}
                 isPlayer={p.isPlayer}
                 eliminated={p.eliminated}
-                size={26}
+                size={22}
               />
               <div className="min-w-0 flex-1">
-                <div className="flex items-center justify-between gap-0.5">
-                  <span className="text-[10px] font-bold text-[#111B21] truncate">
+                <div className="flex items-center justify-between gap-0.5 leading-tight">
+                  <span className="text-[9.5px] font-bold text-[#111B21] truncate">
                     {p.isPlayer ? mc.you : p.name.replace('Bot ', '')}
                   </span>
-                  <span className="text-[10px] font-bold tabular-nums text-[#54656F]">
+                  <span className="text-[9.5px] font-bold tabular-nums text-[#54656F]">
                     {p.eliminated ? 'KO' : p.hp}
                   </span>
                 </div>
-                <div className="h-1 w-full bg-slate-100 rounded-full overflow-hidden mt-0.5">
+                <div className="h-[3px] w-full bg-slate-100 rounded-full overflow-hidden mt-0.5">
                   <div
                     className={`h-full transition-[width] duration-200 ${
                       p.isPlayer ? 'bg-[#008069]' : 'bg-red-500'
@@ -1040,32 +1039,31 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
         })}
       </div>
 
-      {/* Status Notice / Round Rule Line */}
-      <div className="flex items-center justify-between text-[11px] text-[#54656F] px-1">
-        <span className="truncate font-medium">
-          {noticeText ??
-            (phase === 'BATTLE'
-              ? mc.battleProgressPrefix.replace(
-                  '{name}',
-                  nextOpponentBot?.name ?? 'Bot'
-                )
-              : mc.top2Banner
-                  .replace('{alive}', String(aliveParticipantsCount))
-                  .replace('{name}', nextOpponentBot?.name ?? '-'))}
-        </span>
-        <span className="shrink-0 ml-2 font-semibold text-[#008069] tabular-nums">
-          GoGo: R2 & R5
-        </span>
-      </div>
+      {/* Combined Status Line + Synergy Strip */}
+      <div className="bg-white border border-[#E6ECE9] rounded-xl px-2 py-1 space-y-1">
+        <div className="flex items-center justify-between text-[10px] leading-tight text-[#54656F]">
+          <span className={`truncate font-medium ${noticeText ? 'text-[#008069] font-semibold' : ''}`}>
+            {noticeText ??
+              (phase === 'BATTLE'
+                ? mc.battleProgressPrefix.replace(
+                    '{name}',
+                    nextOpponentBot?.name ?? 'Bot'
+                  )
+                : mc.top2Banner
+                    .replace('{alive}', String(aliveParticipantsCount))
+                    .replace('{name}', nextOpponentBot?.name ?? '-'))}
+          </span>
+          <span className="shrink-0 ml-1.5 font-semibold text-[#008069] tabular-nums">
+            GoGo: R2 & R5
+          </span>
+        </div>
 
-      {/* Synergy Strip (Faction 2/3 & 3/3 + Role 2/3 & 3/3) */}
-      <div className="bg-white border border-[#E6ECE9] rounded-xl px-2 py-1.5 space-y-1">
         {synergies.length === 0 ? (
-          <p className="text-[11px] text-[#667781] text-center">
+          <p className="text-[10px] leading-tight text-[#667781] text-center truncate">
             {mc.synergyHint}
           </p>
         ) : (
-          <div className="flex items-center gap-1.5 overflow-x-auto ssm-scroll pb-0.5">
+          <div className="flex items-center gap-1 overflow-x-auto ssm-scroll">
             {synergies.map((syn) => (
               <button
                 key={syn.id}
@@ -1073,7 +1071,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                 onClick={() =>
                   setInspectedSynergyId((prev) => (prev === syn.id ? null : syn.id))
                 }
-                className={`shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[10px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                className={`shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[9.5px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
                   syn.tier === 3
                     ? 'bg-amber-50 border-amber-300 text-amber-900'
                     : syn.tier === 2
@@ -1081,11 +1079,17 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                       : 'bg-slate-50 border-slate-200 text-[#54656F]'
                 }`}
               >
-                <span
-                  className="w-1.5 h-1.5 rounded-full shrink-0"
-                  style={{ backgroundColor: syn.colorHex }}
-                  aria-hidden="true"
-                />
+                {syn.kind === 'faction' ? (
+                  <FactionVectorIcon
+                    factionId={syn.id.replace('f_', '') as FactionId}
+                    size={9}
+                  />
+                ) : (
+                  <RoleVectorIcon
+                    roleId={syn.id.replace('r_', '') as RoleId}
+                    size={9}
+                  />
+                )}
                 <span>{syn.name}</span>
                 <span className="tabular-nums">
                   {syn.count}/{syn.maxCount}
@@ -1095,8 +1099,9 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
             ))}
           </div>
         )}
+
         {inspectedSynergy && (
-          <p className="text-[10px] font-semibold text-[#005C4B] bg-[#F4FBF7] rounded-md px-2 py-1">
+          <p className="text-[9.5px] font-semibold text-[#005C4B] bg-[#F4FBF7] rounded px-1.5 py-0.5 leading-snug">
             {inspectedSynergy.kind === 'faction' ? 'Faction' : 'Role'} {inspectedSynergy.name} ({inspectedSynergy.count}/3):{' '}
             {inspectedSynergy.tier === 0
               ? mc.synergyNeedMore
@@ -1107,9 +1112,9 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
         )}
       </div>
 
-      {/* 5x5 Tactical Board */}
-      <div className="relative bg-white border border-[#D8E3DF] rounded-xl p-1.5 shadow-xs">
-        <div className="grid grid-cols-5 gap-1">
+      {/* Compact 5x5 Tactical Board */}
+      <div className="relative w-full max-w-[306px] sm:max-w-[336px] mx-auto bg-white border border-[#D8E3DF] rounded-xl p-1 shadow-2xs">
+        <div className="grid grid-cols-5 gap-0.5">
           {Array.from({ length: BOARD_SIZE * BOARD_SIZE }).map((_, idx) => {
             const row = Math.floor(idx / BOARD_SIZE);
             const col = idx % BOARD_SIZE;
@@ -1141,13 +1146,17 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
 
             const cellPopups = popups.filter((p) => p.row === row && p.col === col);
 
+            const battleDef = activeBattleUnit ? HERO_BY_ID[activeBattleUnit.heroId] : null;
+            const prepPlayerDef = prepPlayerUnit ? HERO_BY_ID[prepPlayerUnit.heroId] : null;
+            const prepBotDef = prepBotUnit ? HERO_BY_ID[prepBotUnit.heroId] : null;
+
             return (
               <button
                 key={`${row}-${col}`}
                 type="button"
                 disabled={phase !== 'PREP' || !isPlayerZone}
                 onClick={() => handleBoardTileClick(row, col)}
-                className={`relative aspect-square rounded-lg border flex flex-col items-center justify-center transition-all select-none ${
+                className={`relative aspect-square rounded-md border flex flex-col items-center justify-center transition-all select-none overflow-hidden ${
                   isSelected
                     ? 'border-[#008069] ring-2 ring-[#008069]/60 bg-[#D1FAE5]'
                     : isValidPlaceTarget
@@ -1164,16 +1173,16 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
               >
                 {/* Zone Subtle Hint on Empty Corner Cells */}
                 {!activeBattleUnit && !prepPlayerUnit && !prepBotUnit && row === 0 && col === 0 && (
-                  <span className="text-[8px] font-bold text-rose-400">{mc.zoneBot}</span>
+                  <span className="text-[7.5px] font-bold text-rose-400">{mc.zoneBot}</span>
                 )}
                 {!activeBattleUnit && !prepPlayerUnit && !prepBotUnit && row === 2 && col === 2 && (
-                  <span className="text-[8px] font-bold text-slate-400">{mc.zoneMiddle}</span>
+                  <span className="text-[7.5px] font-bold text-slate-400">{mc.zoneMiddle}</span>
                 )}
 
                 {/* Battle Unit Rendering */}
-                {activeBattleUnit && (
+                {activeBattleUnit && battleDef && (
                   <div
-                    className={`relative w-full h-full flex flex-col items-center justify-center p-0.5 ${
+                    className={`relative w-full h-full flex flex-col items-center justify-between py-0.5 px-0.5 ${
                       activeBattleUnit.currentHp <= 0
                         ? 'opacity-25 grayscale'
                         : activeBattleUnit.isHitFlash
@@ -1182,7 +1191,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                     }`}
                   >
                     <span
-                      className={`absolute top-0.5 left-0.5 text-[8px] font-black leading-none ${
+                      className={`absolute top-[1px] left-[2px] text-[7.5px] font-black leading-none z-10 ${
                         activeBattleUnit.star === 3
                           ? 'text-amber-500'
                           : activeBattleUnit.star === 2
@@ -1195,11 +1204,16 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                     <MiniChessHeroVector
                       heroId={activeBattleUnit.heroId}
                       team={activeBattleUnit.team}
-                      size={32}
+                      size={24}
+                      className="mt-1"
                     />
-                    <div className="w-[86%] space-y-[1px] mt-auto">
+                    <div className="flex items-center justify-center gap-0.5 leading-none">
+                      <FactionVectorIcon factionId={battleDef.faction} size={8} />
+                      <RoleVectorIcon roleId={battleDef.role} size={8} />
+                    </div>
+                    <div className="w-[88%] space-y-[1px]">
                       {activeBattleUnit.shield > 0 && activeBattleUnit.currentHp > 0 && (
-                        <div className="h-[2.5px] w-full bg-slate-200 rounded-full overflow-hidden">
+                        <div className="h-[2px] w-full bg-slate-200 rounded-full overflow-hidden">
                           <div
                             className="h-full bg-sky-400 transition-[width] duration-200"
                             style={{
@@ -1211,7 +1225,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                           />
                         </div>
                       )}
-                      <div className="h-1 w-full bg-slate-200 rounded-full overflow-hidden">
+                      <div className="h-[3.5px] w-full bg-slate-200 rounded-full overflow-hidden">
                         <div
                           className={`h-full transition-[width] duration-200 ${
                             activeBattleUnit.team === 'player'
@@ -1236,14 +1250,14 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                 )}
 
                 {/* Prep Player Unit Rendering */}
-                {prepPlayerUnit && (
+                {prepPlayerUnit && prepPlayerDef && (
                   <div
-                    className={`relative w-full h-full flex flex-col items-center justify-center p-0.5 ${
+                    className={`relative w-full h-full flex flex-col items-center justify-between py-0.5 px-0.5 ${
                       isMergedPop ? 'ssm-mc-merge-pop' : ''
                     }`}
                   >
                     <span
-                      className={`absolute top-0.5 left-0.5 text-[8px] font-black leading-none ${
+                      className={`absolute top-[1px] left-[2px] text-[7.5px] font-black leading-none z-10 ${
                         prepPlayerUnit.star === 3
                           ? 'text-amber-500'
                           : prepPlayerUnit.star === 2
@@ -1256,19 +1270,24 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                     <MiniChessHeroVector
                       heroId={prepPlayerUnit.heroId}
                       team="player"
-                      size={34}
+                      size={25}
+                      className="mt-1"
                     />
-                    <span className="text-[8px] font-bold text-[#111B21] leading-none truncate max-w-full">
-                      {HERO_BY_ID[prepPlayerUnit.heroId].name}
+                    <div className="flex items-center justify-center gap-0.5 leading-none">
+                      <FactionVectorIcon factionId={prepPlayerDef.faction} size={8} />
+                      <RoleVectorIcon roleId={prepPlayerDef.role} size={8} />
+                    </div>
+                    <span className="text-[7.5px] font-bold text-[#111B21] leading-none truncate max-w-full">
+                      {prepPlayerDef.name}
                     </span>
                   </div>
                 )}
 
                 {/* Prep Bot Preview Rendering */}
-                {prepBotUnit && (
-                  <div className="relative w-full h-full flex flex-col items-center justify-center p-0.5 opacity-85">
+                {prepBotUnit && prepBotDef && (
+                  <div className="relative w-full h-full flex flex-col items-center justify-between py-0.5 px-0.5 opacity-85">
                     <span
-                      className={`absolute top-0.5 left-0.5 text-[8px] font-black leading-none ${
+                      className={`absolute top-[1px] left-[2px] text-[7.5px] font-black leading-none z-10 ${
                         prepBotUnit.star === 3
                           ? 'text-amber-500'
                           : prepBotUnit.star === 2
@@ -1281,10 +1300,15 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                     <MiniChessHeroVector
                       heroId={prepBotUnit.heroId}
                       team="bot"
-                      size={32}
+                      size={24}
+                      className="mt-1"
                     />
-                    <span className="text-[8px] font-bold text-rose-900 leading-none truncate max-w-full">
-                      {HERO_BY_ID[prepBotUnit.heroId].name}
+                    <div className="flex items-center justify-center gap-0.5 leading-none">
+                      <FactionVectorIcon factionId={prepBotDef.faction} size={8} />
+                      <RoleVectorIcon roleId={prepBotDef.role} size={8} />
+                    </div>
+                    <span className="text-[7.5px] font-bold text-rose-900 leading-none truncate max-w-full">
+                      {prepBotDef.name}
                     </span>
                   </div>
                 )}
@@ -1293,7 +1317,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                 {cellPopups.map((pop) => (
                   <span
                     key={pop.id}
-                    className={`ssm-mc-float-up pointer-events-none absolute -top-1 left-1/2 z-20 text-[10px] font-black whitespace-nowrap drop-shadow-xs ${
+                    className={`ssm-mc-float-up pointer-events-none absolute -top-1 left-1/2 z-20 text-[9.5px] font-black whitespace-nowrap drop-shadow-xs ${
                       pop.tone === 'heal'
                         ? 'text-emerald-600'
                         : pop.tone === 'crit'
@@ -1317,9 +1341,9 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
 
         {/* Round Result Quick Banner */}
         {phase === 'ROUND_RESULT' && roundSummary && (
-          <div className="absolute inset-x-3 top-1/2 -translate-y-1/2 z-20 rounded-xl bg-white/95 border-2 border-[#008069]/30 shadow-lg p-3 text-center space-y-1">
+          <div className="absolute inset-x-2 top-1/2 -translate-y-1/2 z-20 rounded-xl bg-white/95 border-2 border-[#008069]/30 shadow-lg p-2.5 text-center space-y-0.5">
             <p
-              className={`font-display text-sm font-extrabold ${
+              className={`font-display text-xs font-extrabold ${
                 roundSummary.won ? 'text-[#008069]' : 'text-red-600'
               }`}
             >
@@ -1329,16 +1353,16 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                     .replace('{name}', roundSummary.opponentName)
                     .replace('{hp}', String(roundSummary.hpDelta))}
             </p>
-            <p className="text-[11px] font-semibold text-[#54656F] tabular-nums">
+            <p className="text-[10.5px] font-semibold text-[#54656F] tabular-nums">
               {mc.roundNextHint.replace('{gold}', String(roundSummary.goldEarned))}
             </p>
           </div>
         )}
       </div>
 
-      {/* Selected Unit Inspector (Stats, Faction/Role, Move, Sell) */}
+      {/* Selected Unit Inspector (Compact) */}
       {phase === 'PREP' && selectedUnit && (
-        <div className="bg-white border border-[#008069]/35 rounded-xl p-2 flex items-center justify-between gap-2">
+        <div className="bg-white border border-[#008069]/35 rounded-xl px-2 py-1.5 flex items-center justify-between gap-1.5">
           {(() => {
             const def = HERO_BY_ID[selectedUnit.heroId];
             const fac = FACTIONS[def.faction];
@@ -1355,16 +1379,20 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
 
             return (
               <>
-                <div className="flex items-center gap-2 min-w-0">
-                  <MiniChessHeroVector heroId={selectedUnit.heroId} team="player" size={36} />
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <MiniChessHeroVector heroId={selectedUnit.heroId} team="player" size={30} />
                   <div className="min-w-0">
-                    <p className="text-xs font-bold text-[#111B21] truncate">
-                      {def.name} {renderStarsText(selectedUnit.star)}
-                    </p>
-                    <p className="text-[10px] font-semibold text-[#54656F] truncate">
+                    <div className="flex items-center gap-1">
+                      <p className="text-[11px] font-bold text-[#111B21] truncate leading-tight">
+                        {def.name} {renderStarsText(selectedUnit.star)}
+                      </p>
+                      <FactionVectorIcon factionId={def.faction} size={9} />
+                      <RoleVectorIcon roleId={def.role} size={9} />
+                    </div>
+                    <p className="text-[9.5px] font-semibold text-[#54656F] truncate leading-tight">
                       {fac.name} ({facCnt}/3) · {rol.name} ({rolCnt}/3)
                     </p>
-                    <p className="text-[10px] font-bold text-[#008069] tabular-nums">
+                    <p className="text-[9.5px] font-bold text-[#008069] tabular-nums leading-tight">
                       HP {stats.maxHp} · ATK {stats.atk} · RNG {stats.range}
                     </p>
                   </div>
@@ -1373,21 +1401,21 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                   <button
                     type="button"
                     onClick={handleToggleDeploySelected}
-                    className="px-2 py-1.5 rounded-lg border border-[#D1D7DB] bg-[#F8FAFB] hover:bg-[#E7F8F2] text-[10px] font-bold text-[#111B21] cursor-pointer whitespace-nowrap"
+                    className="px-1.5 py-1 rounded-lg border border-[#D1D7DB] bg-[#F8FAFB] hover:bg-[#E7F8F2] text-[10px] font-bold text-[#111B21] cursor-pointer whitespace-nowrap"
                   >
                     {selectedUnit.location === 'board' ? mc.toBench : mc.toBoard}
                   </button>
                   <button
                     type="button"
                     onClick={handleSellSelected}
-                    className="px-2 py-1.5 rounded-lg bg-amber-50 border border-amber-300 hover:bg-amber-100 text-[10px] font-bold text-amber-900 cursor-pointer whitespace-nowrap"
+                    className="px-1.5 py-1 rounded-lg bg-amber-50 border border-amber-300 hover:bg-amber-100 text-[10px] font-bold text-amber-900 cursor-pointer whitespace-nowrap"
                   >
                     {mc.sellBtn.replace('{val}', String(sellVal))}
                   </button>
                   <button
                     type="button"
                     onClick={() => setSelectedUid(null)}
-                    className="px-2 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-[10px] font-semibold text-[#54656F] cursor-pointer"
+                    className="px-1.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-100 text-[10px] font-semibold text-[#54656F] cursor-pointer"
                   >
                     {mc.cancelBtn}
                   </button>
@@ -1398,8 +1426,8 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
         </div>
       )}
 
-      {/* 4-Slot Bench */}
-      <div className="grid grid-cols-4 gap-1.5">
+      {/* Compact 4-Slot Bench with Faction & Role Icons Below Hero */}
+      <div className="grid grid-cols-4 gap-1">
         {Array.from({ length: BENCH_CAPACITY }).map((_, bIdx) => {
           const unit = benchUnits.find((u) => u.benchIndex === bIdx) ?? null;
           const isSelected = Boolean(unit && unit.uid === selectedUid);
@@ -1412,7 +1440,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
               type="button"
               disabled={isLocked}
               onClick={() => handleBenchSlotClick(bIdx)}
-              className={`h-[50px] rounded-xl border px-1.5 flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-65 disabled:cursor-not-allowed ${
+              className={`h-[44px] rounded-lg border px-1 flex items-center gap-1 transition-all cursor-pointer disabled:opacity-65 disabled:cursor-not-allowed ${
                 isSelected
                   ? 'bg-[#D1FAE5] border-[#008069] ring-2 ring-[#008069]/45'
                   : unit
@@ -1422,18 +1450,24 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
             >
               {unit && def ? (
                 <>
-                  <MiniChessHeroVector heroId={unit.heroId} team="player" size={30} />
+                  <div className="flex flex-col items-center justify-center shrink-0 leading-none">
+                    <MiniChessHeroVector heroId={unit.heroId} team="player" size={23} />
+                    <div className="flex items-center justify-center gap-0.5 -mt-0.5">
+                      <FactionVectorIcon factionId={def.faction} size={8} />
+                      <RoleVectorIcon roleId={def.role} size={8} />
+                    </div>
+                  </div>
                   <div className="min-w-0 text-left flex-1">
-                    <p className="text-[10px] font-bold text-[#111B21] truncate leading-tight">
+                    <p className="text-[9.5px] font-bold text-[#111B21] truncate leading-tight">
                       {def.name}
                     </p>
-                    <p className="text-[9px] font-semibold text-[#54656F] truncate leading-tight">
+                    <p className="text-[8.5px] font-semibold text-[#54656F] truncate leading-tight">
                       {renderStarsText(unit.star)} · {ROLES[def.role].name}
                     </p>
                   </div>
                 </>
               ) : (
-                <span className="w-full text-center text-[10px] font-medium text-[#8696A0]">
+                <span className="w-full text-center text-[9.5px] font-medium text-[#8696A0]">
                   {mc.benchSlot.replace('{n}', String(bIdx + 1))}
                 </span>
               )}
@@ -1442,15 +1476,23 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
         })}
       </div>
 
-      {/* Action Controls Bar */}
-      <div className="grid grid-cols-[auto_auto_1fr] gap-1.5">
+      {/* Gold + Action Controls Row (Right Above Shop Cards) */}
+      <div className="flex items-center gap-1">
+        <div
+          className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-amber-50 border border-amber-300 text-amber-800 text-[11px] font-extrabold tabular-nums shrink-0 min-h-[34px]"
+          aria-label={`Gold ${gold}`}
+        >
+          <CoinVectorIcon className="w-3.5 h-3.5 shrink-0" />
+          <span>{gold}</span>
+        </div>
+
         <button
           type="button"
           disabled={isLocked || (freeRerolls <= 0 && gold < REROLL_COST)}
           onClick={handleRerollShop}
-          className="px-2.5 py-2 rounded-xl border border-[#D1D7DB] bg-white hover:bg-[#F0F2F5] disabled:opacity-50 text-[#111B21] text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer disabled:cursor-not-allowed whitespace-nowrap min-h-[40px]"
+          className="px-2 py-1.5 rounded-lg border border-[#D1D7DB] bg-white hover:bg-[#F0F2F5] disabled:opacity-50 text-[#111B21] text-[10.5px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer disabled:cursor-not-allowed whitespace-nowrap shrink-0 min-h-[34px]"
         >
-          <RefreshCw className="w-3.5 h-3.5 text-[#008069]" />
+          <RefreshCw className="w-3 h-3 text-[#008069]" />
           <span>
             {freeRerolls > 0
               ? mc.rerollFree.replace('{n}', String(freeRerolls))
@@ -1462,7 +1504,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
           type="button"
           disabled={isLocked || isBoardFull || gold < upgradeCost}
           onClick={handleUpgradeCapacity}
-          className="px-2.5 py-2 rounded-xl border border-[#D1D7DB] bg-white hover:bg-[#F0F2F5] disabled:opacity-50 text-[#111B21] text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer disabled:cursor-not-allowed whitespace-nowrap min-h-[40px]"
+          className="px-2 py-1.5 rounded-lg border border-[#D1D7DB] bg-white hover:bg-[#F0F2F5] disabled:opacity-50 text-[#111B21] text-[10.5px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer disabled:cursor-not-allowed whitespace-nowrap shrink-0 min-h-[34px]"
         >
           <span>
             {isBoardFull
@@ -1475,17 +1517,17 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
           type="button"
           disabled={isLocked}
           onClick={handleStartBattle}
-          className="px-3 py-2 rounded-xl bg-[#008069] hover:bg-[#006B57] disabled:bg-[#D1D7DB] disabled:text-[#54656F] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:cursor-not-allowed whitespace-nowrap min-h-[40px]"
+          className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-[#008069] hover:bg-[#006B57] disabled:bg-[#D1D7DB] disabled:text-[#54656F] text-white text-[11px] font-bold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer disabled:cursor-not-allowed whitespace-nowrap min-h-[34px]"
         >
-          <SwordVectorIcon className="w-4 h-4 shrink-0" />
-          <span>
+          <SwordVectorIcon className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">
             {phase === 'BATTLE' ? mc.battleBusy : mc.startBattle}
           </span>
         </button>
       </div>
 
-      {/* 4-Card Shop */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+      {/* Compact 4-Card Shop */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1">
         {shopSlots.map((slot) => {
           const hero = HERO_BY_ID[slot.heroId];
           const fac = FACTIONS[hero.faction];
@@ -1498,7 +1540,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
               type="button"
               disabled={isLocked || slot.sold}
               onClick={() => handleBuyFromShop(slot)}
-              className={`rounded-xl border p-2 text-left flex items-center gap-2 transition-all min-h-[62px] ${
+              className={`rounded-lg border px-1.5 py-1.5 text-left flex items-center gap-1.5 transition-all min-h-[50px] ${
                 slot.sold
                   ? 'bg-slate-100 border-slate-200 opacity-45 cursor-not-allowed'
                   : isLocked
@@ -1508,28 +1550,37 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                       : 'bg-white border-[#D8E3DF] hover:border-[#008069] hover:bg-[#F4FBF7] cursor-pointer active:scale-[0.98]'
               }`}
             >
-              <MiniChessHeroVector heroId={hero.id} team="neutral" size={38} />
+              <MiniChessHeroVector heroId={hero.id} team="neutral" size={32} />
               <div className="min-w-0 flex-1">
-                <div className="flex items-center justify-between gap-1">
-                  <span className="text-[11px] font-bold text-[#111B21] truncate">
+                <div className="flex items-center justify-between gap-1 leading-tight">
+                  <span className="text-[10.5px] font-bold text-[#111B21] truncate">
                     {hero.name}
                   </span>
                   <span className="inline-flex items-center gap-0.5 text-[10px] font-extrabold text-amber-700 tabular-nums shrink-0">
-                    {slot.sold ? mc.soldLabel : `${hero.cost}🪙`}
+                    {slot.sold ? (
+                      mc.soldLabel
+                    ) : (
+                      <>
+                        {hero.cost}
+                        <CoinVectorIcon className="w-3 h-3" />
+                      </>
+                    )}
                   </span>
                 </div>
-                <p className="text-[9px] font-semibold text-[#54656F] truncate">
-                  {fac.name}
+                <p className="flex items-center gap-1 text-[8.5px] font-semibold text-[#54656F] truncate leading-tight mt-0.5">
+                  <FactionVectorIcon factionId={hero.faction} size={8.5} />
+                  <span className="truncate">{fac.name}</span>
                 </p>
-                <div className="flex items-center justify-between gap-1 mt-0.5">
+                <div className="flex items-center justify-between gap-1 mt-0.5 leading-tight">
                   <span
-                    className="text-[9px] font-bold truncate"
+                    className="inline-flex items-center gap-1 text-[8.5px] font-bold truncate"
                     style={{ color: rol.colorHex }}
                   >
-                    {rol.name}
+                    <RoleVectorIcon roleId={hero.role} size={8.5} />
+                    <span className="truncate">{rol.name}</span>
                   </span>
                   {copies > 0 && !slot.sold && (
-                    <span className="text-[9px] font-extrabold text-[#008069] tabular-nums">
+                    <span className="text-[8.5px] font-extrabold text-[#008069] tabular-nums shrink-0">
                       {copies % 3}/3
                     </span>
                   )}

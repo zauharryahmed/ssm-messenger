@@ -707,6 +707,8 @@ export async function sendChatMessage(params: SendMessageParams): Promise<void> 
     previewText = trimmedText ? `📷 ${trimmedText}` : '📷 Foto';
   } else if (type === 'location') {
     previewText = '📍 Lokasi terkini';
+  } else if (/\[\[PET_STICKER:/i.test(trimmedText)) {
+    previewText = '🐾 Stiker';
   }
 
   const batch = writeBatch(db);

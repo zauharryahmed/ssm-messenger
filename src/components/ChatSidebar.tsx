@@ -612,7 +612,9 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
                       </div>
                       <div className="flex items-center justify-between gap-2">
                         <p className="text-xs text-[#667781] truncate">
-                          {chat.lastMessage || t.defaultAbout}
+                          {chat.lastMessage && /\[\[PET_STICKER:/i.test(chat.lastMessage)
+                            ? (language === 'en' ? '🐾 Sticker' : '🐾 Stiker')
+                            : (chat.lastMessage || t.defaultAbout)}
                         </p>
                         {unread > 0 && (
                           <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-[#25D366] text-white text-[11px] font-bold flex items-center justify-center shrink-0">

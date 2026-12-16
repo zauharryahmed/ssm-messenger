@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { doc, onSnapshot } from 'firebase/firestore';
-import { Check, Gamepad2, LogOut, Plus, QrCode, Radar, Search, Trash2, UserPlus, Users, X } from 'lucide-react';
+import { Check, Gamepad2, Globe, LogOut, Plus, QrCode, Radar, Search, Trash2, UserPlus, Users, X } from 'lucide-react';
 import { db, isFirebaseConfigured } from '../firebase.js';
 import type {
   ChatThread,
@@ -27,6 +27,7 @@ import {
   normalizePet,
 } from '../utils/petUtils';
 import { Avatar } from './Avatar';
+import { GlobalChatModal } from './GlobalChatModal';
 import { SsmLogo } from './SsmLogo';
 
 interface ChatSidebarProps {
@@ -110,6 +111,7 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
   const { t, language } = useTranslation();
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState<'chats' | 'friends'>('chats');
+  const [isUniversalChatOpen, setIsUniversalChatOpen] = useState(false);
   const [presenceByPin, setPresenceByPin] = useState<Record<string, PinDirectoryEntry>>({});
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [chatToDelete, setChatToDelete] = useState<ChatThread | null>(null);
@@ -447,12 +449,12 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
           )}
         </div>
 
-        {/* Tabs: Chats / Friends */}
-        <div className="grid grid-cols-2 p-1 bg-[#F0F2F5] rounded-xl">
+        {/* Tabs: Chats / Universal / Friends */}
+        <div className="grid grid-cols-3 p-1 bg-[#F0F2F5] rounded-xl gap-1">
           <button
             type="button"
             onClick={() => setActiveTab('chats')}
-            className={`py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+            className={`py-2 px-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer truncate ${
               activeTab === 'chats' ? 'bg-white text-[#008069] shadow-xs' : 'text-[#54656F] hover:text-[#111B21]'
             }`}
           >
@@ -460,14 +462,24 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
           </button>
           <button
             type="button"
+            onClick={() => setIsUniversalChatOpen(true)}
+            aria-label={language === 'en' ? 'Universal Chat' : 'Chat Universal'}
+            title={language === 'en' ? 'Universal Chat' : 'Chat Universal'}
+            className="py-2 px-1.5 rounded-lg text-xs font-bold text-[#54656F] hover:text-[#008069] hover:bg-white/70 transition-all cursor-pointer flex items-center justify-center gap-1 truncate"
+          >
+            <Globe className="w-3.5 h-3.5 shrink-0 text-[#008069]" />
+            <span className="truncate">Universal</span>
+          </button>
+          <button
+            type="button"
             onClick={() => setActiveTab('friends')}
-            className={`py-2 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+            className={`py-2 px-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1 truncate ${
               activeTab === 'friends' ? 'bg-white text-[#008069] shadow-xs' : 'text-[#54656F] hover:text-[#111B21]'
             }`}
           >
-            <span>{t.tabFriendsCount.replace('{n}', String(currentUser.friends?.length || 0))}</span>
+            <span className="truncate">{t.tabFriendsCount.replace('{n}', String(currentUser.friends?.length || 0))}</span>
             {incomingFriendRequests.length > 0 && (
-              <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#25D366] text-white text-[10px] font-bold flex items-center justify-center">
+              <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#25D366] text-white text-[10px] font-bold flex items-center justify-center shrink-0">
                 {incomingFriendRequests.length}
               </span>
             )}
@@ -776,6 +788,13 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
           )}
         </div>
       )}
+
+      {/* Universal Chat Modal */}
+      <GlobalChatModal
+        isOpen={isUniversalChatOpen}
+        currentUser={currentUser}
+        onClose={() => setIsUniversalChatOpen(false)}
+      />
 
       {/* Delete Chat Confirmation Modal */}
       {chatToDelete && (

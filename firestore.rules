@@ -141,6 +141,19 @@ service cloud.firestore {
         data.status in ['sent', 'read'];
     }
 
+    // Validation blueprint: UniversalChatMessage (text-only, no stickers)
+    function isValidUniversalChatMessage(data) {
+      return data.keys().hasAll(['senderUid', 'senderName', 'kind', 'text', 'createdAt']) &&
+        data.keys().hasOnly(['senderUid', 'senderName', 'senderPhotoURL', 'kind', 'text', 'createdAt']) &&
+        isValidId(data.senderUid) &&
+        data.senderUid == request.auth.uid &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 60 &&
+        (!('senderPhotoURL' in data) || isValidPhotoUrl(data.senderPhotoURL)) &&
+        data.kind == 'text' &&
+        data.text is string && data.text.size() >= 1 && data.text.size() <= 500 &&
+        data.createdAt is timestamp;
+    }
+
     function isChatParticipant(chatId) {
       let chatDoc = get(/databases/$(database)/documents/chats/$(chatId));
       return chatDoc.data != null && request.auth.uid in chatDoc.data.participants;
@@ -353,6 +366,15 @@ service cloud.firestore {
           );
         allow delete: if false;
       }
+    }
+
+    // 5b. Universal Chat Messages (text-only)
+    match /universalChatMessages/{messageId} {
+      allow get, list: if isSignedIn();
+      allow create: if isValidId(messageId) && isSignedIn() &&
+        isValidUniversalChatMessage(incoming()) &&
+        incoming().createdAt == request.time;
+      allow update, delete: if false;
     }
 
     // 6. Daily Boss Monster Raid (18:00-20:00 WIB, max 5 participants)

@@ -853,29 +853,49 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
     }
     const actorName = soloLogState.actor === 'player' ? t.youLabel : 'Bot';
     const victimName = soloLogState.bumpedVictim === 'bot' ? 'Bot' : t.youLabel;
-    let desc = t.slRolledDice
+    const rolledTpl =
+      t.slRolledDice ?? '{actor} rolled {dice} ({from} → {landed})';
+    let desc = rolledTpl
       .replace('{actor}', actorName)
       .replace('{dice}', String(soloLogState.dice))
       .replace('{from}', String(soloLogState.from))
       .replace('{landed}', String(soloLogState.landed));
     if (soloLogState.bounced) {
-      desc += t.slBouncedTo.replace('{n}', String(soloLogState.landed));
+      desc += (t.slBouncedTo ?? ' (bounced to {n})').replace(
+        '{n}',
+        String(soloLogState.landed)
+      );
     }
     if (soloLogState.jumpType === 'ladder') {
-      desc += t.slClimbedLadder.replace('{n}', String(soloLogState.finalCell));
+      desc += (t.slClimbedLadder ?? ' → Ladder ↑{n}').replace(
+        '{n}',
+        String(soloLogState.finalCell)
+      );
     } else if (soloLogState.jumpType === 'snake') {
-      desc += t.slBittenSnake.replace('{n}', String(soloLogState.finalCell));
+      desc += (t.slBittenSnake ?? ' → Snake ↓{n}').replace(
+        '{n}',
+        String(soloLogState.finalCell)
+      );
     }
     if (soloLogState.hiddenEvents && soloLogState.hiddenEvents.length > 0) {
       for (const delta of soloLogState.hiddenEvents) {
         desc +=
           delta >= 0
-            ? t.slTreasureFoundLog.replace('{coins}', String(delta))
-            : t.slBombHitLog.replace('{coins}', String(delta));
+            ? (t.slTreasureFoundLog ?? ' · Treasure +{coins}').replace(
+                '{coins}',
+                String(delta)
+              )
+            : (t.slBombHitLog ?? ' · Bomb {coins}').replace(
+                '{coins}',
+                String(delta)
+              );
       }
     }
     if (soloLogState.bumpedVictim) {
-      desc += t.slBumpedOther.replace('{victim}', victimName);
+      desc += (t.slBumpedOther ?? ' · Bumped {victim} back to 1!').replace(
+        '{victim}',
+        victimName
+      );
     }
     return desc;
   }, [soloLogState, t, language]);
@@ -994,12 +1014,18 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
         localAnimatedSeqRef.current = null;
         setMultiVisualPos1(pos1);
         setMultiVisualPos2(pos2);
-        setMultiVisualDice(multiGame.slLastDice ?? null);
+        if (multiGame.slLastDice && multiGame.slLastDice > 0) {
+          setMultiVisualDice(multiGame.slLastDice);
+        }
+      } else if (!multiGame.slLastDice || multiGame.slLastDice <= 0) {
+        // Turn-pass timeout from opponent: sync positions immediately without rolling/moving
+        setMultiVisualPos1(pos1);
+        setMultiVisualPos2(pos2);
       } else {
         const rollerIsP1 = multiGame.slLastRollerUid === multiGame.fromUid;
         const startPos = rollerIsP1 ? prevPositions.pos1 : prevPositions.pos2;
         const otherPrevPos = rollerIsP1 ? prevPositions.pos2 : prevPositions.pos1;
-        const remoteDice = multiGame.slLastDice ?? 1;
+        const remoteDice = multiGame.slLastDice;
         const res = computeSnakesAndLaddersMove(startPos, remoteDice);
         const session = ++animSessionRef.current;
 
@@ -1083,10 +1109,10 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
     }
 
     const isPlayer1 = activeGame.fromUid === currentUser.uid;
-    const currentPos = isPlayer1 ? activeGame.slPos1 ?? 1 : activeGame.slPos2 ?? 1;
-    const otherPos = isPlayer1 ? activeGame.slPos2 ?? 1 : activeGame.slPos1 ?? 1;
+    const pos1 = activeGame.slPos1 ?? 1;
+    const pos2 = activeGame.slPos2 ?? 1;
     const opponentUid = isPlayer1 ? activeGame.toUid : activeGame.fromUid;
-    const myName = isPlayer1 ? activeGame.fromName : activeGame.toName;
+    const myName = (isPlayer1 ? activeGame.fromName : activeGame.toName) || 'Player';
     const nextSeq = (activeGame.slMoveSeq ?? 0) + 1;
     const multiPassTemplate =
       t.slMultiPassLog ??
@@ -1099,9 +1125,9 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
     setSubmittingMulti(true);
     try {
       await submitSnakesAndLaddersMove(activeGame.id, {
-        slPos1: currentPos,
-        slPos2: otherPos,
-        slLastDice: activeGame.slLastDice ?? 1,
+        slPos1: pos1,
+        slPos2: pos2,
+        slLastDice: 0,
         slLastRollerUid: currentUser.uid,
         slMoveSeq: nextSeq,
         slLog: multiPassTemplate
@@ -1113,6 +1139,15 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
     } finally {
       setSubmittingMulti(false);
       passingMultiRef.current = false;
+    }
+  };
+
+  const passTimeoutActionRef = useRef<() => void>(() => {});
+  passTimeoutActionRef.current = () => {
+    if (multiGameRef.current) {
+      void handleMultiPassTurn();
+    } else {
+      handleSoloPassTurn();
     }
   };
 
@@ -1148,11 +1183,7 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
 
       if (remainingMs <= 0) {
         window.clearInterval(intervalId);
-        if (multiGame) {
-          void handleMultiPassTurn();
-        } else {
-          handleSoloPassTurn();
-        }
+        passTimeoutActionRef.current();
       }
     }, 150);
 
@@ -1296,21 +1327,33 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
         : otherPos
       : res.finalCell;
 
-    let desc = t.slRolledDice
-      .replace('{actor}', myName)
+    let desc = (t.slRolledDice ?? '{actor} rolled {dice} ({from} → {landed})')
+      .replace('{actor}', myName || 'Player')
       .replace('{dice}', String(dice))
       .replace('{from}', String(currentPos))
       .replace('{landed}', String(res.landedCell));
     if (res.bounced) {
-      desc += t.slBouncedTo.replace('{n}', String(res.landedCell));
+      desc += (t.slBouncedTo ?? ' (bounced to {n})').replace(
+        '{n}',
+        String(res.landedCell)
+      );
     }
     if (res.jump?.type === 'ladder') {
-      desc += t.slClimbedLadder.replace('{n}', String(res.finalCell));
+      desc += (t.slClimbedLadder ?? ' → Ladder ↑{n}').replace(
+        '{n}',
+        String(res.finalCell)
+      );
     } else if (res.jump?.type === 'snake') {
-      desc += t.slBittenSnake.replace('{n}', String(res.finalCell));
+      desc += (t.slBittenSnake ?? ' → Snake ↓{n}').replace(
+        '{n}',
+        String(res.finalCell)
+      );
     }
     if (moveOutcome.bumped) {
-      desc += t.slBumpedOther.replace('{victim}', opponentName);
+      desc += (t.slBumpedOther ?? ' · Bumped {victim} back to 1!').replace(
+        '{victim}',
+        opponentName || 'Opponent'
+      );
     }
 
     const nextSeq = (multiGame.slMoveSeq ?? 0) + 1;

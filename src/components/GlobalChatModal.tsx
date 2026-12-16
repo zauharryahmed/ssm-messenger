@@ -244,23 +244,25 @@ export const GlobalChatModal: React.FC<GlobalChatModalProps> = ({
                   key={msg.id}
                   className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}
                 >
-                  {/* Non-interactive profile header shown for every message */}
+                  {/* Mini non-interactive profile header */}
                   <div
                     className={`flex items-center gap-1.5 mb-1 px-0.5 select-none pointer-events-none ${
                       isMe ? 'flex-row-reverse' : 'flex-row'
                     }`}
                   >
-                    <Avatar
-                      name={displayName}
-                      color={avatarColor}
-                      photoURL={avatarPhoto}
-                      size="xs"
-                    />
-                    <span className="text-[11px] font-semibold text-[#3B4A54] max-w-[180px] truncate">
+                    <div className="w-5 h-5 rounded-full overflow-hidden shrink-0 flex items-center justify-center [&>div]:!w-5 [&>div]:!h-5 [&>div]:!text-[10px] [&>img]:!w-5 [&>img]:!h-5 [&>img]:!object-cover">
+                      <Avatar
+                        name={displayName}
+                        color={avatarColor}
+                        photoURL={avatarPhoto}
+                        size="sm"
+                      />
+                    </div>
+                    <span className="text-[11px] font-semibold text-[#3B4A54] max-w-[160px] truncate leading-none">
                       {displayName}
                     </span>
                     {timeStr && (
-                      <span className="text-[10px] text-[#667781]">
+                      <span className="text-[10px] text-[#667781] leading-none">
                         {timeStr}
                       </span>
                     )}

@@ -40,6 +40,7 @@ export const PetCentralShopModal: React.FC<PetCentralShopModalProps> = ({
 
   const ownedAccessoriesSet = new Set<PetAccessoryId>(petState.ownedAccessories ?? []);
   const equippedAccessory = petState.equippedAccessory ?? null;
+  const isActivePetFromEgg = petState.obtainedFrom === 'egg';
   const ownedEggs = petState.ownedEggs ?? 0;
   const isIncubating =
     typeof petState.incubatingEggEndsAt === 'number' && petState.incubatingEggEndsAt > 0;
@@ -127,9 +128,16 @@ export const PetCentralShopModal: React.FC<PetCentralShopModalProps> = ({
                 />
               </div>
               <div className="min-w-0">
-                <p className="text-xs font-bold text-[#111B21] truncate">
-                  {petState.name}
-                </p>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <p className="text-xs font-bold text-[#111B21] truncate">
+                    {petState.name}
+                  </p>
+                  {isActivePetFromEgg && (
+                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300/80 shrink-0">
+                      🐣 {t.petEggOriginBadge}
+                    </span>
+                  )}
+                </div>
                 <p className="text-[11px] text-[#008069] font-semibold">
                   {equippedAccessory
                     ? (() => {

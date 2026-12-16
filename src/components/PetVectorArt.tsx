@@ -1121,7 +1121,27 @@ export const PetVectorCharacter: React.FC<PetVectorCharacterProps> = ({
     >
       <ellipse cx="60" cy="109" rx="24" ry="5" fill="#111B21" opacity="0.14" />
 
-      {renderSpecies()}
+      {(() => {
+        const isEggSpecies =
+          species === 'fox' ||
+          species === 'panda' ||
+          species === 'owl' ||
+          species === 'bunny' ||
+          species === 'penguin' ||
+          species === 'koala' ||
+          species === 'lion' ||
+          species === 'unicorn' ||
+          species === 'turtle' ||
+          species === 'phoenix';
+        const eggScale = !isEggSpecies ? 1 : tier === 1 ? 0.88 : tier === 3 ? 1.04 : 1;
+        return eggScale !== 1 ? (
+          <g transform={`translate(60, 76) scale(${eggScale}) translate(-60, -76)`}>
+            {renderSpecies()}
+          </g>
+        ) : (
+          renderSpecies()
+        );
+      })()}
 
       {isHappy && (
         <g fill="#FBBF24">

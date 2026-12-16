@@ -9,6 +9,7 @@ import {
 } from 'firebase/firestore';
 import {
   AlertCircle,
+  ArrowDown,
   ArrowLeft,
   Ban,
   Check,
@@ -77,6 +78,9 @@ interface ChatWindowProps {
   onProfileUpdated: (updated: Partial<UserProfile>) => void;
 }
 
+const MAX_MESSAGE_LENGTH = 4000;
+const CHAR_COUNTER_THRESHOLD = 3800;
+
 export const ChatWindow: React.FC<ChatWindowProps> = ({
   currentUser,
   activeChat,
@@ -116,6 +120,8 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
   const [togglingBlock, setTogglingBlock] = useState(false);
   const [showContactProfileModal, setShowContactProfileModal] = useState(false);
   const [friendActionLoading, setFriendActionLoading] = useState(false);
+  const [showScrollBottomBtn, setShowScrollBottomBtn] = useState(false);
+  const [unseenBelowCount, setUnseenBelowCount] = useState(0);
 
   const chatSectionRef = useRef<HTMLElement | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
@@ -130,6 +136,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
   const isInputFocusedRef = useRef<boolean>(false);
   const lastInputInteractionAtRef = useRef<number>(0);
   const consumedSelectSeqRef = useRef<number | null>(null);
+  const prevMessageCountRef = useRef<number>(0);
 
   const otherUid =
     activeChat?.participants.find((uid) => uid !== currentUser.uid) || '';
@@ -153,11 +160,16 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
     return () => window.clearInterval(id);
   }, []);
 
-  // Real-time messages listener
+  // Real-time messages listener + clean state reset when switching chats
   useEffect(() => {
     if (!activeChat?.id) {
       setMessages([]);
       setLoadedChatId(null);
+      setShowScrollBottomBtn(false);
+      setUnseenBelowCount(0);
+      setIsPetPickerOpen(false);
+      setShowContactProfileModal(false);
+      prevMessageCountRef.current = 0;
       return;
     }
 
@@ -167,6 +179,11 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
     setReplyTo(null);
     setActionError(null);
     setHeaderMenuOpen(false);
+    setShowScrollBottomBtn(false);
+    setUnseenBelowCount(0);
+    setIsPetPickerOpen(false);
+    setShowContactProfileModal(false);
+    prevMessageCountRef.current = 0;
 
     const path = `chats/${currentChatId}/messages`;
     const msgQuery = query(
@@ -192,6 +209,25 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
 
     return unsubscribe;
   }, [activeChat?.id]);
+
+  // Escape key closes sticker picker first, or cancels active reply
+  useEffect(() => {
+    if (!isPetPickerOpen && !replyTo) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (isPetPickerOpen) {
+        event.preventDefault();
+        setIsPetPickerOpen(false);
+      } else if (replyTo) {
+        event.preventDefault();
+        setReplyTo(null);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isPetPickerOpen, replyTo]);
 
   // Clear reply/picker/focus state if contact gets blocked
   useEffect(() => {
@@ -228,12 +264,32 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
     return unsubscribe;
   }, [fallbackContact.pin]);
 
+  const updateScrollBottomButton = () => {
+    const container = messagesContainerRef.current;
+    if (!container) return;
+    const distanceFromBottom =
+      container.scrollHeight - container.scrollTop - container.clientHeight;
+    const isScrolledUp = distanceFromBottom > 140;
+    setShowScrollBottomBtn(isScrolledUp);
+    if (!isScrolledUp) {
+      setUnseenBelowCount(0);
+    }
+  };
+
   const scrollToBottomInstant = () => {
     const container = messagesContainerRef.current;
     if (container) {
       container.scrollTop = container.scrollHeight;
     }
     messagesEndRef.current?.scrollIntoView({ behavior: 'auto' });
+    setShowScrollBottomBtn(false);
+    setUnseenBelowCount(0);
+  };
+
+  const handleScrollToBottomClick = () => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    setShowScrollBottomBtn(false);
+    setUnseenBelowCount(0);
   };
 
   // Capture initial viewport height on component mount
@@ -304,10 +360,34 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
     }
   }, [isInputFocused, needsKeyboardPadding]);
 
-  // Auto-scroll to bottom on new messages
+  // Auto-scroll on new messages when near bottom, or increment unseen counter when scrolled up
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages.length, activeChat?.id]);
+    const prevCount = prevMessageCountRef.current;
+    const currentCount = filteredMessages.length;
+    prevMessageCountRef.current = currentCount;
+
+    const addedCount = currentCount > prevCount ? currentCount - prevCount : 0;
+    const latestMsg = currentCount > 0 ? filteredMessages[currentCount - 1] : null;
+    const isLatestOwn = latestMsg?.senderId === currentUser.uid;
+
+    const container = messagesContainerRef.current;
+    if (!container) {
+      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+      return;
+    }
+
+    const distanceFromBottom =
+      container.scrollHeight - container.scrollTop - container.clientHeight;
+
+    if (isLatestOwn || distanceFromBottom <= 180) {
+      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+      setShowScrollBottomBtn(false);
+      setUnseenBelowCount(0);
+    } else if (addedCount > 0 && loadedChatId === activeChat?.id) {
+      setShowScrollBottomBtn(true);
+      setUnseenBelowCount((prev) => prev + addedCount);
+    }
+  }, [filteredMessages, activeChat?.id, currentUser.uid, loadedChatId]);
 
   // Strict read-receipt helper: only marks opponent's unread messages as read when:
   // 1. document.visibilityState === 'visible' AND document.hasFocus() === true
@@ -639,11 +719,11 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
       message.senderId === currentUser.uid ? currentUser.displayName : displayContactName;
     let preview = message.text;
     if (message.type === 'image') {
-      preview = message.text ? `📷 ${message.text}` : t.photoLabel;
+      preview = message.text ? `胴 ${message.text}` : t.photoLabel;
     } else if (message.type === 'location') {
-      preview = `📍 ${t.msgSharedLocation}`;
+      preview = `桃 ${t.msgSharedLocation}`;
     } else if (message.text && /\[\[PET_STICKER:/i.test(message.text)) {
-      preview = language === 'en' ? '🐾 Sticker' : '🐾 Stiker';
+      preview = language === 'en' ? '誓 Sticker' : '誓 Stiker';
     }
     setReplyTo({
       id: message.id,
@@ -719,6 +799,9 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
     setNeedsKeyboardPadding(false);
   };
 
+  const remainingChars = MAX_MESSAGE_LENGTH - textInput.length;
+  const showCharCounter = textInput.length >= CHAR_COUNTER_THRESHOLD;
+
   return (
     <section
       ref={chatSectionRef}
@@ -768,7 +851,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
                 <span className="font-mono-pin font-semibold text-[#008069] shrink-0">
                   PIN: {displayContactPin}
                 </span>
-                <span aria-hidden="true">·</span>
+                <span aria-hidden="true">ﾂｷ</span>
                 <span
                   className={`truncate ${
                     !isContactBlocked &&
@@ -839,38 +922,58 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
       </header>
 
       {/* Message Stream */}
-      <div
-        ref={messagesContainerRef}
-        className="flex-1 min-h-0 overflow-y-auto ssm-scroll ssm-chat-wallpaper px-3 sm:px-6 py-4 space-y-2"
-      >
-        {filteredMessages.length === 0 ? (
-          <div className="h-full flex items-center justify-center">
-            <div className="bg-white/90 backdrop-blur-xs border border-black/5 rounded-2xl px-5 py-3.5 text-center max-w-xs shadow-2xs">
-              <p className="text-xs font-semibold text-[#111B21]">
-                {t.chatConnectedTitle}
-              </p>
-              <p className="text-xs text-[#667781] mt-1">{t.chatConnectedDesc}</p>
+      <div className="relative flex-1 min-h-0 flex flex-col">
+        <div
+          ref={messagesContainerRef}
+          onScroll={updateScrollBottomButton}
+          className="flex-1 min-h-0 overflow-y-auto ssm-scroll ssm-chat-wallpaper px-3 sm:px-6 py-4 space-y-2"
+        >
+          {filteredMessages.length === 0 ? (
+            <div className="h-full flex items-center justify-center">
+              <div className="bg-white/90 backdrop-blur-xs border border-black/5 rounded-2xl px-5 py-3.5 text-center max-w-xs shadow-2xs">
+                <p className="text-xs font-semibold text-[#111B21]">
+                  {t.chatConnectedTitle}
+                </p>
+                <p className="text-xs text-[#667781] mt-1">{t.chatConnectedDesc}</p>
+              </div>
             </div>
-          </div>
-        ) : (
-          filteredMessages.map((msg) => (
-            <MessageBubble
-              key={msg.id}
-              message={msg}
-              isOwn={msg.senderId === currentUser.uid}
-              senderName={
-                msg.senderId === currentUser.uid
-                  ? currentUser.displayName
-                  : displayContactName
-              }
-              onReply={handleReply}
-              onEdit={handleEdit}
-              onDelete={handleDelete}
-              onImageClick={onOpenLightbox}
-            />
-          ))
+          ) : (
+            filteredMessages.map((msg) => (
+              <MessageBubble
+                key={msg.id}
+                message={msg}
+                isOwn={msg.senderId === currentUser.uid}
+                senderName={
+                  msg.senderId === currentUser.uid
+                    ? currentUser.displayName
+                    : displayContactName
+                }
+                onReply={handleReply}
+                onEdit={handleEdit}
+                onDelete={handleDelete}
+                onImageClick={onOpenLightbox}
+              />
+            ))
+          )}
+          <div ref={messagesEndRef} />
+        </div>
+
+        {showScrollBottomBtn && (
+          <button
+            type="button"
+            onClick={handleScrollToBottomClick}
+            aria-label={language === 'en' ? 'Scroll to latest messages' : 'Gulir ke pesan terbaru'}
+            title={language === 'en' ? 'Scroll to latest messages' : 'Gulir ke pesan terbaru'}
+            className="absolute bottom-3 right-3 sm:right-5 z-20 w-10 h-10 rounded-full bg-white hover:bg-[#F8FAFB] text-[#3B4A54] border border-black/10 shadow-md flex items-center justify-center transition-all cursor-pointer"
+          >
+            <ArrowDown className="w-4 h-4" />
+            {unseenBelowCount > 0 && (
+              <span className=" -top-1.5 -right-1.5 absolute min-w-[18px] h-[18px] px-1 rounded-full bg-[#008069] text-white text-[10px] font-bold flex items-center justify-center tabular-nums shadow-xs">
+                {unseenBelowCount > 99 ? '99+' : unseenBelowCount}
+              </span>
+            )}
+          </button>
         )}
-        <div ref={messagesEndRef} />
       </div>
 
       {/* Contact Profile Modal */}
@@ -1078,6 +1181,20 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
         </div>
       ) : (
         <div className="relative bg-[#F0F2F5] border-t border-[#E2E6E9] shrink-0">
+          {showCharCounter && (
+            <div className="px-4 pt-1.5 flex justify-end">
+              <span
+                className={`text-[11px] font-semibold tabular-nums ${
+                  remainingChars <= 50 ? 'text-red-600' : 'text-[#54656F]'
+                }`}
+              >
+                {language === 'en'
+                  ? `${remainingChars} characters left`
+                  : `${remainingChars} karakter tersisa`}
+              </span>
+            </div>
+          )}
+
           {isPetPickerOpen && (
             <>
               <div
@@ -1130,63 +1247,63 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
             </>
           )}
 
-        <form
-          onSubmit={handleSendText}
-          className="px-2.5 sm:px-4 py-2.5 flex items-center gap-1.5 sm:gap-2"
-        >
-          <button
-            type="button"
-            onClick={() => setIsPetPickerOpen((prev) => !prev)}
-            disabled={sending}
-            title={language === 'en' ? 'Pet stickers' : 'Stiker Pet'}
-            aria-label={language === 'en' ? 'Pet stickers' : 'Stiker Pet'}
-            className={`w-11 h-11 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
-              isPetPickerOpen
-                ? 'bg-[#008069]/15 text-[#008069]'
-                : 'text-[#54656F] hover:text-[#008069] hover:bg-black/5'
-            }`}
+          <form
+            onSubmit={handleSendText}
+            className="px-2.5 sm:px-4 py-2.5 flex items-center gap-1.5 sm:gap-2"
           >
-            <Smile className="w-5 h-5" />
-          </button>
+            <button
+              type="button"
+              onClick={() => setIsPetPickerOpen((prev) => !prev)}
+              disabled={sending}
+              title={language === 'en' ? 'Pet stickers' : 'Stiker Pet'}
+              aria-label={language === 'en' ? 'Pet stickers' : 'Stiker Pet'}
+              className={`w-11 h-11 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+                isPetPickerOpen
+                  ? 'bg-[#008069]/15 text-[#008069]'
+                  : 'text-[#54656F] hover:text-[#008069] hover:bg-black/5'
+              }`}
+            >
+              <Smile className="w-5 h-5" />
+            </button>
 
-          <button
-            type="button"
-            onClick={handleShareLocation}
-            disabled={sharingLocation}
-            title={t.shareLocationTitle}
-            aria-label={t.shareLocationTitle}
-            className="w-11 h-11 rounded-full flex items-center justify-center text-[#54656F] hover:text-[#008069] hover:bg-black/5 disabled:opacity-50 transition-colors cursor-pointer shrink-0"
-          >
-            {sharingLocation ? (
-              <Loader2 className="w-5 h-5 animate-spin text-[#008069]" />
-            ) : (
-              <MapPin className="w-5 h-5" />
-            )}
-          </button>
+            <button
+              type="button"
+              onClick={handleShareLocation}
+              disabled={sharingLocation}
+              title={t.shareLocationTitle}
+              aria-label={t.shareLocationTitle}
+              className="w-11 h-11 rounded-full flex items-center justify-center text-[#54656F] hover:text-[#008069] hover:bg-black/5 disabled:opacity-50 transition-colors cursor-pointer shrink-0"
+            >
+              {sharingLocation ? (
+                <Loader2 className="w-5 h-5 animate-spin text-[#008069]" />
+              ) : (
+                <MapPin className="w-5 h-5" />
+              )}
+            </button>
 
-          <input
-            ref={textInputRef}
-            type="text"
-            value={textInput}
-            onChange={(e) => setTextInput(e.target.value)}
-            onTouchStart={handleInputTouchOrClick}
-            onClick={handleInputTouchOrClick}
-            onFocus={handleInputFocus}
-            onBlur={handleInputBlur}
-            placeholder={t.typeMessagePlaceholder}
-            maxLength={4000}
-            className="flex-1 min-w-0 px-4 py-2.5 rounded-xl bg-white border border-black/5 text-sm text-[#111B21] placeholder:text-[#8696A0] focus:outline-none focus:ring-2 focus:ring-[#008069]/20 min-h-[44px]"
-          />
+            <input
+              ref={textInputRef}
+              type="text"
+              value={textInput}
+              onChange={(e) => setTextInput(e.target.value)}
+              onTouchStart={handleInputTouchOrClick}
+              onClick={handleInputTouchOrClick}
+              onFocus={handleInputFocus}
+              onBlur={handleInputBlur}
+              placeholder={t.typeMessagePlaceholder}
+              maxLength={MAX_MESSAGE_LENGTH}
+              className="flex-1 min-w-0 px-4 py-2.5 rounded-xl bg-white border border-black/5 text-sm text-[#111B21] placeholder:text-[#8696A0] focus:outline-none focus:ring-2 focus:ring-[#008069]/20 min-h-[44px]"
+            />
 
-          <button
-            type="submit"
-            disabled={!textInput.trim() || sending}
-            aria-label={t.sendMessageAria}
-            className="w-11 h-11 rounded-full bg-[#008069] hover:bg-[#006B57] disabled:bg-[#D1D7DB] text-white flex items-center justify-center transition-colors cursor-pointer disabled:cursor-not-allowed shrink-0"
-          >
-            <Send className="w-4 h-4" />
-          </button>
-        </form>
+            <button
+              type="submit"
+              disabled={!textInput.trim() || sending}
+              aria-label={t.sendMessageAria}
+              className="w-11 h-11 rounded-full bg-[#008069] hover:bg-[#006B57] disabled:bg-[#D1D7DB] text-white flex items-center justify-center transition-colors cursor-pointer disabled:cursor-not-allowed shrink-0"
+            >
+              <Send className="w-4 h-4" />
+            </button>
+          </form>
         </div>
       )}
 

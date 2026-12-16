@@ -44,7 +44,9 @@ import {
   resolveBotMirrorPairing,
   rollGoGoCardOptions,
   rollShopSlots,
+  startMiniChessBgm,
   stepBattleTick,
+  stopMiniChessBgm,
   tryBuyHeroFromShop,
   unlockMiniChessAudio,
   type TeamPermanentBuffs,
@@ -1014,14 +1016,14 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
     [clearBattleTimer, markGameplayActiveOnce, offeredGoGoRounds]
   );
 
-  // Preparation phase 20s (round 1) or 15s (subsequent rounds) auto-start countdown
+  // Preparation phase 25s auto-start countdown for all rounds
   useEffect(() => {
     if (phase !== 'PREP') {
       clearPrepCountdownTimer();
       return;
     }
 
-    const initialSec = round === 1 ? 20 : 15;
+    const initialSec = 25;
     setPrepSecondsLeft(initialSec);
     clearPrepCountdownTimer();
 
@@ -1696,9 +1698,8 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
             const facCnt = boardActiveCounts.factions[def.faction] ?? 0;
             const rolCnt = boardActiveCounts.roles[def.role] ?? 0;
             const stats = previewUnitCombatStats(
-              selectedUnit,
-              boardActiveCounts.factions,
-              boardActiveCounts.roles,
+              selectedUnit.heroId,
+              selectedUnit.star,
               buffs
             );
             const sellVal = getUnitSellValue(selectedUnit);
@@ -1719,7 +1720,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                       {fac.name} ({facCnt}/3) · {rol.name} ({rolCnt}/3)
                     </p>
                     <p className="text-[9.5px] font-bold text-[#008069] tabular-nums leading-tight">
-                      HP {stats.maxHp} · ATK {stats.atk} · RNG {stats.range}
+                      HP {stats.maxHp} · ATK {stats.atk} · RNG {def.range}
                     </p>
                   </div>
                 </div>

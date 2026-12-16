@@ -562,6 +562,8 @@ type SoloSlLog =
       hiddenEvents?: number[];
     };
 
+const TURN_PASS_SECONDS = 5;
+
 export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
   currentUser,
   isSoundEnabled,
@@ -1070,7 +1072,6 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
   }, [multiGame, currentUser.uid, onAwardCoins]);
 
   // 5-second idle turn pass timer (Solo & Multiplayer)
-  const TURN_PASS_SECONDS = 5;
   const [passCountdownSec, setPassCountdownSec] = useState<number>(TURN_PASS_SECONDS);
   const passingMultiRef = useRef(false);
 

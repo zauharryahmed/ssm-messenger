@@ -118,6 +118,7 @@ function MessengerApp() {
   );
 
   const pendingDisplayNameRef = useRef<string | undefined>(undefined);
+  const pendingPasswordHintRef = useRef<string | undefined>(undefined);
   const currentUserRef = useRef<UserProfile | null>(null);
   const activeChatIdRef = useRef<string | null>(null);
   const appShellRef = useRef<HTMLDivElement | null>(null);
@@ -598,9 +599,11 @@ function MessengerApp() {
       try {
         const profile = await ensureUserProfile(
           firebaseUser,
-          pendingDisplayNameRef.current
+          pendingDisplayNameRef.current,
+          pendingPasswordHintRef.current
         );
         pendingDisplayNameRef.current = undefined;
+        pendingPasswordHintRef.current = undefined;
         setCurrentUser(profile);
       } finally {
         setProfileLoading(false);
@@ -623,6 +626,7 @@ function MessengerApp() {
         const data = snap.data() as UserProfile;
         setCurrentUser({
           ...data,
+          passwordHint: data.passwordHint ?? null,
           photoURL: data.photoURL ?? null,
           fcmToken: data.fcmToken ?? null,
           pushRegistered: Boolean(data.pushRegistered),
@@ -1438,6 +1442,9 @@ function MessengerApp() {
       <AuthScreen
         onPendingDisplayName={(name) => {
           pendingDisplayNameRef.current = name;
+        }}
+        onPendingPasswordHint={(hint) => {
+          pendingPasswordHintRef.current = hint;
         }}
       />
     );

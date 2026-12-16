@@ -40,6 +40,10 @@ service cloud.firestore {
       return pin is string && pin.size() == 10 && pin.matches('^[A-HJ-NP-Z2-9]{10}$');
     }
 
+    function isValidEmailHash(hash) {
+      return hash is string && hash.size() == 64 && hash.matches('^[a-f0-9]{64}$');
+    }
+
     function isValidHexColor(color) {
       return color is string && color.size() == 7 && color.matches('^#[0-9a-fA-F]{6}$');
     }
@@ -58,9 +62,20 @@ service cloud.firestore {
         data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
         isValidHexColor(data.avatarColor) &&
         data.about is string && data.about.size() <= 160 &&
+        (!('passwordHint' in data) || data.passwordHint == null || (data.passwordHint is string && data.passwordHint.size() <= 120)) &&
         (!('photoURL' in data) || isValidPhotoUrl(data.photoURL)) &&
         data.isOnline is bool &&
         data.lastSeen is timestamp;
+    }
+
+    // Validation blueprint: PasswordHint (unauthenticated get by SHA-256 email hash only; list disabled)
+    function isValidPasswordHint(data) {
+      return data.keys().hasAll(['uid', 'hint', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'hint', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.uid == request.auth.uid &&
+        data.hint is string && data.hint.size() >= 1 && data.hint.size() <= 120 &&
+        data.updatedAt is timestamp;
     }
 
     // Validation blueprint: PinDirectoryEntry
@@ -188,7 +203,8 @@ service cloud.firestore {
           isOwner(userId) &&
           incoming().uid == existing().uid &&
           incoming().email == existing().email &&
-          incoming().pin == existing().pin
+          incoming().pin == existing().pin &&
+          (!('passwordHint' in incoming()) || incoming().passwordHint == null || (incoming().passwordHint is string && incoming().passwordHint.size() <= 120))
         ) ||
         (
           isSignedIn() &&
@@ -199,6 +215,26 @@ service cloud.firestore {
         )
       );
       allow delete: if isValidId(userId) && isOwner(userId);
+    }
+
+    // 1a. Password Recovery Hints (indexed by SHA-256 email hash, zero PII, no listing)
+    match /passwordHints/{emailHash} {
+      allow get: if isValidEmailHash(emailHash);
+      allow list: if false;
+      allow create: if isValidEmailHash(emailHash) &&
+        isSignedIn() &&
+        isValidPasswordHint(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidEmailHash(emailHash) &&
+        isSignedIn() &&
+        isValidPasswordHint(incoming()) &&
+        existing().uid == request.auth.uid &&
+        incoming().uid == existing().uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['hint', 'updatedAt']);
+      allow delete: if isValidEmailHash(emailHash) &&
+        isSignedIn() &&
+        (resource == null || existing().uid == request.auth.uid);
     }
 
     // 1b. Two-Way Friend Requests

@@ -61,6 +61,184 @@ import {
   pickAvatarColor,
 } from '../utils/pinUtils';
 
+const PASSWORD_HINT_LOCAL_PREFIX = 'ssm_pwd_hint_';
+
+function sha256FallbackHex(input: string): string {
+  const bytes = new TextEncoder().encode(input);
+  const K = new Uint32Array([
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+  ]);
+  const H = new Uint32Array([
+    0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+    0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+  ]);
+  const bitLen = bytes.length * 8;
+  const paddedLen = Math.ceil((bytes.length + 9) / 64) * 64;
+  const padded = new Uint8Array(paddedLen);
+  padded.set(bytes);
+  padded[bytes.length] = 0x80;
+  const view = new DataView(padded.buffer);
+  view.setUint32(paddedLen - 8, Math.floor(bitLen / 0x100000000), false);
+  view.setUint32(paddedLen - 4, bitLen >>> 0, false);
+
+  const w = new Uint32Array(64);
+  const rotr = (x: number, n: number) => (x >>> n) | (x << (32 - n));
+
+  for (let offset = 0; offset < paddedLen; offset += 64) {
+    for (let i = 0; i < 16; i++) w[i] = view.getUint32(offset + i * 4, false);
+    for (let i = 16; i < 64; i++) {
+      const s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+      const s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+    }
+    let [a, b, c, d, e, f, g, h] = H;
+    for (let i = 0; i < 64; i++) {
+      const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+      const ch = (e & f) ^ (~e & g);
+      const temp1 = (h + S1 + ch + K[i] + w[i]) >>> 0;
+      const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const temp2 = (S0 + maj) >>> 0;
+      h = g;
+      g = f;
+      f = e;
+      e = (d + temp1) >>> 0;
+      d = c;
+      c = b;
+      b = a;
+      a = (temp1 + temp2) >>> 0;
+    }
+    H[0] = (H[0] + a) >>> 0;
+    H[1] = (H[1] + b) >>> 0;
+    H[2] = (H[2] + c) >>> 0;
+    H[3] = (H[3] + d) >>> 0;
+    H[4] = (H[4] + e) >>> 0;
+    H[5] = (H[5] + f) >>> 0;
+    H[6] = (H[6] + g) >>> 0;
+    H[7] = (H[7] + h) >>> 0;
+  }
+  return Array.from(H)
+    .map((x) => x.toString(16).padStart(8, '0'))
+    .join('');
+}
+
+export async function hashEmailForHint(email: string): Promise<string> {
+  const normalized = email.trim().toLowerCase();
+  if (!normalized) return '';
+  if (typeof window !== 'undefined' && window.crypto?.subtle) {
+    try {
+      const encoded = new TextEncoder().encode(normalized);
+      const digest = await window.crypto.subtle.digest('SHA-256', encoded);
+      return Array.from(new Uint8Array(digest))
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+    } catch {
+      // Fallback to pure JS SHA-256
+    }
+  }
+  return sha256FallbackHex(normalized);
+}
+
+export async function savePasswordHint(
+  uid: string,
+  email: string,
+  hint: string,
+  alsoUpdateUserDoc = true
+): Promise<string | null> {
+  const cleanHint = hint.trim().slice(0, 120);
+  const cleanEmail = email.trim().toLowerCase();
+  const emailHash = cleanEmail ? await hashEmailForHint(cleanEmail) : '';
+
+  if (typeof window !== 'undefined' && emailHash) {
+    try {
+      if (cleanHint) {
+        window.localStorage.setItem(`${PASSWORD_HINT_LOCAL_PREFIX}${emailHash}`, cleanHint);
+      } else {
+        window.localStorage.removeItem(`${PASSWORD_HINT_LOCAL_PREFIX}${emailHash}`);
+      }
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+
+  if (uid && emailHash) {
+    try {
+      const hintRef = doc(db, 'passwordHints', emailHash);
+      if (cleanHint) {
+        await setDoc(hintRef, {
+          uid,
+          hint: cleanHint,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await deleteDoc(hintRef);
+      }
+    } catch (error) {
+      console.warn('Sinkronisasi passwordHints tertunda:', error);
+    }
+  }
+
+  if (uid && alsoUpdateUserDoc) {
+    try {
+      await updateDoc(doc(db, 'users', uid), {
+        passwordHint: cleanHint || null,
+        lastSeen: serverTimestamp(),
+      });
+    } catch (error) {
+      console.warn('Pembaruan passwordHint profil tertunda:', error);
+    }
+  }
+
+  return cleanHint || null;
+}
+
+export async function lookupPasswordHintByEmail(email: string): Promise<string | null> {
+  const cleanEmail = email.trim().toLowerCase();
+  if (!cleanEmail) return null;
+  const emailHash = await hashEmailForHint(cleanEmail);
+  if (!emailHash) return null;
+
+  try {
+    const snap = await getDoc(doc(db, 'passwordHints', emailHash));
+    if (snap.exists()) {
+      const data = snap.data() as { hint?: unknown };
+      if (typeof data.hint === 'string' && data.hint.trim()) {
+        const cleanHint = data.hint.trim().slice(0, 120);
+        if (typeof window !== 'undefined') {
+          try {
+            window.localStorage.setItem(`${PASSWORD_HINT_LOCAL_PREFIX}${emailHash}`, cleanHint);
+          } catch {
+            // Ignore storage errors
+          }
+        }
+        return cleanHint;
+      }
+    }
+  } catch (error) {
+    console.warn('Pembacaan passwordHints dari Firestore fallback ke lokal:', error);
+  }
+
+  if (typeof window !== 'undefined') {
+    try {
+      const localHint = window.localStorage.getItem(`${PASSWORD_HINT_LOCAL_PREFIX}${emailHash}`);
+      if (localHint && localHint.trim()) {
+        return localHint.trim().slice(0, 120);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  return null;
+}
+
 export async function fetchUserProfile(uid: string): Promise<UserProfile | null> {
   const path = `users/${uid}`;
   try {
@@ -69,6 +247,7 @@ export async function fetchUserProfile(uid: string): Promise<UserProfile | null>
     const data = snap.data() as UserProfile;
     return {
       ...data,
+      passwordHint: data.passwordHint ?? null,
       photoURL: data.photoURL ?? null,
       fcmToken: data.fcmToken ?? null,
       pushRegistered: Boolean(data.pushRegistered),
@@ -84,7 +263,8 @@ export async function fetchUserProfile(uid: string): Promise<UserProfile | null>
 
 export async function ensureUserProfile(
   firebaseUser: User,
-  preferredDisplayName?: string
+  preferredDisplayName?: string,
+  preferredPasswordHint?: string
 ): Promise<UserProfile> {
   const userRef = doc(db, 'users', firebaseUser.uid);
   let existingProfile: UserProfile | null = null;
@@ -129,8 +309,18 @@ export async function ensureUserProfile(
       handleFirestoreError(error, OperationType.WRITE, `users/${firebaseUser.uid}`);
     }
 
+    if (existingProfile.passwordHint && existingProfile.email) {
+      void savePasswordHint(
+        existingProfile.uid,
+        existingProfile.email,
+        existingProfile.passwordHint,
+        false
+      );
+    }
+
     return {
       ...existingProfile,
+      passwordHint: existingProfile.passwordHint ?? null,
       photoURL: existingProfile.photoURL ?? null,
       fcmToken: existingProfile.fcmToken ?? null,
       pushRegistered: Boolean(existingProfile.pushRegistered),
@@ -154,6 +344,7 @@ export async function ensureUserProfile(
     .trim()
     .slice(0, 60) || 'Pengguna SSM';
   const safeEmail = (firebaseUser.email || `${firebaseUser.uid}@ssm.local`).slice(0, 254);
+  const safeHint = (preferredPasswordHint || '').trim().slice(0, 120) || null;
   const avatarColor = pickAvatarColor(firebaseUser.uid);
   const about = 'Ada di SSM!';
 
@@ -164,6 +355,7 @@ export async function ensureUserProfile(
     displayName: safeName,
     avatarColor,
     about,
+    passwordHint: safeHint,
     photoURL: null,
     blockedUsers: [],
     friends: [],
@@ -192,6 +384,10 @@ export async function ensureUserProfile(
     handleFirestoreError(error, OperationType.CREATE, `users/${firebaseUser.uid}`);
   }
 
+  if (safeHint) {
+    await savePasswordHint(firebaseUser.uid, safeEmail, safeHint, false);
+  }
+
   return {
     uid: firebaseUser.uid,
     email: safeEmail,
@@ -199,6 +395,7 @@ export async function ensureUserProfile(
     displayName: safeName,
     avatarColor,
     about,
+    passwordHint: safeHint,
     photoURL: null,
     blockedUsers: [],
     isOnline: true,
@@ -395,10 +592,14 @@ export async function updateProfileDetails(
   uid: string,
   pin: string,
   displayName: string,
-  about: string
-): Promise<{ displayName: string; about: string }> {
+  about: string,
+  passwordHint?: string,
+  email?: string
+): Promise<{ displayName: string; about: string; passwordHint?: string | null }> {
   const cleanName = displayName.trim().slice(0, 60);
   const cleanAbout = about.trim().slice(0, 160);
+  const hasHintParam = typeof passwordHint === 'string';
+  const cleanHint = hasHintParam ? passwordHint.trim().slice(0, 120) : undefined;
   if (!cleanName) {
     throw new Error('Nama tampilan tidak boleh kosong.');
   }
@@ -407,6 +608,7 @@ export async function updateProfileDetails(
   batch.update(doc(db, 'users', uid), {
     displayName: cleanName,
     about: cleanAbout,
+    ...(hasHintParam ? { passwordHint: cleanHint || null } : {}),
     lastSeen: serverTimestamp(),
   });
   batch.update(doc(db, 'pinDirectory', pin), {
@@ -421,7 +623,15 @@ export async function updateProfileDetails(
     handleFirestoreError(error, OperationType.UPDATE, `users/${uid}`);
   }
 
-  return { displayName: cleanName, about: cleanAbout };
+  if (hasHintParam && email) {
+    await savePasswordHint(uid, email, cleanHint || '', false);
+  }
+
+  return {
+    displayName: cleanName,
+    about: cleanAbout,
+    ...(hasHintParam ? { passwordHint: cleanHint || null } : {}),
+  };
 }
 
 export async function updateProfilePhoto(
@@ -549,6 +759,15 @@ export async function permanentlyDeleteAccount(
     batch.delete(doc(db, 'pinDirectory', user.pin));
   }
 
+  const emailHash = await hashEmailForHint(firebaseUser.email);
+  if (emailHash && typeof window !== 'undefined') {
+    try {
+      window.localStorage.removeItem(`${PASSWORD_HINT_LOCAL_PREFIX}${emailHash}`);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
   try {
     const ownStoriesSnap = await getDocs(
       query(collection(db, 'stories'), where('uid', '==', user.uid))
@@ -559,6 +778,14 @@ export async function permanentlyDeleteAccount(
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `users/${user.uid}`);
+  }
+
+  if (emailHash) {
+    try {
+      await deleteDoc(doc(db, 'passwordHints', emailHash));
+    } catch {
+      // Ignore cleanup failure for optional passwordHints doc
+    }
   }
 
   await deleteUser(firebaseUser);

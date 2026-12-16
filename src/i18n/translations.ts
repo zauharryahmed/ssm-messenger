@@ -56,6 +56,16 @@ export interface Translations {
   authPasswordLabel: string;
   authPasswordHint: string;
   authPasswordPlaceholder: string;
+  authPasswordRecoveryHintLabel: string;
+  authPasswordRecoveryHintPlaceholder: string;
+  authPasswordRecoveryHintHelper: string;
+  authShowHintsBtn: string;
+  authHideHintsBtn: string;
+  authShowHintsLoading: string;
+  authShowHintsResultTitle: string;
+  authShowHintsNeedEmail: string;
+  authShowHintsNotFound: string;
+  authShowHintsError: string;
   authShowPassword: string;
   authHidePassword: string;
   authSubmitLogin: string;
@@ -937,6 +947,17 @@ const id: Translations = {
   authPasswordLabel: 'Kata Sandi',
   authPasswordHint: '(min. 6 karakter)',
   authPasswordPlaceholder: 'Minimal 6 karakter',
+  authPasswordRecoveryHintLabel: 'Hints / Kata Kunci Lupa Password',
+  authPasswordRecoveryHintPlaceholder: 'Contoh: Nama hewan pertama / kota lahir',
+  authPasswordRecoveryHintHelper:
+    'Isi petunjuk pribadi agar bisa dilihat lewat menu Show Hints jika lupa kata sandi saat login.',
+  authShowHintsBtn: 'Show Hints',
+  authHideHintsBtn: 'Tutup Hints',
+  authShowHintsLoading: 'Mencari hints...',
+  authShowHintsResultTitle: 'Hints Kata Sandi',
+  authShowHintsNeedEmail: 'Masukkan alamat email Anda terlebih dahulu untuk melihat hints.',
+  authShowHintsNotFound: 'Belum ada hints kata kunci yang tersimpan untuk email ini.',
+  authShowHintsError: 'Gagal mengambil hints saat ini. Coba lagi.',
   authShowPassword: 'Lihat kata sandi',
   authHidePassword: 'Sembunyikan kata sandi',
   authSubmitLogin: 'Masuk ke SSM',
@@ -1837,6 +1858,17 @@ const en: Translations = {
   authPasswordLabel: 'Password',
   authPasswordHint: '(min. 6 characters)',
   authPasswordPlaceholder: 'Minimum 6 characters',
+  authPasswordRecoveryHintLabel: 'Hints / Recovery Keyword',
+  authPasswordRecoveryHintPlaceholder: 'Example: First pet name / birth city',
+  authPasswordRecoveryHintHelper:
+    'Enter a personal clue so you can view it via Show Hints if you forget your password when signing in.',
+  authShowHintsBtn: 'Show Hints',
+  authHideHintsBtn: 'Hide Hints',
+  authShowHintsLoading: 'Looking up hints...',
+  authShowHintsResultTitle: 'Password Hints',
+  authShowHintsNeedEmail: 'Please enter your account email first to view your hints.',
+  authShowHintsNotFound: 'No password hints saved for this email yet.',
+  authShowHintsError: 'Unable to load hints right now. Please try again.',
   authShowPassword: 'Show password',
   authHidePassword: 'Hide password',
   authSubmitLogin: 'Sign In to SSM',

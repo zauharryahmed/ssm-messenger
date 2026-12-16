@@ -103,6 +103,7 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
   const { t, language, setPreference } = useTranslation();
   const [displayName, setDisplayName] = useState(user.displayName);
   const [about, setAbout] = useState(user.about);
+  const [passwordHint, setPasswordHint] = useState(user.passwordHint || '');
   const [copied, setCopied] = useState(false);
   const [saving, setSaving] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
@@ -124,8 +125,9 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
   useEffect(() => {
     setDisplayName(user.displayName);
     setAbout(user.about);
+    setPasswordHint(user.passwordHint || '');
     setHideFromRadar(user.lat == null || user.lng == null);
-  }, [user.displayName, user.about, user.lat, user.lng]);
+  }, [user.displayName, user.about, user.passwordHint, user.lat, user.lng]);
 
   if (!isOpen) return null;
 
@@ -190,7 +192,14 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
     setStatusMessage(null);
     setErrorMessage(null);
     try {
-      const updated = await updateProfileDetails(user.uid, user.pin, displayName, about);
+      const updated = await updateProfileDetails(
+        user.uid,
+        user.pin,
+        displayName,
+        about,
+        passwordHint,
+        user.email
+      );
       onProfileUpdated(updated);
       setStatusMessage(t.profileUpdatedSuccess);
     } catch (err) {
@@ -607,6 +616,28 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
                 onChange={(e) => setAbout(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-[#D1D7DB] text-sm text-[#111B21] focus:outline-none focus:border-[#008069] focus:ring-2 focus:ring-[#008069]/15 resize-none"
               />
+            </div>
+
+            <div>
+              <label
+                htmlFor="profile-password-hint"
+                className="block text-xs font-semibold text-[#3B4A54] mb-1.5"
+              >
+                {t.authPasswordRecoveryHintLabel}
+              </label>
+              <input
+                id="profile-password-hint"
+                type="text"
+                maxLength={120}
+                value={passwordHint}
+                onChange={(e) => setPasswordHint(e.target.value)}
+                placeholder={t.authPasswordRecoveryHintPlaceholder}
+                autoComplete="off"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[#D1D7DB] text-sm text-[#111B21] placeholder:text-[#8696A0] focus:outline-none focus:border-[#008069] focus:ring-2 focus:ring-[#008069]/15 min-h-[44px]"
+              />
+              <p className="mt-1 text-[11px] text-[#667781]">
+                {t.authPasswordRecoveryHintHelper}
+              </p>
             </div>
 
             {statusMessage && (

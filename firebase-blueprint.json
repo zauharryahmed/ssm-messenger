@@ -39,6 +39,11 @@
           "minLength": 0,
           "maxLength": 160
         },
+        "passwordHint": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120
+        },
         "pet": {
           "type": "object",
           "description": "Tamagotchi-style My Pet state including care stats, daily missions, training cooldowns, idle expedition, and daily friend visits."
@@ -252,6 +257,29 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "PasswordHint": {
+      "title": "PasswordHint",
+      "description": "Forgotten-password keyword/hint keyed by SHA-256 hash of lowercase email. Contains zero PII.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "hint": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "hint", "updatedAt"]
     }
   },
   "firestore": {
@@ -262,6 +290,10 @@
     "/pinDirectory/{pin}": {
       "schema": { "$ref": "#/entities/PinDirectoryEntry" },
       "description": "Public 10-character PIN lookup directory for contact discovery and live presence without exposing PII."
+    },
+    "/passwordHints/{emailHash}": {
+      "schema": { "$ref": "#/entities/PasswordHint" },
+      "description": "Single-document lookup for password recovery hints indexed by 64-char SHA-256 hex digest of lowercase email; listing disabled."
     },
     "/chats/{chatId}": {
       "schema": { "$ref": "#/entities/ChatThread" },

@@ -9,34 +9,47 @@ import {
   ArrowRight,
   Eye,
   EyeOff,
+  HelpCircle,
   KeyRound,
+  Lightbulb,
+  Loader2,
   Lock,
   Mail,
   QrCode,
   ShieldCheck,
   User,
+  X,
 } from 'lucide-react';
 import { auth, isFirebaseConfigured } from '../firebase.js';
 import { useTranslation } from '../i18n/LanguageContext';
+import { lookupPasswordHintByEmail, savePasswordHint } from '../services/ssmService';
 import { SsmLogo } from './SsmLogo';
 
 interface AuthScreenProps {
   onPendingDisplayName: (name: string) => void;
+  onPendingPasswordHint?: (hint: string) => void;
 }
 
 type AuthTab = 'login' | 'register';
 
 export const AuthScreen: React.FC<AuthScreenProps> = ({
   onPendingDisplayName,
+  onPendingPasswordHint,
 }) => {
   const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState<AuthTab>('login');
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [passwordHint, setPasswordHint] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const [showHintsOpen, setShowHintsOpen] = useState(false);
+  const [hintsLoading, setHintsLoading] = useState(false);
+  const [foundHint, setFoundHint] = useState<string | null>(null);
+  const [hintsNotice, setHintsNotice] = useState<string | null>(null);
 
   const mapAuthError = (err: unknown): string => {
     const code = (err as { code?: string })?.code || '';
@@ -60,6 +73,44 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     }
   };
 
+  const resetHintsState = () => {
+    setShowHintsOpen(false);
+    setHintsLoading(false);
+    setFoundHint(null);
+    setHintsNotice(null);
+  };
+
+  const handleShowHints = async () => {
+    if (showHintsOpen && !hintsLoading) {
+      resetHintsState();
+      return;
+    }
+
+    setShowHintsOpen(true);
+    setFoundHint(null);
+    setHintsNotice(null);
+
+    const cleanEmail = email.trim();
+    if (!cleanEmail) {
+      setHintsNotice(t.authShowHintsNeedEmail);
+      return;
+    }
+
+    setHintsLoading(true);
+    try {
+      const hint = await lookupPasswordHintByEmail(cleanEmail);
+      if (hint) {
+        setFoundHint(hint);
+      } else {
+        setHintsNotice(t.authShowHintsNotFound);
+      }
+    } catch {
+      setHintsNotice(t.authShowHintsError);
+    } finally {
+      setHintsLoading(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
@@ -79,6 +130,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       return;
     }
 
+    const cleanHint = passwordHint.trim().slice(0, 120);
+
     if (activeTab === 'register') {
       const cleanName = displayName.trim();
       if (!cleanName) {
@@ -86,6 +139,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         return;
       }
       onPendingDisplayName(cleanName);
+      onPendingPasswordHint?.(cleanHint);
     }
 
     setLoading(true);
@@ -93,6 +147,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       if (activeTab === 'register') {
         const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
         await updateProfile(cred.user, { displayName: displayName.trim().slice(0, 60) });
+        if (cleanHint) {
+          await savePasswordHint(cred.user.uid, cleanEmail, cleanHint, false);
+        }
       } else {
         await signInWithEmailAndPassword(auth, cleanEmail, password);
       }
@@ -214,6 +271,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 onClick={() => {
                   setActiveTab('login');
                   setErrorMsg(null);
+                  resetHintsState();
                 }}
                 className={`py-2.5 px-3 text-sm font-semibold rounded-lg transition-all cursor-pointer min-h-[44px] whitespace-nowrap ${
                   activeTab === 'login'
@@ -230,6 +288,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 onClick={() => {
                   setActiveTab('register');
                   setErrorMsg(null);
+                  resetHintsState();
                 }}
                 className={`py-2.5 px-3 text-sm font-semibold rounded-lg transition-all cursor-pointer min-h-[44px] whitespace-nowrap ${
                   activeTab === 'register'
@@ -286,7 +345,12 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                     id="ssm-email"
                     type="email"
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      if (showHintsOpen) {
+                        resetHintsState();
+                      }
+                    }}
                     placeholder={t.authEmailPlaceholder}
                     autoComplete="email"
                     required
@@ -296,15 +360,27 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               </div>
 
               <div>
-                <label
-                  htmlFor="ssm-password"
-                  className="block text-xs font-semibold text-[#3B4A54] mb-1.5"
-                >
-                  {t.authPasswordLabel}{' '}
-                  {activeTab === 'register' && (
-                    <span className="text-[#667781] font-normal">{t.authPasswordHint}</span>
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <label
+                    htmlFor="ssm-password"
+                    className="block text-xs font-semibold text-[#3B4A54]"
+                  >
+                    {t.authPasswordLabel}{' '}
+                    {activeTab === 'register' && (
+                      <span className="text-[#667781] font-normal">{t.authPasswordHint}</span>
+                    )}
+                  </label>
+                  {activeTab === 'login' && (
+                    <button
+                      type="button"
+                      onClick={() => void handleShowHints()}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#008069] hover:text-[#006B57] cursor-pointer"
+                    >
+                      <HelpCircle className="w-3.5 h-3.5" />
+                      <span>{showHintsOpen ? t.authHideHintsBtn : t.authShowHintsBtn}</span>
+                    </button>
                   )}
-                </label>
+                </div>
                 <div className="relative">
                   <Lock className="w-4 h-4 text-[#667781] absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
@@ -328,6 +404,69 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                   </button>
                 </div>
               </div>
+
+              {activeTab === 'login' && showHintsOpen && (
+                <div className="rounded-xl border border-[#D1E7DF] bg-[#F2FAF7] p-3 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-start gap-2 min-w-0">
+                      {hintsLoading ? (
+                        <Loader2 className="w-4 h-4 text-[#008069] shrink-0 animate-spin mt-0.5" />
+                      ) : (
+                        <Lightbulb className="w-4 h-4 text-[#008069] shrink-0 mt-0.5" />
+                      )}
+                      <div className="min-w-0">
+                        <p className="font-semibold text-[#006B57]">
+                          {t.authShowHintsResultTitle}
+                        </p>
+                        {hintsLoading ? (
+                          <p className="text-[#54656F] mt-0.5">{t.authShowHintsLoading}</p>
+                        ) : foundHint ? (
+                          <p className="text-[#111B21] font-medium mt-1 break-words">
+                            {foundHint}
+                          </p>
+                        ) : (
+                          <p className="text-[#54656F] mt-0.5">{hintsNotice}</p>
+                        )}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={resetHintsState}
+                      aria-label={t.authHideHintsBtn}
+                      className="text-[#667781] hover:text-[#111B21] p-0.5 rounded cursor-pointer shrink-0"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {activeTab === 'register' && (
+                <div>
+                  <label
+                    htmlFor="ssm-password-hint"
+                    className="block text-xs font-semibold text-[#3B4A54] mb-1.5"
+                  >
+                    {t.authPasswordRecoveryHintLabel}
+                  </label>
+                  <div className="relative">
+                    <Lightbulb className="w-4 h-4 text-[#667781] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      id="ssm-password-hint"
+                      type="text"
+                      value={passwordHint}
+                      onChange={(e) => setPasswordHint(e.target.value)}
+                      placeholder={t.authPasswordRecoveryHintPlaceholder}
+                      maxLength={120}
+                      autoComplete="off"
+                      className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-[#D1D7DB] bg-white text-sm text-[#111B21] placeholder:text-[#8696A0] focus:outline-none focus:border-[#008069] focus:ring-2 focus:ring-[#008069]/15 min-h-[44px]"
+                    />
+                  </div>
+                  <p className="mt-1 text-[11px] text-[#667781]">
+                    {t.authPasswordRecoveryHintHelper}
+                  </p>
+                </div>
+              )}
 
               <button
                 type="submit"

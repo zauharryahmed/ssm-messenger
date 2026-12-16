@@ -123,6 +123,7 @@ export interface UserProfile {
   displayName: string;
   avatarColor: string;
   about: string;
+  passwordHint?: string | null;
   photoURL?: string | null;
   blockedUsers?: string[];
   friends?: FriendEntry[];

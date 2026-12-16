@@ -642,6 +642,8 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
       preview = message.text ? `📷 ${message.text}` : t.photoLabel;
     } else if (message.type === 'location') {
       preview = `📍 ${t.msgSharedLocation}`;
+    } else if (message.text && /\[\[PET_STICKER:/i.test(message.text)) {
+      preview = language === 'en' ? '🐾 Sticker' : '🐾 Stiker';
     }
     setReplyTo({
       id: message.id,

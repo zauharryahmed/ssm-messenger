@@ -261,7 +261,9 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
               {message.replyTo.senderName}
             </p>
             <p className="text-[#54656F] line-clamp-2 break-words">
-              {message.replyTo.text}
+              {message.replyTo.text && /\[\[PET_STICKER:/i.test(message.replyTo.text)
+                ? (language === 'en' ? '🐾 Sticker' : '🐾 Stiker')
+                : message.replyTo.text}
             </p>
           </div>
         )}

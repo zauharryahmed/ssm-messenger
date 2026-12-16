@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, ArrowLeft, RefreshCw, Sparkles } from 'lucide-react';
+import { AlertCircle, ArrowLeft, RefreshCw, Sparkles, Volume2, VolumeX } from 'lucide-react';
 import { useTranslation } from '../../i18n/LanguageContext';
 import {
   CoinVectorIcon,
@@ -399,7 +399,14 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
     }, 650);
   }, []);
 
-
+  const handleToggleMute = () => {
+    unlockMiniChessAudio();
+    if (onToggleSound) {
+      onToggleSound();
+    } else {
+      setLocalSoundEnabled((prev) => !prev);
+    }
+  };
 
   // Derived collections
   const boardUnits = useMemo(
@@ -1007,14 +1014,14 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
     [clearBattleTimer, markGameplayActiveOnce, offeredGoGoRounds]
   );
 
-  // Preparation phase 25s auto-start countdown for all rounds
+  // Preparation phase 20s (round 1) or 15s (subsequent rounds) auto-start countdown
   useEffect(() => {
     if (phase !== 'PREP') {
       clearPrepCountdownTimer();
       return;
     }
 
-    const initialSec = 25;
+    const initialSec = round === 1 ? 20 : 15;
     setPrepSecondsLeft(initialSec);
     clearPrepCountdownTimer();
 
@@ -1173,9 +1180,8 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
         tickNum,
         languageRef.current
       );
-      const liveUnits = outcome.units.filter((u) => u.currentHp > 0);
-      battleUnitsRef.current = liveUnits;
-      setBattleUnits([...liveUnits]);
+      battleUnitsRef.current = outcome.units;
+      setBattleUnits(outcome.units);
 
       if (outcome.popups.length > 0) {
         setPopups((prev) =>
@@ -1298,7 +1304,14 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
           </span>
         </div>
 
-
+        <button
+          type="button"
+          onClick={handleToggleMute}
+          aria-label={soundEnabled ? mc.muteAria : mc.unmuteAria}
+          className="w-7 h-7 rounded-lg flex items-center justify-center text-[#54656F] hover:bg-[#F0F2F5] hover:text-[#111B21] transition-colors cursor-pointer shrink-0"
+        >
+          {soundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+        </button>
       </div>
 
       {/* Tight 4-Participant Standings */}
@@ -1435,7 +1448,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
 
             const activeBattleUnit =
               phase === 'BATTLE' || phase === 'ROUND_RESULT'
-                ? battleUnits.find((u) => u.row === row && u.col === col && u.currentHp > 0) ?? null
+                ? battleUnits.find((u) => u.row === row && u.col === col) ?? null
                 : null;
 
             const prepPlayerUnit =
@@ -1683,8 +1696,9 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
             const facCnt = boardActiveCounts.factions[def.faction] ?? 0;
             const rolCnt = boardActiveCounts.roles[def.role] ?? 0;
             const stats = previewUnitCombatStats(
-              selectedUnit.heroId,
-              selectedUnit.star,
+              selectedUnit,
+              boardActiveCounts.factions,
+              boardActiveCounts.roles,
               buffs
             );
             const sellVal = getUnitSellValue(selectedUnit);
@@ -1705,7 +1719,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                       {fac.name} ({facCnt}/3) · {rol.name} ({rolCnt}/3)
                     </p>
                     <p className="text-[9.5px] font-bold text-[#008069] tabular-nums leading-tight">
-                      HP {stats.maxHp} · ATK {stats.atk} · RNG {def.range}
+                      HP {stats.maxHp} · ATK {stats.atk} · RNG {stats.range}
                     </p>
                   </div>
                 </div>

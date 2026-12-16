@@ -29,7 +29,6 @@ import type {
 let uidSeq = 0;
 let audioCtx: AudioContext | null = null;
 
-
 export function createUnitUid(prefix = 'mc'): string {
   uidSeq += 1;
   return `${prefix}_${Date.now().toString(36)}_${uidSeq}_${Math.random()
@@ -37,6 +36,9 @@ export function createUnitUid(prefix = 'mc'): string {
     .slice(2, 6)}`;
 }
 
+// ==========================================
+// Web Audio API Synthesized SFX (Code-Only)
+// ==========================================
 
 function getOrCreateAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -99,8 +101,6 @@ function scheduleTone(
     // Ignore oscillator scheduling failures
   }
 }
-
-
 
 export function playMiniChessSfx(kind: MiniChessSfxKind, enabled: boolean): void {
   if (!enabled) return;
@@ -249,11 +249,18 @@ export function computeSynergies(
       id: `f_${fid}`,
       kind: 'faction',
       name: def.name,
-      count,
+      count: Math.min(3, count),
       maxCount: 3,
       tier,
       colorHex: def.colorHex,
-      activeText: lang === 'en' ? def.bonus3DescEn : def.bonus3Desc,
+      activeText:
+        tier === 3
+          ? lang === 'en'
+            ? def.bonus3DescEn
+            : def.bonus3Desc
+          : lang === 'en'
+            ? def.bonus2DescEn
+            : def.bonus2Desc,
     });
   });
 
@@ -266,19 +273,184 @@ export function computeSynergies(
       id: `r_${rid}`,
       kind: 'role',
       name: def.name,
-      count,
+      count: Math.min(3, count),
       maxCount: 3,
       tier,
       colorHex: def.colorHex,
-      activeText: lang === 'en' ? def.bonus3DescEn : def.bonus3Desc,
+      activeText:
+        tier === 3
+          ? lang === 'en'
+            ? def.bonus3DescEn
+            : def.bonus3Desc
+          : lang === 'en'
+            ? def.bonus2DescEn
+            : def.bonus2Desc,
     });
+  });
+
+  entries.sort((a, b) => {
+    if (b.tier !== a.tier) return b.tier - a.tier;
+    if (b.count !== a.count) return b.count - a.count;
+    return a.name.localeCompare(b.name);
   });
 
   return entries;
 }
 
+export function findFreeBenchIndex(units: OwnedUnit[]): number {
+  const used = new Set(
+    units.filter((u) => u.location === 'bench').map((u) => u.benchIndex)
+  );
+  for (let i = 0; i < BENCH_CAPACITY; i++) {
+    if (!used.has(i)) return i;
+  }
+  return -1;
+}
+
+/**
+ * Menjalankan cascade auto-merge (3x ★1 -> ★2, 3x ★2 -> ★3).
+ * Mengutamakan survivor yang sudah berada di papan (board).
+ */
+export function resolveAutoMerges(initialUnits: OwnedUnit[]): {
+  units: OwnedUnit[];
+  highestMergedStar: StarLevel | null;
+  mergedUnitUids: string[];
+} {
+  let current = initialUnits.map((u) => ({ ...u }));
+  let highestMergedStar: StarLevel | null = null;
+  const mergedUnitUids: string[] = [];
+
+  let mergedInPass = true;
+  while (mergedInPass) {
+    mergedInPass = false;
+    for (const star of [1, 2] as const) {
+      const grouped = new Map<HeroId, OwnedUnit[]>();
+      for (const u of current) {
+        if (u.star !== star) continue;
+        const list = grouped.get(u.heroId) ?? [];
+        list.push(u);
+        grouped.set(u.heroId, list);
+      }
+
+      for (const [, group] of grouped.entries()) {
+        if (group.length >= 3) {
+          // Prefer keeping a board unit as survivor, otherwise lowest benchIndex
+          const sorted = [...group].sort((a, b) => {
+            if (a.location !== b.location) {
+              return a.location === 'board' ? -1 : 1;
+            }
+            return a.benchIndex - b.benchIndex;
+          });
+          const survivor = sorted[0];
+          const consumedIds = new Set([sorted[1].uid, sorted[2].uid]);
+          const nextStar = (star + 1) as StarLevel;
+          const newUid = createUnitUid('mrg');
+
+          current = current
+            .filter((u) => !consumedIds.has(u.uid))
+            .map((u) =>
+              u.uid === survivor.uid
+                ? {
+                    ...u,
+                    uid: newUid,
+                    star: nextStar,
+                  }
+                : u
+            );
+
+          if (!highestMergedStar || nextStar > highestMergedStar) {
+            highestMergedStar = nextStar;
+          }
+          mergedUnitUids.push(newUid);
+          mergedInPass = true;
+          break;
+        }
+      }
+      if (mergedInPass) break;
+    }
+  }
+
+  return { units: current, highestMergedStar, mergedUnitUids };
+}
+
+/**
+ * Membeli hero dari toko.
+ * PENTING: Menjalankan cek auto-merge SEBELUM menolak karena bench penuh!
+ */
+export function tryBuyHeroFromShop(params: {
+  ownedUnits: OwnedUnit[];
+  heroId: HeroId;
+  gold: number;
+}):
+  | {
+      ok: true;
+      units: OwnedUnit[];
+      gold: number;
+      mergedStar: StarLevel | null;
+      mergedUnitUids: string[];
+      boughtUid: string;
+    }
+  | {
+      ok: false;
+      reason: 'no_gold' | 'bench_full';
+    } {
+  const { ownedUnits, heroId, gold } = params;
+  const hero = HERO_BY_ID[heroId];
+  if (gold < hero.cost) {
+    return { ok: false, reason: 'no_gold' };
+  }
+
+  const freeBench = findFreeBenchIndex(ownedUnits);
+  const boughtUid = createUnitUid('unit');
+  const candidateUnit: OwnedUnit = {
+    uid: boughtUid,
+    heroId,
+    star: 1,
+    location: 'bench',
+    row: -1,
+    col: -1,
+    benchIndex: freeBench >= 0 ? freeBench : BENCH_CAPACITY, // temporary slot for merge check
+  };
+
+  const mergeAttempt = resolveAutoMerges([...ownedUnits, candidateUnit]);
+
+  // If no merge occurred and bench was full, reject cleanly
+  if (mergeAttempt.mergedUnitUids.length === 0 && freeBench < 0) {
+    return { ok: false, reason: 'bench_full' };
+  }
+
+  // Normalize bench indices so all bench units sit cleanly in 0..3
+  const usedBench = new Set<number>();
+  const normalized = mergeAttempt.units.map((u) => ({ ...u }));
+  for (const u of normalized) {
+    if (u.location === 'bench' && u.benchIndex >= 0 && u.benchIndex < BENCH_CAPACITY && !usedBench.has(u.benchIndex)) {
+      usedBench.add(u.benchIndex);
+    }
+  }
+  for (const u of normalized) {
+    if (u.location === 'bench' && (u.benchIndex < 0 || u.benchIndex >= BENCH_CAPACITY || !usedBench.has(u.benchIndex))) {
+      for (let i = 0; i < BENCH_CAPACITY; i++) {
+        if (!usedBench.has(i)) {
+          u.benchIndex = i;
+          usedBench.add(i);
+          break;
+        }
+      }
+    }
+  }
+
+  return {
+    ok: true,
+    units: normalized,
+    gold: gold - hero.cost,
+    mergedStar: mergeAttempt.highestMergedStar,
+    mergedUnitUids: mergeAttempt.mergedUnitUids,
+    boughtUid,
+  };
+}
+
 // ==========================================
-// Unit Stat Preview & Team Combat Factory
+// Stat Computation & Bot Army Builder
 // ==========================================
 
 export interface TeamPermanentBuffs {
@@ -288,40 +460,71 @@ export interface TeamPermanentBuffs {
 }
 
 export function previewUnitCombatStats(
-  heroId: HeroId,
-  star: StarLevel,
+  unit: { heroId: HeroId; star: StarLevel },
+  factions: Record<FactionId, number>,
+  roles: Record<RoleId, number>,
   buffs: TeamPermanentBuffs
-): { maxHp: number; atk: number } {
-  const def = HERO_BY_ID[heroId];
-  const starMultiplier = star === 3 ? 3.0 : star === 2 ? 1.8 : 1.0;
-  const rawHp = Math.round(def.baseHp * starMultiplier * (1 + buffs.hpPct));
-  const rawAtk = Math.round(def.baseAtk * starMultiplier * (1 + buffs.atkPct));
-  return { maxHp: rawHp, atk: rawAtk };
+): { maxHp: number; atk: number; shield: number; range: number } {
+  const def = HERO_BY_ID[unit.heroId];
+  const hpStarMult = unit.star === 1 ? 1 : unit.star === 2 ? 1.75 : 3.0;
+  const atkStarMult = unit.star === 1 ? 1 : unit.star === 2 ? 1.65 : 2.75;
+
+  let hpMult = 1 + buffs.hpPct;
+  let atkMult = 1 + buffs.atkPct;
+  let shield = buffs.flatShield;
+
+  const factionCount = factions[def.faction] ?? 0;
+  const roleCount = roles[def.role] ?? 0;
+
+  if (def.faction === 'rim_rimba') {
+    if (factionCount >= 3) hpMult += 0.32;
+    else if (factionCount >= 2) hpMult += 0.18;
+  }
+  if (def.faction === 'bara_senja') {
+    if (factionCount >= 3) atkMult += 0.3;
+    else if (factionCount >= 2) atkMult += 0.18;
+  }
+  if (def.faction === 'karang_batu') {
+    if (factionCount >= 3) shield += 260;
+    else if (factionCount >= 2) shield += 120;
+  }
+
+  if (def.role === 'bruiser') {
+    if (roleCount >= 3) hpMult += 0.25;
+    else if (roleCount >= 2) hpMult += 0.15;
+  }
+  if (def.role === 'defender' && roleCount >= 3) {
+    shield += 100;
+  }
+  if (def.role === 'marksman' && roleCount >= 2) {
+    atkMult += 0.2;
+  }
+  if (def.role === 'mage' && roleCount >= 2) {
+    atkMult += 0.2;
+  }
+
+  return {
+    maxHp: Math.round(def.baseHp * hpStarMult * hpMult),
+    atk: Math.round(def.baseAtk * atkStarMult * atkMult),
+    shield,
+    range: def.range,
+  };
 }
 
 export function createBattleUnitsFromTeam(
-  teamUnits: Array<{ uid: string; heroId: HeroId; star: StarLevel; row: number; col: number }>,
+  units: Array<{ uid: string; heroId: HeroId; star: StarLevel; row: number; col: number }>,
   team: UnitTeam,
   buffs: TeamPermanentBuffs
 ): BattleUnit[] {
-  const squadDetails = teamUnits.map((u) => ({ heroId: u.heroId }));
-  const { factions: activeFactions, roles: activeRoles } = getActiveCountsForUnits(squadDetails);
+  const { factions, roles } = getActiveCountsForUnits(units);
 
-  return teamUnits.map((u) => {
+  return units.map((u) => {
     const def = HERO_BY_ID[u.heroId];
-    const stats = previewUnitCombatStats(u.heroId, u.star, buffs);
-    const maxHp = stats.maxHp;
-    const atk = stats.atk;
-
-    // Karang Batu synergy shield bonus (2/3: +120, 3/3: +260)
-    const karangTier = activeFactions.karang_batu ?? 0;
-    const synergyShield = karangTier >= 3 ? 260 : karangTier >= 2 ? 120 : 0;
-    const totalShield = synergyShield + buffs.flatShield;
-
-    // Rim Rimba Max HP synergy bonus
-    const rimTier = activeFactions.rim_rimba ?? 0;
-    const rimHpBonus = rimTier >= 3 ? 0.32 : rimTier >= 2 ? 0.18 : 0;
-    const finalHp = Math.round(maxHp * (1 + rimHpBonus));
+    const stats = previewUnitCombatStats(u, factions, roles, buffs);
+    const windTier = factions.bayu_angin ?? 0;
+    const speedReduction =
+      def.faction === 'bayu_angin' && windTier >= 2 ? 1 : 0;
+    const cd = Math.max(1, def.attackCooldownTicks - speedReduction);
 
     return {
       uid: u.uid,
@@ -330,387 +533,420 @@ export function createBattleUnitsFromTeam(
       star: u.star,
       row: u.row,
       col: u.col,
-      maxHp: finalHp,
-      currentHp: finalHp,
-      shield: totalShield,
-      atk,
-      range: def.range,
-      attackCooldownTicks: def.attackCooldownTicks,
-      ticksUntilAction: 1,
+      maxHp: stats.maxHp,
+      currentHp: stats.maxHp,
+      shield: stats.shield,
+      atk: stats.atk,
+      range: stats.range,
+      attackCooldownTicks: cd,
+      ticksUntilAction: Math.floor(Math.random() * 2),
       attackCount: 0,
       firstStrikeUsed: false,
       bruiserStacks: 0,
       bleedTicks: 0,
       bleedDamage: 0,
       isHitFlash: false,
-      lastActionTick: 0,
-      activeFactions,
-      activeRoles,
+      lastActionTick: -1,
+      activeFactions: factions,
+      activeRoles: roles,
     };
   });
 }
-
-// ==========================================
-// Bot Army Generators
-// ==========================================
 
 export function generateBotArmy(
   round: number,
   botIndex: number
 ): Array<{ uid: string; heroId: HeroId; star: StarLevel; row: number; col: number }> {
+  const count = Math.min(6, 2 + Math.floor((round + 1) / 2));
+  const preferredFactions: FactionId[] = [
+    'rim_rimba',
+    'bara_senja',
+    'bayu_angin',
+    'karang_batu',
+    'taring_liar',
+    'embunnusa',
+  ];
+  const primaryFaction = preferredFactions[(botIndex + round) % preferredFactions.length];
+  const primaryHeroes = HERO_ROSTER.filter((h) => h.faction === primaryFaction);
+  const otherHeroes = HERO_ROSTER.filter((h) => h.faction !== primaryFaction);
+
+  const meleeSlots: Array<[number, number]> = [
+    [1, 2],
+    [1, 1],
+    [1, 3],
+    [1, 0],
+    [1, 4],
+    [0, 2],
+  ];
+  const rangedSlots: Array<[number, number]> = [
+    [0, 1],
+    [0, 3],
+    [0, 0],
+    [0, 4],
+    [0, 2],
+    [1, 2],
+  ];
+
+  const occupied = new Set<string>();
   const army: Array<{ uid: string; heroId: HeroId; star: StarLevel; row: number; col: number }> = [];
-  const rosterPool = [...HERO_ROSTER];
-  // Seed pseudo-random roster selection per round and bot
-  const count = Math.min(6, Math.max(2, 2 + Math.floor(round / 2)));
 
   for (let i = 0; i < count; i++) {
-    const hero = rosterPool[(round * 3 + botIndex * 5 + i * 7) % rosterPool.length];
-    const star: StarLevel = round >= 5 && i === 0 ? 2 : 1;
-    const row = i < 3 ? 0 : 1;
-    const col = i % BOARD_SIZE;
+    const pool = i < 3 ? primaryHeroes : otherHeroes;
+    const def = pool[(i + round) % pool.length];
+    const preferredPositions = def.range <= 1 ? meleeSlots : rangedSlots;
+    let chosenPos: [number, number] = [0, 0];
+    for (const pos of [...preferredPositions, ...meleeSlots, ...rangedSlots]) {
+      const key = `${pos[0]},${pos[1]}`;
+      if (!occupied.has(key)) {
+        occupied.add(key);
+        chosenPos = pos;
+        break;
+      }
+    }
+
+    let star: StarLevel = 1;
+    if (round >= 6 && i === 0) {
+      star = 3;
+    } else if (round >= 3 && i < Math.floor(round / 2)) {
+      star = 2;
+    }
+
     army.push({
-      uid: `bot_u_${botIndex}_${round}_${i}`,
-      heroId: hero.id,
+      uid: createUnitUid('bot'),
+      heroId: def.id,
       star,
-      row,
-      col,
+      row: chosenPos[0],
+      col: chosenPos[1],
     });
   }
+
   return army;
 }
 
-export function tryBuyHeroFromShop(params: {
-  ownedUnits: OwnedUnit[];
-  heroId: HeroId;
-  gold: number;
-}): {
-  ok: boolean;
-  reason?: 'no_gold' | 'bench_full';
-  units: OwnedUnit[];
-  gold: number;
-  boughtUid: string | null;
-  mergedStar?: StarLevel;
-  mergedUnitUids: string[];
-} {
-  const { ownedUnits, heroId, gold } = params;
-  const cost = HERO_BY_ID[heroId].cost;
-  if (gold < cost) {
-    return { ok: false, reason: 'no_gold', units: ownedUnits, gold, boughtUid: null, mergedUnitUids: [] };
-  }
-
-  const benchUnits = ownedUnits.filter((u) => u.location === 'bench');
-  if (benchUnits.length >= BENCH_CAPACITY) {
-    return { ok: false, reason: 'bench_full', units: ownedUnits, gold, boughtUid: null, mergedUnitUids: [] };
-  }
-
-  // Find first free bench index (0..3)
-  const occupiedBenchIndices = new Set(benchUnits.map((u) => u.benchIndex));
-  let freeBenchIdx = -1;
-  for (let i = 0; i < BENCH_CAPACITY; i++) {
-    if (!occupiedBenchIndices.has(i)) {
-      freeBenchIdx = i;
-      break;
-    }
-  }
-
-  const newUnitUid = createUnitUid('bought');
-  const newUnit: OwnedUnit = {
-    uid: newUnitUid,
-    heroId,
-    star: 1,
-    location: 'bench',
-    row: -1,
-    col: -1,
-    benchIndex: freeBenchIdx,
-  };
-
-  const nextUnits = [...ownedUnits, newUnit];
-  const nextGold = gold - cost;
-
-  // Check auto-merge (3 units of same heroId and star level -> 1 unit of star + 1)
-  const sameHeroUnits = nextUnits.filter((u) => u.heroId === heroId && u.star === 1);
-  if (sameHeroUnits.length >= 3) {
-    const [u1, u2, u3] = sameHeroUnits;
-    const mergedUids = [u1.uid, u2.uid, u3.uid];
-    const filtered = nextUnits.filter((u) => !mergedUids.includes(u.uid));
-
-    // Place upgraded unit in u1's location/benchIndex
-    const upgradedUnit: OwnedUnit = {
-      uid: createUnitUid('merged'),
-      heroId,
-      star: 2,
-      location: u1.location,
-      row: u1.row,
-      col: u1.col,
-      benchIndex: u1.benchIndex,
-    };
-    return {
-      ok: true,
-      units: [...filtered, upgradedUnit],
-      gold: nextGold,
-      boughtUid: null,
-      mergedStar: 2,
-      mergedUnitUids: mergedUids,
-    };
-  }
-
-  // Check 3x Star 2 merge -> Star 3
-  const sameHeroStar2 = nextUnits.filter((u) => u.heroId === heroId && u.star === 2);
-  if (sameHeroStar2.length >= 3) {
-    const [u1, u2, u3] = sameHeroStar2;
-    const mergedUids = [u1.uid, u2.uid, u3.uid];
-    const filtered = nextUnits.filter((u) => !mergedUids.includes(u.uid));
-    const upgradedUnit: OwnedUnit = {
-      uid: createUnitUid('merged3'),
-      heroId,
-      star: 3,
-      location: u1.location,
-      row: u1.row,
-      col: u1.col,
-      benchIndex: u1.benchIndex,
-    };
-    return {
-      ok: true,
-      units: [...filtered, upgradedUnit],
-      gold: nextGold,
-      boughtUid: null,
-      mergedStar: 3,
-      mergedUnitUids: mergedUids,
-    };
-  }
-
-  return {
-    ok: true,
-    units: nextUnits,
-    gold: nextGold,
-    boughtUid: newUnitUid,
-    mergedUnitUids: [],
-  };
-}
-
-export function findFreeBenchIndex(ownedUnits: OwnedUnit[]): number {
-  const benchUnits = ownedUnits.filter((u) => u.location === 'bench');
-  if (benchUnits.length >= BENCH_CAPACITY) return -1;
-  const occupied = new Set(benchUnits.map((u) => u.benchIndex));
-  for (let i = 0; i < BENCH_CAPACITY; i++) {
-    if (!occupied.has(i)) return i;
-  }
-  return -1;
-}
-
 // ==========================================
-// Tactical Combat Tick Engine
+// 5x5 Auto-Battle Tick Simulation Engine
 // ==========================================
 
-function chebyshevDist(a: { row: number; col: number }, b: { row: number; col: number }): number {
+function chebyshevDist(
+  a: { row: number; col: number },
+  b: { row: number; col: number }
+): number {
   return Math.max(Math.abs(a.row - b.row), Math.abs(a.col - b.col));
 }
 
+function appendPopup(
+  popups: FloatingCombatPopup[],
+  row: number,
+  col: number,
+  text: string,
+  tone: FloatingCombatPopup['tone']
+): void {
+  popups.push({
+    id: createUnitUid('pop'),
+    row,
+    col,
+    text,
+    tone,
+    createdAt: Date.now(),
+  });
+  if (popups.length > MAX_ACTIVE_POPUPS) {
+    popups.splice(0, popups.length - MAX_ACTIVE_POPUPS);
+  }
+}
+
+function applyDamageToUnit(
+  defender: BattleUnit,
+  rawDamage: number,
+  options: { bypassShield?: boolean; isMelee?: boolean; attacker?: BattleUnit },
+  popups: FloatingCombatPopup[],
+  sfxEvents: MiniChessSfxKind[],
+  tone: FloatingCombatPopup['tone'] = 'damage'
+): number {
+  if (defender.currentHp <= 0) return 0;
+
+  const defHero = HERO_BY_ID[defender.heroId];
+  const defRoleCount = defender.activeRoles.defender ?? 0;
+  const windCount = defender.activeFactions.bayu_angin ?? 0;
+
+  // Bayu Angin 3/3: 20% dodge
+  if (defHero.faction === 'bayu_angin' && windCount >= 3 && Math.random() < 0.2) {
+    appendPopup(popups, defender.row, defender.col, 'DODGE', 'dodge');
+    return 0;
+  }
+
+  let dmg = rawDamage;
+
+  // Defender Role damage reduction
+  if (defRoleCount >= 3) {
+    dmg *= 0.7;
+  } else if (defRoleCount >= 2 && defHero.role === 'defender') {
+    dmg *= 0.85;
+  }
+
+  // Bruiser Role stack ATK on hit
+  const bruiserCount = defender.activeRoles.bruiser ?? 0;
+  if (defHero.role === 'bruiser' && bruiserCount >= 2) {
+    const maxStacks = bruiserCount >= 3 ? 6 : 4;
+    if (defender.bruiserStacks < maxStacks) {
+      defender.bruiserStacks += 1;
+      defender.atk +=
+        bruiserCount >= 3 ? Math.max(4, Math.round(defender.atk * 0.1)) : 5;
+    }
+  }
+
+  const finalDmg = Math.max(4, Math.round(dmg));
+  let remaining = finalDmg;
+
+  if (!options.bypassShield && defender.shield > 0) {
+    const absorbed = Math.min(defender.shield, remaining);
+    defender.shield -= absorbed;
+    remaining -= absorbed;
+  }
+
+  defender.currentHp = Math.max(0, defender.currentHp - remaining);
+  defender.isHitFlash = true;
+  appendPopup(
+    popups,
+    defender.row,
+    defender.col,
+    tone === 'crit' ? `CRIT -${finalDmg}` : `-${finalDmg}`,
+    tone
+  );
+
+  // Karang Batu 3/3: 25% melee damage reflection
+  if (
+    options.isMelee &&
+    options.attacker &&
+    options.attacker.currentHp > 0 &&
+    defHero.faction === 'karang_batu' &&
+    (defender.activeFactions.karang_batu ?? 0) >= 3
+  ) {
+    const reflectDmg = Math.max(4, Math.round(finalDmg * 0.25));
+    let reflectLeft = reflectDmg;
+    if (options.attacker.shield > 0) {
+      const abs = Math.min(options.attacker.shield, reflectLeft);
+      options.attacker.shield -= abs;
+      reflectLeft -= abs;
+    }
+    options.attacker.currentHp = Math.max(
+      0,
+      options.attacker.currentHp - reflectLeft
+    );
+    appendPopup(
+      popups,
+      options.attacker.row,
+      options.attacker.col,
+      `-${reflectDmg} 🛡`,
+      'shield'
+    );
+    if (options.attacker.currentHp <= 0) {
+      sfxEvents.push('ko');
+    }
+  }
+
+  if (defender.currentHp <= 0) {
+    sfxEvents.push('ko');
+  }
+
+  return finalDmg;
+}
+
 export function stepBattleTick(
-  units: BattleUnit[],
-  tickNumber: number,
+  prevUnits: BattleUnit[],
+  tickIndex: number,
   lang: 'id' | 'en' = 'id'
 ): BattleTickOutcome {
+  const units: BattleUnit[] = prevUnits.map((u) => ({
+    ...u,
+    isHitFlash: false,
+  }));
   const popups: FloatingCombatPopup[] = [];
   const logs: string[] = [];
   const sfxEvents: MiniChessSfxKind[] = [];
 
-  const appendPopup = (
-    list: FloatingCombatPopup[],
-    row: number,
-    col: number,
-    text: string,
-    tone: 'damage' | 'crit' | 'heal' | 'shield' | 'dodge' | 'arcane'
-  ) => {
-    list.push({
-      id: `pop_${tickNumber}_${Math.random().toString(36).slice(2, 6)}`,
-      row,
-      col,
-      text,
-      tone,
-      createdAt: Date.now(),
-    });
-  };
+  // 1. Periodic start-of-tick effects ONLY for alive units
+  for (const unit of units) {
+    if (unit.currentHp <= 0) continue;
+    const def = HERO_BY_ID[unit.heroId];
+
+    // Rim Rimba 3/3: +4% Max HP/tick regen
+    if (def.faction === 'rim_rimba' && (unit.activeFactions.rim_rimba ?? 0) >= 3) {
+      if (unit.currentHp < unit.maxHp) {
+        const healAmt = Math.max(6, Math.round(unit.maxHp * 0.04));
+        unit.currentHp = Math.min(unit.maxHp, unit.currentHp + healAmt);
+        appendPopup(popups, unit.row, unit.col, `+${healAmt}`, 'heal');
+      }
+    }
+
+    // Taring Liar 3/3: Bleed ticks
+    if (unit.bleedTicks > 0 && unit.currentHp > 0) {
+      unit.bleedTicks -= 1;
+      const bleedDmg = Math.max(4, unit.bleedDamage);
+      unit.currentHp = Math.max(0, unit.currentHp - bleedDmg);
+      unit.isHitFlash = true;
+      appendPopup(popups, unit.row, unit.col, `-${bleedDmg}`, 'damage');
+      if (unit.currentHp <= 0) {
+        sfxEvents.push('ko');
+        logs.push(
+          lang === 'en'
+            ? `${def.name} fell to Bleed.`
+            : `${def.name} tumbang akibat Bleed.`
+        );
+      }
+    }
+  }
 
   const checkWinner = (): UnitTeam | null => {
-    const alivePlayer = units.some((u) => u.team === 'player' && u.currentHp > 0);
-    const aliveBot = units.some((u) => u.team === 'bot' && u.currentHp > 0);
-    if (alivePlayer && !aliveBot) return 'player';
-    if (!alivePlayer && aliveBot) return 'bot';
-    if (!alivePlayer && !aliveBot) return 'bot'; // tie breaker favors defense/bot
+    const playerAlive = units.some((u) => u.team === 'player' && u.currentHp > 0);
+    const botAlive = units.some((u) => u.team === 'bot' && u.currentHp > 0);
+    if (!playerAlive) return 'bot';
+    if (!botAlive) return 'player';
     return null;
   };
 
-  // Bleed tick processing at start of round turn
-  for (const u of units) {
-    if (u.currentHp > 0 && u.bleedTicks > 0) {
-      u.bleedTicks -= 1;
-      const bDmg = u.bleedDamage;
-      u.currentHp = Math.max(0, u.currentHp - bDmg);
-      appendPopup(popups, u.row, u.col, `-${bDmg} 🩸`, 'damage');
-    }
+  const earlyWinner = checkWinner();
+  if (earlyWinner) {
+    return { units, popups, logs, sfxEvents, winner: earlyWinner };
   }
 
-  // Sort units for action order (lowest ticksUntilAction first)
-  const activeUnits = units
-    .filter((u) => u.currentHp > 0)
-    .sort((a, b) => a.ticksUntilAction - b.ticksUntilAction);
+  // 2. Unit movement & combat actions
+  for (const actor of units) {
+    if (actor.currentHp <= 0) continue;
 
-  if (activeUnits.length === 0) {
-    return { units, popups, logs, sfxEvents, winner: checkWinner() };
-  }
+    const enemies = units.filter((u) => u.team !== actor.team && u.currentHp > 0);
+    if (enemies.length === 0) break;
 
-  const actor = activeUnits[0];
-  actor.ticksUntilAction += actor.attackCooldownTicks;
+    const actorDef = HERO_BY_ID[actor.heroId];
+    const marksmanCount = actor.activeRoles.marksman ?? 0;
 
-  const enemies = units.filter((u) => u.team !== actor.team && u.currentHp > 0);
-  if (enemies.length === 0) {
-    return { units, popups, logs, sfxEvents, winner: checkWinner() };
-  }
-
-  // Find target in range (Marksman 3/3 prioritizes lowest HP target)
-  const marksmanTier = actor.activeRoles.marksman ?? 0;
-  const actorDef = HERO_BY_ID[actor.heroId];
-
-  let target: BattleUnit | null = null;
-  const inRangeEnemies = enemies.filter((e) => chebyshevDist(actor, e) <= actor.range);
-
-  if (inRangeEnemies.length > 0) {
-    if (actorDef.role === 'marksman' && marksmanTier >= 3) {
-      inRangeEnemies.sort((a, b) => a.currentHp - b.currentHp);
+    // Target selection: Marksman 3/3 focuses lowest-HP enemy; otherwise nearest enemy
+    let target = enemies[0];
+    if (actorDef.role === 'marksman' && marksmanCount >= 3) {
+      target = [...enemies].sort((a, b) => a.currentHp - b.currentHp)[0];
     } else {
-      inRangeEnemies.sort((a, b) => chebyshevDist(actor, a) - chebyshevDist(actor, b));
-    }
-    target = inRangeEnemies[0];
-  } else {
-    // Move 1 step towards closest enemy
-    enemies.sort((a, b) => chebyshevDist(actor, a) - chebyshevDist(actor, b));
-    const nearest = enemies[0];
-    const rDiff = Math.sign(nearest.row - actor.row);
-    const cDiff = Math.sign(nearest.col - actor.col);
-    const nextR = Math.min(4, Math.max(0, actor.row + rDiff));
-    const nextC = Math.min(4, Math.max(0, actor.col + cDiff));
-
-    const occupied = units.some((u) => u.currentHp > 0 && u.row === nextR && u.col === nextC);
-    if (!occupied) {
-      actor.row = nextR;
-      actor.col = nextC;
-    }
-  }
-
-  const targetDefFactionMatch = (u: BattleUnit, fid: FactionId) =>
-    HERO_BY_ID[u.heroId].faction === fid;
-
-  if (target && chebyshevDist(actor, target) <= actor.range) {
-    actor.attackCount += 1;
-
-    // Check Bayu Angin 3/3 evasion (20% dodge chance)
-    const targetWindTier = target.activeFactions.bayu_angin ?? 0;
-    if (targetDefFactionMatch(target, 'bayu_angin') && targetWindTier >= 3 && Math.random() < 0.20) {
-      appendPopup(popups, target.row, target.col, 'DODGE', 'dodge');
-      return { units, popups, logs, sfxEvents, winner: checkWinner() };
+      target = [...enemies].sort(
+        (a, b) => chebyshevDist(actor, a) - chebyshevDist(actor, b)
+      )[0];
     }
 
-    const applyDamageToUnit = (
-      t: BattleUnit,
-      rawDmg: number,
-      opts: { isMelee: boolean },
-      popList: FloatingCombatPopup[],
-      sfxList: MiniChessSfxKind[],
-      popupTone: 'damage' | 'crit' | 'arcane' = 'damage'
-    ) => {
-      let finalDmg = rawDmg;
-      const isPiercing = actorDef.role === 'marksman' && marksmanTier >= 3;
-      if (t.shield > 0 && !isPiercing) {
-        if (t.shield >= finalDmg) {
-          t.shield -= finalDmg;
-          appendPopup(popList, t.row, t.col, `-${finalDmg} 🛡`, 'shield');
-          return;
-        } else {
-          finalDmg -= t.shield;
-          t.shield = 0;
+    const dist = chebyshevDist(actor, target);
+
+    if (dist > actor.range) {
+      // Move 1 step closer to target onto an unoccupied tile
+      const occupied = new Set(
+        units
+          .filter((u) => u.currentHp > 0 && u.uid !== actor.uid)
+          .map((u) => `${u.row},${u.col}`)
+      );
+      let bestRow = actor.row;
+      let bestCol = actor.col;
+      let bestDist = dist;
+
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          if (dr === 0 && dc === 0) continue;
+          const nr = actor.row + dr;
+          const nc = actor.col + dc;
+          if (nr < 0 || nr >= BOARD_SIZE || nc < 0 || nc >= BOARD_SIZE) continue;
+          if (occupied.has(`${nr},${nc}`)) continue;
+          const nextDist = chebyshevDist({ row: nr, col: nc }, target);
+          if (nextDist < bestDist) {
+            bestDist = nextDist;
+            bestRow = nr;
+            bestCol = nc;
+          }
         }
       }
 
-      // Defender role damage reduction (2/3: -15%, 3/3: -30% team-wide)
-      const defDefenderTier = t.activeRoles.defender ?? 0;
-      if (defDefenderTier >= 3) {
-        finalDmg = Math.round(finalDmg * 0.70);
-      } else if (defDefenderTier >= 2 && HERO_BY_ID[t.heroId].role === 'defender') {
-        finalDmg = Math.round(finalDmg * 0.85);
+      if (bestRow !== actor.row || bestCol !== actor.col) {
+        actor.row = bestRow;
+        actor.col = bestCol;
       }
-
-      t.currentHp = Math.max(0, t.currentHp - finalDmg);
-      t.isHitFlash = true;
-      t.lastActionTick = tickNumber;
-
-      appendPopup(popList, t.row, t.col, `-${finalDmg}`, popupTone);
-      sfxList.push(popupTone === 'crit' ? 'crit' : 'attack');
-
-      if (t.currentHp === 0) {
-        sfxList.push('ko');
+      if (actor.ticksUntilAction > 0) {
+        actor.ticksUntilAction -= 1;
       }
+      continue;
+    }
 
-      // Karang Batu 3/3 melee reflect (25% DMG)
-      const karangTier = t.activeFactions.karang_batu ?? 0;
-      if (opts.isMelee && karangTier >= 3 && actor.currentHp > 0) {
-        const reflectDmg = Math.max(4, Math.round(finalDmg * 0.25));
-        actor.currentHp = Math.max(0, actor.currentHp - reflectDmg);
-        appendPopup(popList, actor.row, actor.col, `-${reflectDmg} ↩`, 'shield');
-      }
+    // In attack range
+    if (actor.ticksUntilAction > 0) {
+      actor.ticksUntilAction -= 1;
+      continue;
+    }
 
-      // Bruiser role stack when hit (+HP & +ATK)
-      if (HERO_BY_ID[t.heroId].role === 'bruiser') {
-        t.bruiserStacks += 1;
-        const bruiserTier = t.activeRoles.bruiser ?? 0;
-        const hpBoost = bruiserTier >= 3 ? 24 : 14;
-        t.maxHp += hpBoost;
-        t.currentHp = Math.min(t.maxHp, t.currentHp + hpBoost);
-        t.atk = Math.round(t.atk * (bruiserTier >= 3 ? 1.04 : 1.02));
-      }
-    };
+    const performSingleHit = (damageScale: number) => {
+      if (actor.currentHp <= 0 || target.currentHp <= 0) return;
 
-    const performSingleHit = (dmgMultiplier: number) => {
-      if (!target || target.currentHp <= 0 || actor.currentHp <= 0) return;
+      actor.attackCount += 1;
+      actor.lastActionTick = tickIndex;
 
-      // Taring Liar crit calculation (2/3: +20% crit, 3/3: +30% crit + 2-tick bleed)
-      const taringTier = actor.activeFactions.taring_liar ?? 0;
-      const critChance = taringTier >= 3 ? 0.38 : taringTier >= 2 ? 0.28 : 0.08;
-      const isCrit = Math.random() < critChance;
+      let dmg = actor.atk * damageScale;
+      let isCrit = false;
 
-      let hitDmg = Math.round(actor.atk * dmgMultiplier);
-      if (isCrit) {
-        hitDmg = Math.round(hitDmg * 1.65);
-      }
-
-      // Bara Senja 3/3 first strike burst damage (+50%)
-      const baraTier = actor.activeFactions.bara_senja ?? 0;
-      if (actorDef.faction === 'bara_senja' && baraTier >= 3 && !actor.firstStrikeUsed) {
+      // Bara Senja 3/3: First strike +50% burst
+      if (
+        actorDef.faction === 'bara_senja' &&
+        (actor.activeFactions.bara_senja ?? 0) >= 3 &&
+        !actor.firstStrikeUsed
+      ) {
         actor.firstStrikeUsed = true;
-        hitDmg = Math.round(hitDmg * 1.50);
+        dmg *= 1.5;
+        isCrit = true;
       }
 
-      const isMelee = actor.range <= 1;
-      applyDamageToUnit(
+      // Marksman 3/3: +35% focus dmg vs lowest HP + bypass shield
+      const bypassShield =
+        actorDef.role === 'marksman' && marksmanCount >= 3;
+      if (bypassShield) {
+        dmg *= 1.35;
+      }
+
+      // Taring Liar crit chance
+      const taringCount = actor.activeFactions.taring_liar ?? 0;
+      const critChance =
+        actorDef.faction === 'taring_liar'
+          ? taringCount >= 3
+            ? 0.3
+            : taringCount >= 2
+              ? 0.2
+              : 0.08
+          : 0.08;
+      if (Math.random() < critChance) {
+        dmg *= 1.55;
+        isCrit = true;
+        // Taring Liar 3/3: Crit triggers 2-tick bleed
+        if (actorDef.faction === 'taring_liar' && taringCount >= 3) {
+          target.bleedTicks = 2;
+          target.bleedDamage = Math.max(6, Math.round(actor.atk * 0.22));
+        }
+      }
+
+      sfxEvents.push(isCrit ? 'crit' : 'attack');
+      const dealt = applyDamageToUnit(
         target,
-        hitDmg,
-        { isMelee },
+        dmg,
+        {
+          bypassShield,
+          isMelee: actor.range <= 1,
+          attacker: actor,
+        },
         popups,
         sfxEvents,
         isCrit ? 'crit' : 'damage'
       );
 
-      // Taring Liar 3/3 Bleed infliction
-      if (isCrit && taringTier >= 3 && target.currentHp > 0) {
-        target.bleedTicks = 2;
-        target.bleedDamage = Math.max(8, Math.round(hitDmg * 0.20));
-      }
-
-      // Embunnusa lifesteal (2/3: +18%, 3/3: +25% + overheal to shield)
+      // Embunnusa: Lifesteal + 3/3 overheal -> Shield
       const embunCount = actor.activeFactions.embunnusa ?? 0;
-      if (embunCount >= 2 && actor.currentHp > 0) {
-        const lifestealPct = embunCount >= 3 ? 0.25 : 0.18;
-        const healAmt = Math.round(hitDmg * lifestealPct);
+      if (
+        actorDef.faction === 'embunnusa' &&
+        embunCount >= 2 &&
+        dealt > 0 &&
+        actor.currentHp > 0
+      ) {
+        const healAmt = Math.max(
+          4,
+          Math.round(dealt * (embunCount >= 3 ? 0.25 : 0.18))
+        );
         const missing = actor.maxHp - actor.currentHp;
         const actualHeal = Math.min(missing, healAmt);
         const overheal = healAmt - actualHeal;

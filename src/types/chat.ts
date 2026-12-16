@@ -113,8 +113,13 @@ export interface UserPet {
   memoryDailyCount?: number;
   slBotDailyDate?: string;
   slBotDailyCount?: number;
+  missionGameArenaDate?: string;
+  missionGameArenaGamesToday?: ArenaGameId[];
+  missionGameArenaCount?: number;
   type?: string;
 }
+
+export type ArenaGameId = 'snakesladders' | 'tictactoe' | 'memory';
 
 export interface UserProfile {
   uid: string;

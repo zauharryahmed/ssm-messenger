@@ -1434,7 +1434,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
 
             const activeBattleUnit =
               phase === 'BATTLE' || phase === 'ROUND_RESULT'
-                ? battleUnits.find((u) => u.row === row && u.col === col) ?? null
+                ? battleUnits.find((u) => u.row === row && u.col === col && u.currentHp > 0) ?? null
                 : null;
 
             const prepPlayerUnit =

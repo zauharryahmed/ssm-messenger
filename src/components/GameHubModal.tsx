@@ -149,17 +149,47 @@ function evaluateGoMove(
   const opponent: GoStone = color === 'B' ? 'W' : 'B';
   let capturedCount = 0;
 
-  for (const [nr, nc] of getGoNeighbors(r, c, size)) {
-    if (nextBoard[nr][nc] === opponent) {
-      const { group, liberties } = getGoGroupAndLiberties(nextBoard, nr, nc);
-      if (liberties.size === 0) {
-        for (const [gr, gc] of group) {
-          nextBoard[gr][gc] = null;
-          capturedCount += 1;
-        }
+  const directions: Array<[number, number]> = [
+    [-1, 0],
+    [1, 0],
+    [0, -1],
+    [0, 1],
+    [-1, -1],
+    [-1, 1],
+    [1, -1],
+    [1, 1],
+  ];
+
+  for (const [dr, dc] of directions) {
+    const midR = r + dr;
+    const midC = c + dc;
+    const endR = r + dr * 2;
+    const endC = c + dc * 2;
+
+    if (
+      midR >= 0 &&
+      midR < size &&
+      midC >= 0 &&
+      midC < size &&
+      endR >= 0 &&
+      endR < size &&
+      endC >= 0 &&
+      endC < size
+    ) {
+      if (nextBoard[midR][midC] === opponent && nextBoard[endR][endC] === color) {
+        nextBoard[midR][midC] = color;
+        capturedCount += 1;
       }
     }
   }
+
+  const nextKey = serializeGoBoard(nextBoard);
+  if (previousBoardKey && nextKey === previousBoardKey) {
+    return { valid: false, capturedCount: 0 };
+  }
+
+  return { valid: true, nextBoard, capturedCount, nextKey };
+}
 
   const ownGroup = getGoGroupAndLiberties(nextBoard, r, c);
   if (ownGroup.liberties.size === 0 && capturedCount === 0) {

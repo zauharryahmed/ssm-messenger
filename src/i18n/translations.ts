@@ -1416,7 +1416,7 @@ const id: Translations = {
   gameSec1Title: '01. Ular Tangga (100 Kotak)',
   gameSnakesVsBotTitle: 'Ular Tangga vs Bot (100 Kotak)',
   gameSnakesVsBotDesc:
-    'Masuk {fee} Koin · Menang +{reward} Koin · 5 Item (+5..+50) & 3 Ranjau · Maks. 10x/hari',
+    'Masuk {fee} Koin · Menang +{reward} Koin · 10 Item (+5..+50) & 5 Ranjau · Maks. 10x/hari',
   gamePlaySnakesVsBotBtn: 'Main Ular Tangga vs Bot',
   gameSec2Title: '02. Tic-Tac-Toe',
   gameVsBotSoloTitle: 'Lawan Bot (Solo Mode)',
@@ -1499,7 +1499,7 @@ const id: Translations = {
   slTreasureFxTitle: 'Asyik! Dapat Harta Koin!',
   slBombFxTitle: 'Duar! Kena Ranjau Kocak!',
   slCoinDeltaNegToast: '💥 -{coins} Koin {pet} kena ranjau!',
-  slHiddenProgressLabel: '🎁 {items}/5 · 💣 {bombs}/3 · 🪙 {coins}',
+  slHiddenProgressLabel: '🎁 {items}/10 · 💣 {bombs}/5 · 🪙 {coins}',
 
   petCoinsDisplay: '{n} Koin',
   petSoundMuteAria: 'Matikan suara pet',
@@ -2315,7 +2315,7 @@ const en: Translations = {
   gameSec1Title: '01. Snakes & Ladders (100 Cells)',
   gameSnakesVsBotTitle: 'Snakes & Ladders vs Bot (100 Cells)',
   gameSnakesVsBotDesc:
-    'Entry {fee} Coins · Win +{reward} Coins · 5 Items (+5..+50) & 3 Mines · Max 10x/day',
+    'Entry {fee} Coins · Win +{reward} Coins · 10 Items (+5..+50) & 5 Mines · Max 10x/day',
   gamePlaySnakesVsBotBtn: 'Play Snakes & Ladders vs Bot',
   gameSec2Title: '02. Tic-Tac-Toe',
   gameVsBotSoloTitle: 'Battle Bot (Solo Mode)',
@@ -2398,7 +2398,7 @@ const en: Translations = {
   slTreasureFxTitle: 'Yay! Hidden Coin Bonus!',
   slBombFxTitle: 'Kaboom! Hit a Silly Mine!',
   slCoinDeltaNegToast: '💥 -{coins} Coins from {pet} (mine)!',
-  slHiddenProgressLabel: '🎁 {items}/5 · 💣 {bombs}/3 · 🪙 {coins}',
+  slHiddenProgressLabel: '🎁 {items}/10 · 💣 {bombs}/5 · 🪙 {coins}',
 
   petCoinsDisplay: '{n} Coins',
   petSoundMuteAria: 'Mute pet sound',

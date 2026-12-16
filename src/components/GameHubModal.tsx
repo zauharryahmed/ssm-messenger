@@ -66,6 +66,7 @@ import {
 } from '../utils/snakesAndLaddersUtils';
 import { Avatar } from './Avatar';
 import { SnakesAndLaddersArena } from './SnakesAndLaddersArena';
+import { MiniChessLogoIcon, SsmMiniChessArena } from '../games/ssmMiniChess';
 import { useTranslation } from '../i18n/LanguageContext';
 
 interface GameHubModalProps {
@@ -147,6 +148,9 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
 
   // Solo Bot State (Snakes & Ladders 100 Kotak)
   const [snakesSoloActive, setSnakesSoloActive] = useState(false);
+
+  // Solo Bot State (SSM Mini Chess 5x5)
+  const [miniChessActive, setMiniChessActive] = useState(false);
 
   // Memory Pairing (Tebak Gambar) Solo State
   const [memoryActive, setMemoryActive] = useState(false);
@@ -380,6 +384,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
       setSelectedGame(null);
       setSoloActive(false);
       setSnakesSoloActive(false);
+      setMiniChessActive(false);
       setMemoryActive(false);
       setIsCheckingMismatch(false);
       stopGameBgm();
@@ -428,6 +433,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
       setMemoryActive(false);
       setSoloActive(false);
       setSnakesSoloActive(false);
+      setMiniChessActive(false);
       setIsCheckingMismatch(false);
     }
   }, [activeGame]);
@@ -1855,7 +1861,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
           <div className="space-y-3">
             <p className="text-xs text-[#54656F] text-center">{t.gameChooseHint}</p>
 
-            <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
               {/* Game Icon 1: Snakes & Ladders */}
               <button
                 type="button"
@@ -1938,6 +1944,28 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                   </p>
                 </div>
               </button>
+
+              {/* Game Icon 4: SSM Mini Chess */}
+              <button
+                type="button"
+                onClick={() => {
+                  setLobbyError(null);
+                  setMiniChessActive(true);
+                }}
+                className="group rounded-2xl border border-[#E6ECE9] bg-[#F8FAFB] hover:bg-[#F4FBF7] hover:border-[#008069]/40 active:scale-[0.97] p-3 flex flex-col items-center justify-center gap-2 min-h-[118px] transition-all cursor-pointer"
+              >
+                <div className="w-12 h-12 rounded-2xl bg-emerald-600/15 text-emerald-700 group-hover:bg-[#008069] group-hover:text-white flex items-center justify-center transition-colors shadow-2xs">
+                  <MiniChessLogoIcon className="w-6 h-6" />
+                </div>
+                <div className="text-center space-y-0.5 w-full">
+                  <p className="font-display text-xs font-bold text-[#111B21] leading-tight line-clamp-2">
+                    SSM Mini Chess
+                  </p>
+                  <p className="text-[10px] text-[#54656F] truncate tabular-nums">
+                    5x5 · Bot · Top 2
+                  </p>
+                </div>
+              </button>
             </div>
           </div>
         )}
@@ -1967,6 +1995,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
       <div
         className={`relative z-10 w-full ${
           isSnakesModeActive ||
+          miniChessActive ||
           (memoryActive && !activeGame && !soloActive && memoryCols >= 5)
             ? 'max-w-lg'
             : 'max-w-md'
@@ -1985,17 +2014,19 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                   : t.gameArenaHeaderTemplate.replace('{name}', t.tabTicTacToe)
                 : snakesSoloActive
                   ? t.gameSnakesSoloTitle
-                  : soloActive
-                    ? t.gameSoloModeTemplate.replace('{name}', t.tabTicTacToe)
-                    : memoryActive
-                      ? t.gameSoloModeTemplate.replace('{name}', t.tabMemory)
-                      : selectedGame === 'snakesladders'
-                        ? t.tabSnakesLadders
-                        : selectedGame === 'tictactoe'
-                          ? t.tabTicTacToe
-                          : selectedGame === 'memory'
-                            ? t.tabMemory
-                            : t.gameArenaTitle}
+                  : miniChessActive
+                    ? 'SSM Mini Chess'
+                    : soloActive
+                      ? t.gameSoloModeTemplate.replace('{name}', t.tabTicTacToe)
+                      : memoryActive
+                        ? t.gameSoloModeTemplate.replace('{name}', t.tabMemory)
+                        : selectedGame === 'snakesladders'
+                          ? t.tabSnakesLadders
+                          : selectedGame === 'tictactoe'
+                            ? t.tabTicTacToe
+                            : selectedGame === 'memory'
+                              ? t.tabMemory
+                              : t.gameArenaTitle}
             </h2>
           </div>
 
@@ -2039,6 +2070,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                 setSelectedGame(null);
                 setSoloActive(false);
                 setSnakesSoloActive(false);
+                setMiniChessActive(false);
                 setMemoryActive(false);
                 onClose();
               }}
@@ -2074,6 +2106,24 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
             entryFee={SL_BOT_ENTRY_FEE}
             onConsumeSoloPlay={consumeSnakesBotPlay}
             onExitToLobby={() => setSnakesSoloActive(false)}
+            onAwardCoins={awardPetCoins}
+          />
+        ) : miniChessActive ? (
+          <SsmMiniChessArena
+            playerName={currentUser.displayName || ''}
+            isSoundEnabled={isSoundEnabled}
+            onToggleSound={() => {
+              setIsSoundEnabled((prev) => {
+                const next = !prev;
+                if (next) {
+                  unlockGameAudio();
+                } else {
+                  stopGameBgm();
+                }
+                return next;
+              });
+            }}
+            onExitToLobby={() => setMiniChessActive(false)}
             onAwardCoins={awardPetCoins}
           />
         ) : soloActive ? (

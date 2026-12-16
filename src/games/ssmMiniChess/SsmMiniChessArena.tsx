@@ -1,0 +1,1672 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, RefreshCw, Sparkles, Volume2, VolumeX } from 'lucide-react';
+import { useTranslation } from '../../i18n/LanguageContext';
+import {
+  CoinVectorIcon,
+  EliminatedVectorIcon,
+  MiniChessHeroVector,
+  ParticipantVectorAvatar,
+  SwordVectorIcon,
+  TrophyVectorIcon,
+} from './assets';
+import {
+  BATTLE_TICK_MS,
+  BENCH_CAPACITY,
+  BOARD_SIZE,
+  BOT_PARTICIPANT_TEMPLATES,
+  DEPLOY_UPGRADE_COSTS,
+  FACTIONS,
+  GO_GO_CARD_ROUNDS,
+  HERO_BY_ID,
+  HERO_ROSTER,
+  INITIAL_DEPLOY_CAP,
+  INITIAL_GOLD,
+  MAX_ACTIVE_POPUPS,
+  MAX_BATTLE_TICKS,
+  MAX_DEPLOY_CAP,
+  MINI_CHESS_UI,
+  REROLL_COST,
+  ROLES,
+  TACTICIAN_MAX_HP,
+} from './constants';
+import {
+  computeSynergies,
+  createBattleUnitsFromTeam,
+  createUnitUid,
+  findFreeBenchIndex,
+  generateBotArmy,
+  getActiveCountsForUnits,
+  getUnitSellValue,
+  playMiniChessSfx,
+  previewUnitCombatStats,
+  resolveBotMirrorPairing,
+  rollGoGoCardOptions,
+  rollShopSlots,
+  stepBattleTick,
+  tryBuyHeroFromShop,
+  unlockMiniChessAudio,
+  type TeamPermanentBuffs,
+} from './engine';
+import type {
+  BattleUnit,
+  FloatingCombatPopup,
+  GamePhase,
+  GoGoCardDef,
+  OwnedUnit,
+  ParticipantState,
+  RoundBannerSummary,
+  ShopSlot,
+  StarLevel,
+} from './types';
+
+interface SsmMiniChessArenaProps {
+  playerName: string;
+  isSoundEnabled?: boolean;
+  onToggleSound?: () => void;
+  onExitToLobby: () => void;
+  onAwardCoins?: (coins: number) => void;
+}
+
+function createInitialParticipants(playerName: string): ParticipantState[] {
+  return [
+    {
+      id: 'player',
+      name: playerName || 'Kamu',
+      isPlayer: true,
+      hp: TACTICIAN_MAX_HP,
+      maxHp: TACTICIAN_MAX_HP,
+      eliminated: false,
+      eliminatedRound: null,
+      avatarHero: 'salamander',
+      accentHex: '#008069',
+      wins: 0,
+      losses: 0,
+    },
+    ...BOT_PARTICIPANT_TEMPLATES.map((bot) => ({
+      id: bot.id,
+      name: bot.name,
+      isPlayer: false,
+      hp: TACTICIAN_MAX_HP,
+      maxHp: TACTICIAN_MAX_HP,
+      eliminated: false,
+      eliminatedRound: null,
+      avatarHero: bot.avatarHero,
+      accentHex: bot.accentHex,
+      wins: 0,
+      losses: 0,
+    })),
+  ];
+}
+
+function createStarterOwnedUnits(): OwnedUnit[] {
+  const starterHero = HERO_ROSTER[Math.floor(Math.random() * HERO_ROSTER.length)];
+  return [
+    {
+      uid: createUnitUid('start'),
+      heroId: starterHero.id,
+      star: 1,
+      location: 'board',
+      row: 3,
+      col: 2,
+      benchIndex: -1,
+    },
+  ];
+}
+
+function renderStarsText(star: StarLevel): string {
+  return star === 3 ? '★★★' : star === 2 ? '★★' : '★';
+}
+
+export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
+  playerName,
+  isSoundEnabled: externalSoundEnabled,
+  onToggleSound,
+  onExitToLobby,
+  onAwardCoins,
+}) => {
+  const { language } = useTranslation();
+  const mc = MINI_CHESS_UI[language];
+  const languageRef = useRef(language);
+  languageRef.current = language;
+
+  const [localSoundEnabled, setLocalSoundEnabled] = useState(true);
+  const soundEnabled = externalSoundEnabled ?? localSoundEnabled;
+  const soundEnabledRef = useRef(soundEnabled);
+  soundEnabledRef.current = soundEnabled;
+
+  // Core Match State
+  const [round, setRound] = useState<number>(1);
+  const [phase, setPhase] = useState<GamePhase>('PREP');
+  const [gold, setGold] = useState<number>(INITIAL_GOLD);
+  const [deployCap, setDeployCap] = useState<number>(INITIAL_DEPLOY_CAP);
+  const [freeRerolls, setFreeRerolls] = useState<number>(0);
+  const [buffs, setBuffs] = useState<TeamPermanentBuffs>({
+    hpPct: 0,
+    atkPct: 0,
+    flatShield: 0,
+  });
+
+  const [participants, setParticipants] = useState<ParticipantState[]>(() =>
+    createInitialParticipants(playerName)
+  );
+  const [ownedUnits, setOwnedUnits] = useState<OwnedUnit[]>(() =>
+    createStarterOwnedUnits()
+  );
+  const [shopSlots, setShopSlots] = useState<ShopSlot[]>(() => rollShopSlots());
+  const [selectedUid, setSelectedUid] = useState<string | null>(null);
+  const [mergedHighlightUids, setMergedHighlightUids] = useState<string[]>([]);
+  const [goGoChoices, setGoGoChoices] = useState<GoGoCardDef[]>([]);
+  const [offeredGoGoRounds, setOfferedGoGoRounds] = useState<number[]>([]);
+  const [inspectedSynergyId, setInspectedSynergyId] = useState<string | null>(null);
+  const [noticeText, setNoticeText] = useState<string | null>(null);
+
+  // Live Battle State
+  const [battleUnits, setBattleUnits] = useState<BattleUnit[]>([]);
+  const [popups, setPopups] = useState<FloatingCombatPopup[]>([]);
+  const [roundSummary, setRoundSummary] = useState<RoundBannerSummary | null>(null);
+  const [activeOpponentBotId, setActiveOpponentBotId] = useState<string>(
+    BOT_PARTICIPANT_TEMPLATES[0].id
+  );
+
+  // Timer Refs (strictly cleared on unmount / exit / round end / reset)
+  const battleIntervalRef = useRef<number | null>(null);
+  const roundAdvanceTimeoutRef = useRef<number | null>(null);
+  const popupTimerRef = useRef<number | null>(null);
+  const mergeTimerRef = useRef<number | null>(null);
+  const noticeTimerRef = useRef<number | null>(null);
+
+  // Latest-state refs for safe interval callbacks & single coin award
+  const battleUnitsRef = useRef<BattleUnit[]>([]);
+  const tickCountRef = useRef<number>(0);
+  const roundRef = useRef<number>(round);
+  roundRef.current = round;
+  const participantsRef = useRef<ParticipantState[]>(participants);
+  participantsRef.current = participants;
+  const activeOpponentRef = useRef<ParticipantState | null>(null);
+  const awardedFinalRef = useRef<boolean>(false);
+  const onAwardCoinsRef = useRef(onAwardCoins);
+  onAwardCoinsRef.current = onAwardCoins;
+
+  const clearBattleTimer = useCallback(() => {
+    if (battleIntervalRef.current !== null) {
+      window.clearInterval(battleIntervalRef.current);
+      battleIntervalRef.current = null;
+    }
+  }, []);
+
+  const clearAllTimers = useCallback(() => {
+    clearBattleTimer();
+    if (roundAdvanceTimeoutRef.current !== null) {
+      window.clearTimeout(roundAdvanceTimeoutRef.current);
+      roundAdvanceTimeoutRef.current = null;
+    }
+    if (popupTimerRef.current !== null) {
+      window.clearTimeout(popupTimerRef.current);
+      popupTimerRef.current = null;
+    }
+    if (mergeTimerRef.current !== null) {
+      window.clearTimeout(mergeTimerRef.current);
+      mergeTimerRef.current = null;
+    }
+    if (noticeTimerRef.current !== null) {
+      window.clearTimeout(noticeTimerRef.current);
+      noticeTimerRef.current = null;
+    }
+  }, [clearBattleTimer]);
+
+  useEffect(() => {
+    return () => {
+      clearAllTimers();
+    };
+  }, [clearAllTimers]);
+
+  const showNotice = useCallback((msg: string) => {
+    setNoticeText(msg);
+    if (noticeTimerRef.current !== null) {
+      window.clearTimeout(noticeTimerRef.current);
+    }
+    noticeTimerRef.current = window.setTimeout(() => {
+      setNoticeText(null);
+      noticeTimerRef.current = null;
+    }, 2200);
+  }, []);
+
+  const triggerMergeHighlight = useCallback((uids: string[]) => {
+    if (uids.length === 0) return;
+    setMergedHighlightUids(uids);
+    if (mergeTimerRef.current !== null) {
+      window.clearTimeout(mergeTimerRef.current);
+    }
+    mergeTimerRef.current = window.setTimeout(() => {
+      setMergedHighlightUids([]);
+      mergeTimerRef.current = null;
+    }, 650);
+  }, []);
+
+  const handleToggleMute = () => {
+    unlockMiniChessAudio();
+    if (onToggleSound) {
+      onToggleSound();
+    } else {
+      setLocalSoundEnabled((prev) => !prev);
+    }
+  };
+
+  // Derived collections
+  const boardUnits = useMemo(
+    () => ownedUnits.filter((u) => u.location === 'board'),
+    [ownedUnits]
+  );
+  const benchUnits = useMemo(
+    () =>
+      ownedUnits
+        .filter((u) => u.location === 'bench')
+        .sort((a, b) => a.benchIndex - b.benchIndex),
+    [ownedUnits]
+  );
+
+  const synergies = useMemo(
+    () => computeSynergies(boardUnits, language),
+    [boardUnits, language]
+  );
+  const inspectedSynergy = useMemo(
+    () => synergies.find((s) => s.id === inspectedSynergyId) ?? null,
+    [synergies, inspectedSynergyId]
+  );
+  const boardActiveCounts = useMemo(
+    () => getActiveCountsForUnits(boardUnits),
+    [boardUnits]
+  );
+
+  const selectedUnit = useMemo(
+    () => ownedUnits.find((u) => u.uid === selectedUid) ?? null,
+    [ownedUnits, selectedUid]
+  );
+
+  const nextOpponentBot = useMemo(() => {
+    const aliveBots = participants.filter((p) => !p.isPlayer && !p.eliminated);
+    if (aliveBots.length === 0) return null;
+    const match = aliveBots.find((b) => b.id === activeOpponentBotId);
+    return match ?? aliveBots[round % aliveBots.length];
+  }, [participants, activeOpponentBotId, round]);
+
+  activeOpponentRef.current = nextOpponentBot;
+
+  const previewBotUnits = useMemo(() => {
+    if (!nextOpponentBot) return [];
+    const botIdx = BOT_PARTICIPANT_TEMPLATES.findIndex(
+      (b) => b.id === nextOpponentBot.id
+    );
+    return generateBotArmy(round, Math.max(0, botIdx));
+  }, [nextOpponentBot, round]);
+
+  const copyCountByHero = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const u of ownedUnits) {
+      const weight = u.star === 1 ? 1 : u.star === 2 ? 3 : 9;
+      counts[u.heroId] = (counts[u.heroId] ?? 0) + weight;
+    }
+    return counts;
+  }, [ownedUnits]);
+
+  const rankedParticipants = useMemo(() => {
+    return [...participants].sort((a, b) => {
+      if (a.eliminated !== b.eliminated) return a.eliminated ? 1 : -1;
+      if (a.eliminated && b.eliminated) {
+        const roundDiff = (b.eliminatedRound ?? 0) - (a.eliminatedRound ?? 0);
+        if (roundDiff !== 0) return roundDiff;
+      }
+      if (b.hp !== a.hp) return b.hp - a.hp;
+      return b.wins - a.wins;
+    });
+  }, [participants]);
+
+  const playerPlacement = useMemo(() => {
+    const idx = rankedParticipants.findIndex((p) => p.isPlayer);
+    return idx >= 0 ? idx + 1 : 4;
+  }, [rankedParticipants]);
+
+  const isLocked = phase !== 'PREP';
+
+  // ==========================================
+  // Prep Actions (Buy, Reroll, Upgrade, Move/Swap, Sell)
+  // ==========================================
+
+  const handleRerollShop = () => {
+    if (isLocked) return;
+    unlockMiniChessAudio();
+
+    if (freeRerolls > 0) {
+      setFreeRerolls((prev) => prev - 1);
+      setShopSlots(rollShopSlots());
+      playMiniChessSfx('buy', soundEnabled);
+      return;
+    }
+
+    if (gold < REROLL_COST) {
+      showNotice(mc.noticeNeedGoldReroll.replace('{cost}', String(REROLL_COST)));
+      return;
+    }
+    setGold((prev) => prev - REROLL_COST);
+    setShopSlots(rollShopSlots());
+    playMiniChessSfx('buy', soundEnabled);
+  };
+
+  const handleUpgradeCapacity = () => {
+    if (isLocked) return;
+    unlockMiniChessAudio();
+
+    if (deployCap >= MAX_DEPLOY_CAP) {
+      showNotice(mc.noticeCapMax);
+      return;
+    }
+    const cost = DEPLOY_UPGRADE_COSTS[deployCap] ?? 8;
+    if (gold < cost) {
+      showNotice(mc.noticeNeedGoldCap.replace('{cost}', String(cost)));
+      return;
+    }
+    setGold((prev) => prev - cost);
+    setDeployCap((prev) => Math.min(MAX_DEPLOY_CAP, prev + 1));
+    playMiniChessSfx('place', soundEnabled);
+    showNotice(mc.noticeCapUp.replace('{cap}', String(deployCap + 1)));
+  };
+
+  const handleBuyFromShop = (slot: ShopSlot) => {
+    if (isLocked || slot.sold) return;
+    unlockMiniChessAudio();
+
+    const result = tryBuyHeroFromShop({
+      ownedUnits,
+      heroId: slot.heroId,
+      gold,
+    });
+
+    if (!result.ok) {
+      if (result.reason === 'no_gold') {
+        showNotice(
+          mc.noticeNoGoldHero.replace('{hero}', HERO_BY_ID[slot.heroId].name)
+        );
+      } else {
+        showNotice(mc.noticeBenchFull);
+      }
+      return;
+    }
+
+    setOwnedUnits(result.units);
+    setGold(result.gold);
+    setShopSlots((prev) =>
+      prev.map((s) => (s.slotId === slot.slotId ? { ...s, sold: true } : s))
+    );
+
+    if (result.mergedStar) {
+      playMiniChessSfx('merge', soundEnabled);
+      triggerMergeHighlight(result.mergedUnitUids);
+      showNotice(
+        mc.noticeAutoMerge
+          .replace('{hero}', HERO_BY_ID[slot.heroId].name)
+          .replace('{stars}', renderStarsText(result.mergedStar))
+      );
+      if (result.mergedUnitUids[0]) {
+        setSelectedUid(result.mergedUnitUids[0]);
+      }
+    } else {
+      playMiniChessSfx('buy', soundEnabled);
+      setSelectedUid(result.boughtUid);
+    }
+  };
+
+  const handleSellSelected = () => {
+    if (isLocked || !selectedUnit) return;
+    unlockMiniChessAudio();
+
+    const sellVal = getUnitSellValue(selectedUnit);
+    const heroName = HERO_BY_ID[selectedUnit.heroId].name;
+    setOwnedUnits((prev) => prev.filter((u) => u.uid !== selectedUnit.uid));
+    setGold((prev) => prev + sellVal);
+    setSelectedUid(null);
+    playMiniChessSfx('sell', soundEnabled);
+    showNotice(
+      mc.noticeSold
+        .replace('{hero}', heroName)
+        .replace('{val}', String(sellVal))
+    );
+  };
+
+  const handleBenchSlotClick = (benchIdx: number) => {
+    if (isLocked) return;
+    unlockMiniChessAudio();
+
+    const unitInSlot = benchUnits.find((u) => u.benchIndex === benchIdx) ?? null;
+
+    if (!selectedUnit) {
+      if (unitInSlot) {
+        setSelectedUid(unitInSlot.uid);
+        playMiniChessSfx('place', soundEnabled);
+      }
+      return;
+    }
+
+    if (unitInSlot && unitInSlot.uid === selectedUnit.uid) {
+      setSelectedUid(null);
+      return;
+    }
+
+    // Move selected unit to empty bench slot
+    if (!unitInSlot) {
+      setOwnedUnits((prev) =>
+        prev.map((u) =>
+          u.uid === selectedUnit.uid
+            ? { ...u, location: 'bench', row: -1, col: -1, benchIndex: benchIdx }
+            : u
+        )
+      );
+      playMiniChessSfx('place', soundEnabled);
+      setSelectedUid(null);
+      return;
+    }
+
+    // Swap selected unit with the unit currently in this bench slot
+    const selSnapshot = { ...selectedUnit };
+    setOwnedUnits((prev) =>
+      prev.map((u) => {
+        if (u.uid === selSnapshot.uid) {
+          return {
+            ...u,
+            location: 'bench',
+            row: -1,
+            col: -1,
+            benchIndex: benchIdx,
+          };
+        }
+        if (u.uid === unitInSlot.uid) {
+          return {
+            ...u,
+            location: selSnapshot.location,
+            row: selSnapshot.row,
+            col: selSnapshot.col,
+            benchIndex: selSnapshot.benchIndex,
+          };
+        }
+        return u;
+      })
+    );
+    playMiniChessSfx('place', soundEnabled);
+    setSelectedUid(null);
+  };
+
+  const handleBoardTileClick = (row: number, col: number) => {
+    if (isLocked) return;
+    // Player zone is strictly rows 3..4
+    if (row < 3 || row > 4) {
+      if (selectedUnit) {
+        showNotice(mc.noticePlayerZoneOnly);
+      }
+      return;
+    }
+
+    unlockMiniChessAudio();
+    const occupant =
+      boardUnits.find((u) => u.row === row && u.col === col) ?? null;
+
+    if (!selectedUnit) {
+      if (occupant) {
+        setSelectedUid(occupant.uid);
+        playMiniChessSfx('place', soundEnabled);
+      }
+      return;
+    }
+
+    if (occupant && occupant.uid === selectedUnit.uid) {
+      setSelectedUid(null);
+      return;
+    }
+
+    if (!occupant) {
+      if (selectedUnit.location === 'bench' && boardUnits.length >= deployCap) {
+        showNotice(
+          mc.noticeBoardFull
+            .replace('{cur}', String(boardUnits.length))
+            .replace('{max}', String(deployCap))
+        );
+        return;
+      }
+      setOwnedUnits((prev) =>
+        prev.map((u) =>
+          u.uid === selectedUnit.uid
+            ? { ...u, location: 'board', row, col, benchIndex: -1 }
+            : u
+        )
+      );
+      playMiniChessSfx('place', soundEnabled);
+      setSelectedUid(null);
+      return;
+    }
+
+    // Swap selected unit with occupant on board
+    const selSnapshot = { ...selectedUnit };
+    setOwnedUnits((prev) =>
+      prev.map((u) => {
+        if (u.uid === selSnapshot.uid) {
+          return { ...u, location: 'board', row, col, benchIndex: -1 };
+        }
+        if (u.uid === occupant.uid) {
+          return {
+            ...u,
+            location: selSnapshot.location,
+            row: selSnapshot.row,
+            col: selSnapshot.col,
+            benchIndex: selSnapshot.benchIndex,
+          };
+        }
+        return u;
+      })
+    );
+    playMiniChessSfx('place', soundEnabled);
+    setSelectedUid(null);
+  };
+
+  const handleToggleDeploySelected = () => {
+    if (isLocked || !selectedUnit) return;
+    unlockMiniChessAudio();
+
+    if (selectedUnit.location === 'board') {
+      const freeBench = findFreeBenchIndex(ownedUnits);
+      if (freeBench < 0) {
+        showNotice(mc.noticeBenchFullShort);
+        return;
+      }
+      setOwnedUnits((prev) =>
+        prev.map((u) =>
+          u.uid === selectedUnit.uid
+            ? { ...u, location: 'bench', row: -1, col: -1, benchIndex: freeBench }
+            : u
+        )
+      );
+      playMiniChessSfx('place', soundEnabled);
+      setSelectedUid(null);
+      return;
+    }
+
+    // Moving from bench to first free player board cell (row 3..4)
+    if (boardUnits.length >= deployCap) {
+      showNotice(
+        mc.noticeBoardFullShort
+          .replace('{cur}', String(boardUnits.length))
+          .replace('{max}', String(deployCap))
+      );
+      return;
+    }
+    for (let r = 3; r <= 4; r++) {
+      for (let c = 0; c < BOARD_SIZE; c++) {
+        if (!boardUnits.some((u) => u.row === r && u.col === c)) {
+          setOwnedUnits((prev) =>
+            prev.map((u) =>
+              u.uid === selectedUnit.uid
+                ? { ...u, location: 'board', row: r, col: c, benchIndex: -1 }
+                : u
+            )
+          );
+          playMiniChessSfx('place', soundEnabled);
+          setSelectedUid(null);
+          return;
+        }
+      }
+    }
+  };
+
+  // ==========================================
+  // Go Go Card Selection
+  // ==========================================
+
+  const handlePickGoGoCard = (card: GoGoCardDef) => {
+    if (phase !== 'GO_GO_CARD') return;
+    unlockMiniChessAudio();
+    playMiniChessSfx('cardPick', soundEnabled);
+
+    switch (card.id) {
+      case 'gold_surge':
+        setGold((prev) => prev + 7);
+        showNotice(mc.cardGoldSurge);
+        break;
+      case 'extra_slot':
+        setDeployCap((prev) => Math.min(MAX_DEPLOY_CAP, prev + 1));
+        setGold((prev) => prev + 2);
+        showNotice(mc.cardExtraSlot);
+        break;
+      case 'vitality_aura':
+        setBuffs((prev) => ({ ...prev, hpPct: prev.hpPct + 0.18 }));
+        showNotice(mc.cardVitality);
+        break;
+      case 'fury_aura':
+        setBuffs((prev) => ({ ...prev, atkPct: prev.atkPct + 0.16 }));
+        showNotice(mc.cardFury);
+        break;
+      case 'free_rerolls':
+        setFreeRerolls((prev) => prev + 3);
+        setGold((prev) => prev + 2);
+        showNotice(mc.cardRerolls);
+        break;
+      case 'iron_bulwark':
+        setBuffs((prev) => ({ ...prev, flatShield: prev.flatShield + 140 }));
+        showNotice(mc.cardBulwark);
+        break;
+    }
+
+    setOfferedGoGoRounds((prev) => [...prev, round]);
+    setGoGoChoices([]);
+    setPhase('PREP');
+  };
+
+  // ==========================================
+  // Battle Resolution & Tournament Loop
+  // ==========================================
+
+  const finalizeBattleRound = useCallback(
+    (finalUnits: BattleUnit[], rawWinner: 'player' | 'bot') => {
+      clearBattleTimer();
+
+      const currentRound = roundRef.current;
+      const opponent = activeOpponentRef.current;
+      const survivingEnemies = finalUnits.filter(
+        (u) => u.team === 'bot' && u.currentHp > 0
+      ).length;
+      const survivingAllies = finalUnits.filter(
+        (u) => u.team === 'player' && u.currentHp > 0
+      ).length;
+
+      const playerWon = rawWinner === 'player';
+      const nextParticipants = participantsRef.current.map((p) => ({ ...p }));
+      const playerEntry = nextParticipants.find((p) => p.isPlayer)!;
+      const botEntry = opponent
+        ? nextParticipants.find((p) => p.id === opponent.id) ?? null
+        : null;
+
+      let hpDelta = 0;
+      if (playerWon) {
+        const dmgToBot = 7 + survivingAllies * 3;
+        playerEntry.wins += 1;
+        if (botEntry) {
+          botEntry.losses += 1;
+          botEntry.hp = Math.max(0, botEntry.hp - dmgToBot);
+          if (botEntry.hp === 0) {
+            botEntry.eliminated = true;
+            botEntry.eliminatedRound = currentRound;
+          }
+        }
+      } else {
+        const dmgToPlayer = 6 + Math.max(1, survivingEnemies) * 3;
+        hpDelta = -dmgToPlayer;
+        playerEntry.losses += 1;
+        playerEntry.hp = Math.max(0, playerEntry.hp - dmgToPlayer);
+        if (playerEntry.hp === 0) {
+          playerEntry.eliminated = true;
+          playerEntry.eliminatedRound = currentRound;
+        }
+        if (botEntry) {
+          botEntry.wins += 1;
+        }
+      }
+
+      const otherUpdates = resolveBotMirrorPairing(
+        nextParticipants,
+        currentRound,
+        opponent?.id ?? '',
+        languageRef.current
+      );
+
+      const goldEarned = playerWon ? 6 : 5;
+      setParticipants(nextParticipants);
+      setGold((prev) => prev + goldEarned);
+
+      const aliveCount = nextParticipants.filter((p) => !p.eliminated).length;
+      const matchFinished = playerEntry.eliminated || aliveCount <= 2;
+
+      setRoundSummary({
+        won: playerWon,
+        opponentName: opponent?.name ?? 'Bot',
+        hpDelta,
+        goldEarned,
+        otherUpdates,
+      });
+
+      if (matchFinished) {
+        const sortedForCoins = [...nextParticipants].sort((a, b) => {
+          if (a.eliminated !== b.eliminated) return a.eliminated ? 1 : -1;
+          if (a.eliminated && b.eliminated) {
+            const rd = (b.eliminatedRound ?? 0) - (a.eliminatedRound ?? 0);
+            if (rd !== 0) return rd;
+          }
+          if (b.hp !== a.hp) return b.hp - a.hp;
+          return b.wins - a.wins;
+        });
+        const rank = sortedForCoins.findIndex((p) => p.isPlayer) + 1;
+        const isTopTwo = rank <= 2 && !playerEntry.eliminated;
+
+        playMiniChessSfx(
+          isTopTwo ? 'victory' : 'defeat',
+          soundEnabledRef.current
+        );
+        setPhase('GAME_OVER');
+
+        if (!awardedFinalRef.current && onAwardCoinsRef.current) {
+          awardedFinalRef.current = true;
+          const coinReward = rank === 1 ? 45 : rank === 2 ? 30 : 5;
+          onAwardCoinsRef.current(coinReward);
+        }
+        return;
+      }
+
+      playMiniChessSfx(
+        playerWon ? 'roundWin' : 'roundLose',
+        soundEnabledRef.current
+      );
+      setPhase('ROUND_RESULT');
+
+      if (roundAdvanceTimeoutRef.current !== null) {
+        window.clearTimeout(roundAdvanceTimeoutRef.current);
+      }
+      roundAdvanceTimeoutRef.current = window.setTimeout(() => {
+        roundAdvanceTimeoutRef.current = null;
+        const nextRound = currentRound + 1;
+        const aliveBots = nextParticipants.filter(
+          (p) => !p.isPlayer && !p.eliminated
+        );
+        if (aliveBots.length > 0) {
+          setActiveOpponentBotId(aliveBots[nextRound % aliveBots.length].id);
+        }
+        setRound(nextRound);
+        setShopSlots(rollShopSlots());
+        setBattleUnits([]);
+        setPopups([]);
+        setRoundSummary(null);
+
+        if (
+          (GO_GO_CARD_ROUNDS as readonly number[]).includes(nextRound) &&
+          !offeredGoGoRounds.includes(nextRound)
+        ) {
+          setGoGoChoices(rollGoGoCardOptions());
+          setPhase('GO_GO_CARD');
+        } else {
+          setPhase('PREP');
+        }
+      }, 1700);
+    },
+    [clearBattleTimer, offeredGoGoRounds]
+  );
+
+  const handleStartBattle = () => {
+    if (phase !== 'PREP') return;
+    unlockMiniChessAudio();
+
+    // Auto-deploy 1 unit from bench if board is empty so player never enters battle with 0 units accidentally
+    let effectiveOwned = ownedUnits;
+    if (boardUnits.length === 0 && benchUnits.length > 0) {
+      const firstBench = benchUnits[0];
+      effectiveOwned = ownedUnits.map((u) =>
+        u.uid === firstBench.uid
+          ? { ...u, location: 'board', row: 3, col: 2, benchIndex: -1 }
+          : u
+      );
+      setOwnedUnits(effectiveOwned);
+      showNotice(
+        mc.noticeAutoDeploy.replace('{hero}', HERO_BY_ID[firstBench.heroId].name)
+      );
+    }
+
+    const activeBoard = effectiveOwned.filter((u) => u.location === 'board');
+    if (activeBoard.length === 0) {
+      showNotice(mc.noticeNeedOneUnit);
+      return;
+    }
+
+    setSelectedUid(null);
+    setInspectedSynergyId(null);
+
+    const playerBattleUnits = createBattleUnitsFromTeam(
+      activeBoard.map((u) => ({
+        uid: u.uid,
+        heroId: u.heroId,
+        star: u.star,
+        row: u.row,
+        col: u.col,
+      })),
+      'player',
+      buffs
+    );
+
+    const botArmies = previewBotUnits.length > 0 ? previewBotUnits : generateBotArmy(round, 0);
+    const botBuffs: TeamPermanentBuffs = {
+      hpPct: Math.max(0, (round - 2) * 0.04),
+      atkPct: Math.max(0, (round - 2) * 0.03),
+      flatShield: 0,
+    };
+    const botBattleUnits = createBattleUnitsFromTeam(botArmies, 'bot', botBuffs);
+
+    const combined = [...playerBattleUnits, ...botBattleUnits];
+    battleUnitsRef.current = combined;
+    tickCountRef.current = 0;
+    setBattleUnits(combined);
+    setPopups([]);
+    setRoundSummary(null);
+    setPhase('BATTLE');
+    playMiniChessSfx('place', soundEnabled);
+
+    clearBattleTimer();
+    battleIntervalRef.current = window.setInterval(() => {
+      tickCountRef.current += 1;
+      const tickNum = tickCountRef.current;
+      const outcome = stepBattleTick(
+        battleUnitsRef.current,
+        tickNum,
+        languageRef.current
+      );
+      battleUnitsRef.current = outcome.units;
+      setBattleUnits(outcome.units);
+
+      if (outcome.popups.length > 0) {
+        setPopups((prev) =>
+          [...prev, ...outcome.popups].slice(-MAX_ACTIVE_POPUPS)
+        );
+        if (popupTimerRef.current !== null) {
+          window.clearTimeout(popupTimerRef.current);
+        }
+        popupTimerRef.current = window.setTimeout(() => {
+          setPopups([]);
+          popupTimerRef.current = null;
+        }, 760);
+      }
+
+      for (const sfx of outcome.sfxEvents.slice(0, 2)) {
+        playMiniChessSfx(sfx, soundEnabledRef.current);
+      }
+
+      if (outcome.winner) {
+        finalizeBattleRound(outcome.units, outcome.winner);
+        return;
+      }
+
+      if (tickNum >= MAX_BATTLE_TICKS) {
+        const playerHpSum = outcome.units
+          .filter((u) => u.team === 'player' && u.currentHp > 0)
+          .reduce((acc, u) => acc + u.currentHp, 0);
+        const botHpSum = outcome.units
+          .filter((u) => u.team === 'bot' && u.currentHp > 0)
+          .reduce((acc, u) => acc + u.currentHp, 0);
+        finalizeBattleRound(
+          outcome.units,
+          playerHpSum >= botHpSum ? 'player' : 'bot'
+        );
+      }
+    }, BATTLE_TICK_MS);
+  };
+
+  const handlePlayAgain = () => {
+    clearAllTimers();
+    unlockMiniChessAudio();
+
+    const freshUnits = createStarterOwnedUnits();
+    const freshParticipants = createInitialParticipants(playerName);
+    const freshShop = rollShopSlots();
+
+    awardedFinalRef.current = false;
+    battleUnitsRef.current = [];
+    tickCountRef.current = 0;
+
+    setRound(1);
+    setPhase('PREP');
+    setGold(INITIAL_GOLD);
+    setDeployCap(INITIAL_DEPLOY_CAP);
+    setFreeRerolls(0);
+    setBuffs({ hpPct: 0, atkPct: 0, flatShield: 0 });
+    setParticipants(freshParticipants);
+    setOwnedUnits(freshUnits);
+    setShopSlots(freshShop);
+    setSelectedUid(null);
+    setMergedHighlightUids([]);
+    setGoGoChoices([]);
+    setOfferedGoGoRounds([]);
+    setInspectedSynergyId(null);
+    setNoticeText(null);
+    setBattleUnits([]);
+    setPopups([]);
+    setRoundSummary(null);
+    setActiveOpponentBotId(BOT_PARTICIPANT_TEMPLATES[0].id);
+    playMiniChessSfx('place', soundEnabled);
+  };
+
+  const handleExit = () => {
+    clearAllTimers();
+    onExitToLobby();
+  };
+
+  const aliveParticipantsCount = participants.filter((p) => !p.eliminated).length;
+  const upgradeCost = DEPLOY_UPGRADE_COSTS[deployCap] ?? 8;
+  const isBoardFull = deployCap >= MAX_DEPLOY_CAP;
+  const phaseLabel =
+    phase === 'PREP'
+      ? mc.phasePrep
+      : phase === 'GO_GO_CARD'
+        ? mc.phaseGoGo
+        : phase === 'BATTLE'
+          ? mc.phaseBattle
+          : phase === 'ROUND_RESULT'
+            ? mc.phaseResult
+            : mc.phaseOver;
+
+  return (
+    <div className="p-2.5 sm:p-3.5 space-y-2 max-h-[84vh] overflow-y-auto ssm-scroll bg-[#F8FAFB]">
+      {/* Compact Header Strip */}
+      <div className="flex items-center justify-between gap-2 bg-white border border-[#E6ECE9] rounded-xl px-2.5 py-2">
+        <button
+          type="button"
+          onClick={handleExit}
+          className="inline-flex items-center gap-1 text-xs font-semibold text-[#54656F] hover:text-[#111B21] cursor-pointer whitespace-nowrap min-h-[34px] px-1"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          <span>{mc.lobby}</span>
+        </button>
+
+        <div className="flex items-center gap-2 text-[11px] font-semibold text-[#111B21] tabular-nums">
+          <span className="font-display font-bold text-[#008069]">R{round}</span>
+          <span className="text-[#CBD5E1]" aria-hidden="true">·</span>
+          <span>{phaseLabel}</span>
+          <span className="text-[#CBD5E1]" aria-hidden="true">·</span>
+          <span className="inline-flex items-center gap-1 text-amber-700 font-bold">
+            <CoinVectorIcon className="w-3.5 h-3.5" />
+            {gold}
+          </span>
+          <span className="text-[#CBD5E1]" aria-hidden="true">·</span>
+          <span className="text-[#008069] font-bold">
+            {mc.teamLabel} {boardUnits.length}/{deployCap}
+          </span>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleToggleMute}
+          aria-label={soundEnabled ? mc.muteAria : mc.unmuteAria}
+          className="w-8 h-8 rounded-lg flex items-center justify-center text-[#54656F] hover:bg-[#F0F2F5] hover:text-[#111B21] transition-colors cursor-pointer shrink-0"
+        >
+          {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+        </button>
+      </div>
+
+      {/* 4-Participant Standings (Kamu + 3 Bot · Top 2 Win) */}
+      <div className="grid grid-cols-4 gap-1.5">
+        {participants.map((p) => {
+          const isCurrentOpponent =
+            !p.isPlayer && nextOpponentBot?.id === p.id && !p.eliminated;
+          const hpPct = Math.max(0, Math.min(100, Math.round((p.hp / p.maxHp) * 100)));
+          return (
+            <div
+              key={p.id}
+              className={`rounded-lg border px-1.5 py-1.5 flex items-center gap-1.5 min-w-0 bg-white ${
+                p.eliminated
+                  ? 'border-slate-200 opacity-60'
+                  : isCurrentOpponent
+                    ? 'border-red-300 bg-red-50/40'
+                    : p.isPlayer
+                      ? 'border-[#008069]/40'
+                      : 'border-[#E6ECE9]'
+              }`}
+            >
+              <ParticipantVectorAvatar
+                heroId={p.avatarHero}
+                accentHex={p.accentHex}
+                isPlayer={p.isPlayer}
+                eliminated={p.eliminated}
+                size={26}
+              />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between gap-0.5">
+                  <span className="text-[10px] font-bold text-[#111B21] truncate">
+                    {p.isPlayer ? mc.you : p.name.replace('Bot ', '')}
+                  </span>
+                  <span className="text-[10px] font-bold tabular-nums text-[#54656F]">
+                    {p.eliminated ? 'KO' : p.hp}
+                  </span>
+                </div>
+                <div className="h-1 w-full bg-slate-100 rounded-full overflow-hidden mt-0.5">
+                  <div
+                    className={`h-full transition-[width] duration-200 ${
+                      p.isPlayer ? 'bg-[#008069]' : 'bg-red-500'
+                    }`}
+                    style={{ width: `${hpPct}%` }}
+                  />
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Status Notice / Round Rule Line */}
+      <div className="flex items-center justify-between text-[11px] text-[#54656F] px-1">
+        <span className="truncate font-medium">
+          {noticeText ??
+            (phase === 'BATTLE'
+              ? mc.battleProgressPrefix.replace(
+                  '{name}',
+                  nextOpponentBot?.name ?? 'Bot'
+                )
+              : mc.top2Banner
+                  .replace('{alive}', String(aliveParticipantsCount))
+                  .replace('{name}', nextOpponentBot?.name ?? '-'))}
+        </span>
+        <span className="shrink-0 ml-2 font-semibold text-[#008069] tabular-nums">
+          GoGo: R2 & R5
+        </span>
+      </div>
+
+      {/* Synergy Strip (Faction 2/3 & 3/3 + Role 2/3 & 3/3) */}
+      <div className="bg-white border border-[#E6ECE9] rounded-xl px-2 py-1.5 space-y-1">
+        {synergies.length === 0 ? (
+          <p className="text-[11px] text-[#667781] text-center">
+            {mc.synergyHint}
+          </p>
+        ) : (
+          <div className="flex items-center gap-1.5 overflow-x-auto ssm-scroll pb-0.5">
+            {synergies.map((syn) => (
+              <button
+                key={syn.id}
+                type="button"
+                onClick={() =>
+                  setInspectedSynergyId((prev) => (prev === syn.id ? null : syn.id))
+                }
+                className={`shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[10px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                  syn.tier === 3
+                    ? 'bg-amber-50 border-amber-300 text-amber-900'
+                    : syn.tier === 2
+                      ? 'bg-[#E7F8F2] border-[#008069]/35 text-[#005C4B]'
+                      : 'bg-slate-50 border-slate-200 text-[#54656F]'
+                }`}
+              >
+                <span
+                  className="w-1.5 h-1.5 rounded-full shrink-0"
+                  style={{ backgroundColor: syn.colorHex }}
+                  aria-hidden="true"
+                />
+                <span>{syn.name}</span>
+                <span className="tabular-nums">
+                  {syn.count}/{syn.maxCount}
+                </span>
+                {syn.tier === 3 && <span aria-hidden="true">★</span>}
+              </button>
+            ))}
+          </div>
+        )}
+        {inspectedSynergy && (
+          <p className="text-[10px] font-semibold text-[#005C4B] bg-[#F4FBF7] rounded-md px-2 py-1">
+            {inspectedSynergy.kind === 'faction' ? 'Faction' : 'Role'} {inspectedSynergy.name} ({inspectedSynergy.count}/3):{' '}
+            {inspectedSynergy.tier === 0
+              ? mc.synergyNeedMore
+                  .replace('{n}', String(2 - inspectedSynergy.count))
+                  .replace('{desc}', inspectedSynergy.activeText)
+              : inspectedSynergy.activeText}
+          </p>
+        )}
+      </div>
+
+      {/* 5x5 Tactical Board */}
+      <div className="relative bg-white border border-[#D8E3DF] rounded-xl p-1.5 shadow-xs">
+        <div className="grid grid-cols-5 gap-1">
+          {Array.from({ length: BOARD_SIZE * BOARD_SIZE }).map((_, idx) => {
+            const row = Math.floor(idx / BOARD_SIZE);
+            const col = idx % BOARD_SIZE;
+            const isBotZone = row <= 1;
+            const isMiddleZone = row === 2;
+            const isPlayerZone = row >= 3;
+
+            const activeBattleUnit =
+              phase === 'BATTLE' || phase === 'ROUND_RESULT'
+                ? battleUnits.find((u) => u.row === row && u.col === col) ?? null
+                : null;
+
+            const prepPlayerUnit =
+              phase === 'PREP' || phase === 'GO_GO_CARD'
+                ? boardUnits.find((u) => u.row === row && u.col === col) ?? null
+                : null;
+
+            const prepBotUnit =
+              phase === 'PREP' || phase === 'GO_GO_CARD'
+                ? previewBotUnits.find((u) => u.row === row && u.col === col) ?? null
+                : null;
+
+            const isSelected = Boolean(prepPlayerUnit && prepPlayerUnit.uid === selectedUid);
+            const isMergedPop = Boolean(
+              prepPlayerUnit && mergedHighlightUids.includes(prepPlayerUnit.uid)
+            );
+            const isValidPlaceTarget =
+              phase === 'PREP' && Boolean(selectedUnit) && isPlayerZone && !isSelected;
+
+            const cellPopups = popups.filter((p) => p.row === row && p.col === col);
+
+            return (
+              <button
+                key={`${row}-${col}`}
+                type="button"
+                disabled={phase !== 'PREP' || !isPlayerZone}
+                onClick={() => handleBoardTileClick(row, col)}
+                className={`relative aspect-square rounded-lg border flex flex-col items-center justify-center transition-all select-none ${
+                  isSelected
+                    ? 'border-[#008069] ring-2 ring-[#008069]/60 bg-[#D1FAE5]'
+                    : isValidPlaceTarget
+                      ? 'border-[#008069]/55 bg-[#ECFDF5] hover:bg-[#D1FAE5] cursor-pointer'
+                      : isBotZone
+                        ? 'border-rose-200/70 bg-rose-50/50'
+                        : isMiddleZone
+                          ? 'border-slate-200/80 bg-slate-100/75'
+                          : 'border-[#CFE3DC] bg-[#F4FBF7] hover:bg-[#E7F8F2] cursor-pointer'
+                } disabled:cursor-default`}
+                aria-label={mc.tileAria
+                  .replace('{row}', String(row + 1))
+                  .replace('{col}', String(col + 1))}
+              >
+                {/* Zone Subtle Hint on Empty Corner Cells */}
+                {!activeBattleUnit && !prepPlayerUnit && !prepBotUnit && row === 0 && col === 0 && (
+                  <span className="text-[8px] font-bold text-rose-400">{mc.zoneBot}</span>
+                )}
+                {!activeBattleUnit && !prepPlayerUnit && !prepBotUnit && row === 2 && col === 2 && (
+                  <span className="text-[8px] font-bold text-slate-400">{mc.zoneMiddle}</span>
+                )}
+
+                {/* Battle Unit Rendering */}
+                {activeBattleUnit && (
+                  <div
+                    className={`relative w-full h-full flex flex-col items-center justify-center p-0.5 ${
+                      activeBattleUnit.currentHp <= 0
+                        ? 'opacity-25 grayscale'
+                        : activeBattleUnit.isHitFlash
+                          ? 'ssm-mc-hit-shake'
+                          : ''
+                    }`}
+                  >
+                    <span
+                      className={`absolute top-0.5 left-0.5 text-[8px] font-black leading-none ${
+                        activeBattleUnit.star === 3
+                          ? 'text-amber-500'
+                          : activeBattleUnit.star === 2
+                            ? 'text-sky-600'
+                            : 'text-[#54656F]'
+                      }`}
+                    >
+                      {renderStarsText(activeBattleUnit.star)}
+                    </span>
+                    <MiniChessHeroVector
+                      heroId={activeBattleUnit.heroId}
+                      team={activeBattleUnit.team}
+                      size={32}
+                    />
+                    <div className="w-[86%] space-y-[1px] mt-auto">
+                      {activeBattleUnit.shield > 0 && activeBattleUnit.currentHp > 0 && (
+                        <div className="h-[2.5px] w-full bg-slate-200 rounded-full overflow-hidden">
+                          <div
+                            className="h-full bg-sky-400 transition-[width] duration-200"
+                            style={{
+                              width: `${Math.min(
+                                100,
+                                Math.round((activeBattleUnit.shield / activeBattleUnit.maxHp) * 100)
+                              )}%`,
+                            }}
+                          />
+                        </div>
+                      )}
+                      <div className="h-1 w-full bg-slate-200 rounded-full overflow-hidden">
+                        <div
+                          className={`h-full transition-[width] duration-200 ${
+                            activeBattleUnit.team === 'player'
+                              ? 'bg-[#008069]'
+                              : 'bg-red-500'
+                          }`}
+                          style={{
+                            width: `${Math.max(
+                              0,
+                              Math.min(
+                                100,
+                                Math.round(
+                                  (activeBattleUnit.currentHp / activeBattleUnit.maxHp) * 100
+                                )
+                              )
+                            )}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Prep Player Unit Rendering */}
+                {prepPlayerUnit && (
+                  <div
+                    className={`relative w-full h-full flex flex-col items-center justify-center p-0.5 ${
+                      isMergedPop ? 'ssm-mc-merge-pop' : ''
+                    }`}
+                  >
+                    <span
+                      className={`absolute top-0.5 left-0.5 text-[8px] font-black leading-none ${
+                        prepPlayerUnit.star === 3
+                          ? 'text-amber-500'
+                          : prepPlayerUnit.star === 2
+                            ? 'text-sky-600'
+                            : 'text-[#005C4B]'
+                      }`}
+                    >
+                      {renderStarsText(prepPlayerUnit.star)}
+                    </span>
+                    <MiniChessHeroVector
+                      heroId={prepPlayerUnit.heroId}
+                      team="player"
+                      size={34}
+                    />
+                    <span className="text-[8px] font-bold text-[#111B21] leading-none truncate max-w-full">
+                      {HERO_BY_ID[prepPlayerUnit.heroId].name}
+                    </span>
+                  </div>
+                )}
+
+                {/* Prep Bot Preview Rendering */}
+                {prepBotUnit && (
+                  <div className="relative w-full h-full flex flex-col items-center justify-center p-0.5 opacity-85">
+                    <span
+                      className={`absolute top-0.5 left-0.5 text-[8px] font-black leading-none ${
+                        prepBotUnit.star === 3
+                          ? 'text-amber-500'
+                          : prepBotUnit.star === 2
+                            ? 'text-sky-600'
+                            : 'text-rose-700'
+                      }`}
+                    >
+                      {renderStarsText(prepBotUnit.star)}
+                    </span>
+                    <MiniChessHeroVector
+                      heroId={prepBotUnit.heroId}
+                      team="bot"
+                      size={32}
+                    />
+                    <span className="text-[8px] font-bold text-rose-900 leading-none truncate max-w-full">
+                      {HERO_BY_ID[prepBotUnit.heroId].name}
+                    </span>
+                  </div>
+                )}
+
+                {/* Floating Damage / Heal / Dodge / Arcane Popups */}
+                {cellPopups.map((pop) => (
+                  <span
+                    key={pop.id}
+                    className={`ssm-mc-float-up pointer-events-none absolute -top-1 left-1/2 z-20 text-[10px] font-black whitespace-nowrap drop-shadow-xs ${
+                      pop.tone === 'heal'
+                        ? 'text-emerald-600'
+                        : pop.tone === 'crit'
+                          ? 'text-amber-500'
+                          : pop.tone === 'arcane'
+                            ? 'text-violet-600'
+                            : pop.tone === 'shield'
+                              ? 'text-sky-600'
+                              : pop.tone === 'dodge'
+                                ? 'text-slate-600'
+                                : 'text-red-600'
+                    }`}
+                  >
+                    {pop.text}
+                  </span>
+                ))}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Round Result Quick Banner */}
+        {phase === 'ROUND_RESULT' && roundSummary && (
+          <div className="absolute inset-x-3 top-1/2 -translate-y-1/2 z-20 rounded-xl bg-white/95 border-2 border-[#008069]/30 shadow-lg p-3 text-center space-y-1">
+            <p
+              className={`font-display text-sm font-extrabold ${
+                roundSummary.won ? 'text-[#008069]' : 'text-red-600'
+              }`}
+            >
+              {roundSummary.won
+                ? mc.roundWon.replace('{name}', roundSummary.opponentName)
+                : mc.roundLost
+                    .replace('{name}', roundSummary.opponentName)
+                    .replace('{hp}', String(roundSummary.hpDelta))}
+            </p>
+            <p className="text-[11px] font-semibold text-[#54656F] tabular-nums">
+              {mc.roundNextHint.replace('{gold}', String(roundSummary.goldEarned))}
+            </p>
+          </div>
+        )}
+      </div>
+
+      {/* Selected Unit Inspector (Stats, Faction/Role, Move, Sell) */}
+      {phase === 'PREP' && selectedUnit && (
+        <div className="bg-white border border-[#008069]/35 rounded-xl p-2 flex items-center justify-between gap-2">
+          {(() => {
+            const def = HERO_BY_ID[selectedUnit.heroId];
+            const fac = FACTIONS[def.faction];
+            const rol = ROLES[def.role];
+            const facCnt = boardActiveCounts.factions[def.faction] ?? 0;
+            const rolCnt = boardActiveCounts.roles[def.role] ?? 0;
+            const stats = previewUnitCombatStats(
+              selectedUnit,
+              boardActiveCounts.factions,
+              boardActiveCounts.roles,
+              buffs
+            );
+            const sellVal = getUnitSellValue(selectedUnit);
+
+            return (
+              <>
+                <div className="flex items-center gap-2 min-w-0">
+                  <MiniChessHeroVector heroId={selectedUnit.heroId} team="player" size={36} />
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-[#111B21] truncate">
+                      {def.name} {renderStarsText(selectedUnit.star)}
+                    </p>
+                    <p className="text-[10px] font-semibold text-[#54656F] truncate">
+                      {fac.name} ({facCnt}/3) · {rol.name} ({rolCnt}/3)
+                    </p>
+                    <p className="text-[10px] font-bold text-[#008069] tabular-nums">
+                      HP {stats.maxHp} · ATK {stats.atk} · RNG {stats.range}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleToggleDeploySelected}
+                    className="px-2 py-1.5 rounded-lg border border-[#D1D7DB] bg-[#F8FAFB] hover:bg-[#E7F8F2] text-[10px] font-bold text-[#111B21] cursor-pointer whitespace-nowrap"
+                  >
+                    {selectedUnit.location === 'board' ? mc.toBench : mc.toBoard}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSellSelected}
+                    className="px-2 py-1.5 rounded-lg bg-amber-50 border border-amber-300 hover:bg-amber-100 text-[10px] font-bold text-amber-900 cursor-pointer whitespace-nowrap"
+                  >
+                    {mc.sellBtn.replace('{val}', String(sellVal))}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedUid(null)}
+                    className="px-2 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-[10px] font-semibold text-[#54656F] cursor-pointer"
+                  >
+                    {mc.cancelBtn}
+                  </button>
+                </div>
+              </>
+            );
+          })()}
+        </div>
+      )}
+
+      {/* 4-Slot Bench */}
+      <div className="grid grid-cols-4 gap-1.5">
+        {Array.from({ length: BENCH_CAPACITY }).map((_, bIdx) => {
+          const unit = benchUnits.find((u) => u.benchIndex === bIdx) ?? null;
+          const isSelected = Boolean(unit && unit.uid === selectedUid);
+          const isMergedPop = Boolean(unit && mergedHighlightUids.includes(unit.uid));
+          const def = unit ? HERO_BY_ID[unit.heroId] : null;
+
+          return (
+            <button
+              key={bIdx}
+              type="button"
+              disabled={isLocked}
+              onClick={() => handleBenchSlotClick(bIdx)}
+              className={`h-[50px] rounded-xl border px-1.5 flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-65 disabled:cursor-not-allowed ${
+                isSelected
+                  ? 'bg-[#D1FAE5] border-[#008069] ring-2 ring-[#008069]/45'
+                  : unit
+                    ? 'bg-white border-[#D8E3DF] hover:border-[#008069]/50'
+                    : 'bg-slate-50/80 border-dashed border-slate-300 hover:border-[#008069]/40'
+              } ${isMergedPop ? 'ssm-mc-merge-pop' : ''}`}
+            >
+              {unit && def ? (
+                <>
+                  <MiniChessHeroVector heroId={unit.heroId} team="player" size={30} />
+                  <div className="min-w-0 text-left flex-1">
+                    <p className="text-[10px] font-bold text-[#111B21] truncate leading-tight">
+                      {def.name}
+                    </p>
+                    <p className="text-[9px] font-semibold text-[#54656F] truncate leading-tight">
+                      {renderStarsText(unit.star)} · {ROLES[def.role].name}
+                    </p>
+                  </div>
+                </>
+              ) : (
+                <span className="w-full text-center text-[10px] font-medium text-[#8696A0]">
+                  {mc.benchSlot.replace('{n}', String(bIdx + 1))}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Action Controls Bar */}
+      <div className="grid grid-cols-[auto_auto_1fr] gap-1.5">
+        <button
+          type="button"
+          disabled={isLocked || (freeRerolls <= 0 && gold < REROLL_COST)}
+          onClick={handleRerollShop}
+          className="px-2.5 py-2 rounded-xl border border-[#D1D7DB] bg-white hover:bg-[#F0F2F5] disabled:opacity-50 text-[#111B21] text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer disabled:cursor-not-allowed whitespace-nowrap min-h-[40px]"
+        >
+          <RefreshCw className="w-3.5 h-3.5 text-[#008069]" />
+          <span>
+            {freeRerolls > 0
+              ? mc.rerollFree.replace('{n}', String(freeRerolls))
+              : mc.rerollPaid.replace('{cost}', String(REROLL_COST))}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          disabled={isLocked || isBoardFull || gold < upgradeCost}
+          onClick={handleUpgradeCapacity}
+          className="px-2.5 py-2 rounded-xl border border-[#D1D7DB] bg-white hover:bg-[#F0F2F5] disabled:opacity-50 text-[#111B21] text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer disabled:cursor-not-allowed whitespace-nowrap min-h-[40px]"
+        >
+          <span>
+            {isBoardFull
+              ? mc.teamMax
+              : mc.addSlot.replace('{cost}', String(upgradeCost))}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          disabled={isLocked}
+          onClick={handleStartBattle}
+          className="px-3 py-2 rounded-xl bg-[#008069] hover:bg-[#006B57] disabled:bg-[#D1D7DB] disabled:text-[#54656F] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:cursor-not-allowed whitespace-nowrap min-h-[40px]"
+        >
+          <SwordVectorIcon className="w-4 h-4 shrink-0" />
+          <span>
+            {phase === 'BATTLE' ? mc.battleBusy : mc.startBattle}
+          </span>
+        </button>
+      </div>
+
+      {/* 4-Card Shop */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+        {shopSlots.map((slot) => {
+          const hero = HERO_BY_ID[slot.heroId];
+          const fac = FACTIONS[hero.faction];
+          const rol = ROLES[hero.role];
+          const copies = copyCountByHero[hero.id] ?? 0;
+
+          return (
+            <button
+              key={slot.slotId}
+              type="button"
+              disabled={isLocked || slot.sold}
+              onClick={() => handleBuyFromShop(slot)}
+              className={`rounded-xl border p-2 text-left flex items-center gap-2 transition-all min-h-[62px] ${
+                slot.sold
+                  ? 'bg-slate-100 border-slate-200 opacity-45 cursor-not-allowed'
+                  : isLocked
+                    ? 'bg-white border-[#E6ECE9] opacity-60 cursor-not-allowed'
+                    : gold < hero.cost
+                      ? 'bg-white border-[#E6ECE9] opacity-75 cursor-pointer hover:border-amber-300'
+                      : 'bg-white border-[#D8E3DF] hover:border-[#008069] hover:bg-[#F4FBF7] cursor-pointer active:scale-[0.98]'
+              }`}
+            >
+              <MiniChessHeroVector heroId={hero.id} team="neutral" size={38} />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[11px] font-bold text-[#111B21] truncate">
+                    {hero.name}
+                  </span>
+                  <span className="inline-flex items-center gap-0.5 text-[10px] font-extrabold text-amber-700 tabular-nums shrink-0">
+                    {slot.sold ? mc.soldLabel : `${hero.cost}🪙`}
+                  </span>
+                </div>
+                <p className="text-[9px] font-semibold text-[#54656F] truncate">
+                  {fac.name}
+                </p>
+                <div className="flex items-center justify-between gap-1 mt-0.5">
+                  <span
+                    className="text-[9px] font-bold truncate"
+                    style={{ color: rol.colorHex }}
+                  >
+                    {rol.name}
+                  </span>
+                  {copies > 0 && !slot.sold && (
+                    <span className="text-[9px] font-extrabold text-[#008069] tabular-nums">
+                      {copies % 3}/3
+                    </span>
+                  )}
+                </div>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Go Go Card Overlay (Round 2 & Round 5) */}
+      {phase === 'GO_GO_CARD' && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/50 backdrop-blur-[1px]"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-[#E6ECE9] p-4 space-y-3">
+            <div className="text-center space-y-1">
+              <div className="inline-flex items-center gap-1.5 text-[#008069] font-display text-sm font-extrabold">
+                <Sparkles className="w-4 h-4" />
+                <span>{mc.goGoTitle.replace('{round}', String(round))}</span>
+              </div>
+              <p className="text-xs text-[#54656F]">
+                {mc.goGoSubtitle}
+              </p>
+            </div>
+            <div className="space-y-2">
+              {goGoChoices.map((card) => (
+                <button
+                  key={card.id}
+                  type="button"
+                  onClick={() => handlePickGoGoCard(card)}
+                  className="w-full text-left rounded-xl border border-[#D8E3DF] bg-[#F8FAFB] hover:bg-[#E7F8F2] hover:border-[#008069] p-3 transition-colors cursor-pointer"
+                >
+                  <p
+                    className="font-display text-xs font-extrabold"
+                    style={{ color: card.accentHex }}
+                  >
+                    {language === 'en' ? card.titleEn : card.title}
+                  </p>
+                  <p className="text-[11px] text-[#54656F] mt-0.5">
+                    {language === 'en' ? card.descEn : card.desc}
+                  </p>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Game Over / Top 2 Victory Overlay */}
+      {phase === 'GAME_OVER' && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/55 backdrop-blur-[1px]"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-sm bg-white rounded-2xl shadow-2xl border border-[#E6ECE9] p-4 space-y-3">
+            <div className="text-center space-y-1">
+              <div className="flex justify-center">
+                {playerPlacement <= 2 ? (
+                  <div className="w-12 h-12 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center">
+                    <TrophyVectorIcon className="w-7 h-7" />
+                  </div>
+                ) : (
+                  <div className="w-12 h-12 rounded-2xl bg-red-100 text-red-700 flex items-center justify-center">
+                    <EliminatedVectorIcon className="w-7 h-7" />
+                  </div>
+                )}
+              </div>
+              <h3 className="font-display text-base font-extrabold text-[#111B21]">
+                {playerPlacement <= 2
+                  ? mc.winTitle.replace('{rank}', String(playerPlacement))
+                  : mc.loseTitle.replace('{rank}', String(playerPlacement))}
+              </h3>
+              <p className="text-xs font-semibold text-[#008069]">
+                {mc.coinRewardLabel.replace(
+                  '{coins}',
+                  String(playerPlacement === 1 ? 45 : playerPlacement === 2 ? 30 : 5)
+                )}
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              {rankedParticipants.map((p, idx) => (
+                <div
+                  key={p.id}
+                  className={`rounded-xl border px-3 py-2 flex items-center justify-between gap-2 ${
+                    p.isPlayer
+                      ? 'bg-[#E7F8F2] border-[#008069]/40'
+                      : 'bg-[#F8FAFB] border-[#E6ECE9]'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="text-xs font-extrabold text-[#54656F] tabular-nums w-4">
+                      #{idx + 1}
+                    </span>
+                    <ParticipantVectorAvatar
+                      heroId={p.avatarHero}
+                      accentHex={p.accentHex}
+                      isPlayer={p.isPlayer}
+                      eliminated={p.eliminated}
+                      size={26}
+                    />
+                    <span className="text-xs font-bold text-[#111B21] truncate">
+                      {p.isPlayer
+                        ? mc.youTag.replace('{name}', playerName || mc.you)
+                        : p.name}
+                    </span>
+                  </div>
+                  <span className="text-[11px] font-bold tabular-nums text-[#54656F]">
+                    {p.eliminated ? `KO R${p.eliminatedRound ?? round}` : `${p.hp} HP`}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={handlePlayAgain}
+                className="flex-1 py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
+              >
+                {mc.playAgain}
+              </button>
+              <button
+                type="button"
+                onClick={handleExit}
+                className="flex-1 py-2.5 px-4 rounded-xl border border-[#D1D7DB] bg-white hover:bg-[#F0F2F5] text-[#111B21] text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
+              >
+                {mc.backToLobby}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

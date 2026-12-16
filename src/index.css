@@ -417,6 +417,61 @@
   animation: ssm-funny-pop 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+@keyframes ssm-mc-float-up {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 6px) scale(0.84);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(-50%, -4px) scale(1.06);
+  }
+  80% {
+    opacity: 1;
+    transform: translate(-50%, -15px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -22px) scale(0.92);
+  }
+}
+
+@keyframes ssm-mc-hit-shake {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  25% {
+    transform: translate3d(-3px, 0, 0) scale(0.96);
+  }
+  65% {
+    transform: translate3d(3px, 0, 0) scale(1.03);
+  }
+}
+
+@keyframes ssm-mc-merge-pop {
+  0% {
+    transform: scale(0.75);
+  }
+  50% {
+    transform: scale(1.22);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.ssm-mc-float-up {
+  animation: ssm-mc-float-up 0.78s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.ssm-mc-hit-shake {
+  animation: ssm-mc-hit-shake 0.24s ease-in-out;
+}
+
+.ssm-mc-merge-pop {
+  animation: ssm-mc-merge-pop 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

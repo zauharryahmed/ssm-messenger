@@ -1,0 +1,192 @@
+export type FactionId =
+  | 'rim_rimba'
+  | 'bara_senja'
+  | 'bayu_angin'
+  | 'karang_batu'
+  | 'taring_liar'
+  | 'embunnusa';
+
+export type RoleId = 'defender' | 'bruiser' | 'swordsman' | 'marksman' | 'mage';
+
+export type HeroId =
+  | 'gorilla'
+  | 'orangutan'
+  | 'chameleon'
+  | 'phoenix'
+  | 'salamander'
+  | 'basilisk'
+  | 'falcon'
+  | 'sylph'
+  | 'swallow'
+  | 'turtle'
+  | 'armadillo'
+  | 'golem'
+  | 'wolf'
+  | 'lynx'
+  | 'badger'
+  | 'owl'
+  | 'axolotl'
+  | 'mantis';
+
+export type StarLevel = 1 | 2 | 3;
+
+export type UnitTeam = 'player' | 'bot';
+
+export type GamePhase = 'PREP' | 'GO_GO_CARD' | 'BATTLE' | 'ROUND_RESULT' | 'GAME_OVER';
+
+export interface FactionDef {
+  id: FactionId;
+  name: string;
+  colorHex: string;
+  bgTint: string;
+  borderTint: string;
+  bonus2Desc: string;
+  bonus3Desc: string;
+  bonus2DescEn: string;
+  bonus3DescEn: string;
+}
+
+export interface RoleDef {
+  id: RoleId;
+  name: string;
+  range: number;
+  colorHex: string;
+  bonus2Desc: string;
+  bonus3Desc: string;
+  bonus2DescEn: string;
+  bonus3DescEn: string;
+}
+
+export interface HeroDef {
+  id: HeroId;
+  name: string;
+  faction: FactionId;
+  role: RoleId;
+  cost: 2 | 3;
+  baseHp: number;
+  baseAtk: number;
+  attackCooldownTicks: number; // lower = faster attacks (2..4)
+  range: number;
+}
+
+export interface OwnedUnit {
+  uid: string;
+  heroId: HeroId;
+  star: StarLevel;
+  location: 'board' | 'bench';
+  row: number; // 3..4 when on board, -1 on bench
+  col: number; // 0..4 when on board, -1 on bench
+  benchIndex: number; // 0..3 when on bench, -1 on board
+}
+
+export interface BattleUnit {
+  uid: string;
+  heroId: HeroId;
+  team: UnitTeam;
+  star: StarLevel;
+  row: number; // 0..4
+  col: number; // 0..4
+  maxHp: number;
+  currentHp: number;
+  shield: number;
+  atk: number;
+  range: number;
+  attackCooldownTicks: number;
+  ticksUntilAction: number;
+  attackCount: number;
+  firstStrikeUsed: boolean;
+  bruiserStacks: number;
+  bleedTicks: number;
+  bleedDamage: number;
+  isHitFlash: boolean;
+  lastActionTick: number;
+  activeFactions: Record<FactionId, number>;
+  activeRoles: Record<RoleId, number>;
+}
+
+export interface SynergyEntry {
+  id: string;
+  kind: 'faction' | 'role';
+  name: string;
+  count: number;
+  maxCount: number;
+  tier: 0 | 2 | 3;
+  colorHex: string;
+  activeText: string;
+}
+
+export interface FloatingCombatPopup {
+  id: string;
+  row: number;
+  col: number;
+  text: string;
+  tone: 'damage' | 'crit' | 'heal' | 'shield' | 'dodge' | 'arcane';
+  createdAt: number;
+}
+
+export interface ParticipantState {
+  id: string;
+  name: string;
+  isPlayer: boolean;
+  hp: number;
+  maxHp: number;
+  eliminated: boolean;
+  eliminatedRound: number | null;
+  avatarHero: HeroId;
+  accentHex: string;
+  wins: number;
+  losses: number;
+}
+
+export type GoGoCardId =
+  | 'gold_surge'
+  | 'extra_slot'
+  | 'vitality_aura'
+  | 'fury_aura'
+  | 'free_rerolls'
+  | 'iron_bulwark';
+
+export interface GoGoCardDef {
+  id: GoGoCardId;
+  title: string;
+  titleEn: string;
+  desc: string;
+  descEn: string;
+  accentHex: string;
+}
+
+export interface BattleTickOutcome {
+  units: BattleUnit[];
+  popups: FloatingCombatPopup[];
+  logs: string[];
+  sfxEvents: MiniChessSfxKind[];
+  winner: UnitTeam | null;
+}
+
+export type MiniChessSfxKind =
+  | 'buy'
+  | 'sell'
+  | 'place'
+  | 'merge'
+  | 'attack'
+  | 'crit'
+  | 'ko'
+  | 'cardPick'
+  | 'roundWin'
+  | 'roundLose'
+  | 'victory'
+  | 'defeat';
+
+export interface ShopSlot {
+  slotId: string;
+  heroId: HeroId;
+  sold: boolean;
+}
+
+export interface RoundBannerSummary {
+  won: boolean;
+  opponentName: string;
+  hpDelta: number;
+  goldEarned: number;
+  otherUpdates: string[];
+}

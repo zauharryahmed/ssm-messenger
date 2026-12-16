@@ -206,8 +206,8 @@ export const SL_BOT_ENTRY_FEE = 10;
 export const SL_BOT_WIN_REWARD = 50;
 export const SL_TREASURE_VALUES = [5, 10, 25, 30, 40, 50] as const;
 export const SL_BOMB_VALUES = [-5, -10, -15] as const;
-export const SL_TREASURE_COUNT = 5;
-export const SL_BOMB_COUNT = 3;
+export const SL_TREASURE_COUNT = 10;
+export const SL_BOMB_COUNT = 5;
 
 export interface SnakesBoardHiddenItem {
   cell: number;
@@ -217,7 +217,7 @@ export interface SnakesBoardHiddenItem {
 }
 
 /**
- * Mengacak 5 item koin berharga & 3 bom/ranjau di kotak 2..99 untuk mode Bot.
+ * Mengacak 10 item koin berharga & 5 bom/ranjau di kotak 2..99 untuk mode Bot.
  * Setiap item hanya bisa dipicu 1x dalam 1 ronde permainan.
  */
 export function generateSnakesBoardItems(): Record<number, SnakesBoardHiddenItem> {

@@ -9,8 +9,6 @@ import {
   RefreshCw,
   UserPlus,
   Users,
-  Volume2,
-  VolumeX,
 } from 'lucide-react';
 import { db, isFirebaseConfigured } from '../../firebase.js';
 import type { FriendEntry, GameInvite, UserProfile } from '../../types/chat';
@@ -483,18 +481,7 @@ export const SsmMiniChessFlow: React.FC<SsmMiniChessFlowProps> = ({
             <span>{mc.lobby}</span>
           </button>
 
-          <button
-            type="button"
-            onClick={onToggleSound}
-            aria-label={isSoundEnabled ? mc.muteAria : mc.unmuteAria}
-            className="w-8 h-8 rounded-lg flex items-center justify-center text-[#54656F] hover:bg-white hover:text-[#111B21] transition-colors cursor-pointer"
-          >
-            {isSoundEnabled ? (
-              <Volume2 className="w-4 h-4" />
-            ) : (
-              <VolumeX className="w-4 h-4" />
-            )}
-          </button>
+
         </div>
 
         <div className="rounded-2xl bg-white border border-[#E6ECE9] p-4 text-center space-y-2 shadow-2xs">

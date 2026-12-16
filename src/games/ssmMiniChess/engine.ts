@@ -28,8 +28,7 @@ import type {
 
 let uidSeq = 0;
 let audioCtx: AudioContext | null = null;
-let bgmInterval: number | null = null;
-let bgmStep = 0;
+
 
 export function createUnitUid(prefix = 'mc'): string {
   uidSeq += 1;
@@ -38,9 +37,6 @@ export function createUnitUid(prefix = 'mc'): string {
     .slice(2, 6)}`;
 }
 
-// ==========================================
-// Web Audio API Synthesized SFX & BGM Loop
-// ==========================================
 
 function getOrCreateAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -104,61 +100,7 @@ function scheduleTone(
   }
 }
 
-export function startMiniChessBgm(enabled: boolean, isBattlePhase: boolean): void {
-  stopMiniChessBgm();
-  if (!enabled) return;
 
-  try {
-    const ctx = getOrCreateAudioContext();
-    if (!ctx) return;
-    if (ctx.state === 'suspended') {
-      void ctx.resume().catch(() => {});
-    }
-
-    // Gentle strategic fantasy looping arpeggios
-    // Prep = calm chords (tempo ~1400ms); Battle = energetic rhythm (tempo ~750ms)
-    const intervalMs = isBattlePhase ? 750 : 1400;
-    const chordNotes = isBattlePhase
-      ? [220, 261.63, 329.63, 392, 440, 523.25, 440, 329.63]
-      : [196, 246.94, 293.66, 349.23, 392, 329.63, 293.66, 246.94];
-
-    bgmStep = 0;
-    bgmInterval = window.setInterval(() => {
-      try {
-        const c = getOrCreateAudioContext();
-        if (!c || c.state !== 'running') return;
-        const freq = chordNotes[bgmStep % chordNotes.length];
-        bgmStep += 1;
-
-        const osc = c.createOscillator();
-        const gain = c.createGain();
-        osc.type = isBattlePhase ? 'triangle' : 'sine';
-        osc.frequency.setValueAtTime(freq, c.currentTime);
-
-        const peak = isBattlePhase ? 0.024 : 0.018;
-        gain.gain.setValueAtTime(0.0001, c.currentTime);
-        gain.gain.exponentialRampToValueAtTime(peak, c.currentTime + 0.04);
-        gain.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + (isBattlePhase ? 0.55 : 0.95));
-
-        osc.connect(gain);
-        gain.connect(c.destination);
-        osc.start(c.currentTime);
-        osc.stop(c.currentTime + 1.05);
-      } catch {
-        // Ignore loop tick errors
-      }
-    }, intervalMs);
-  } catch {
-    // Ignore BGM start errors
-  }
-}
-
-export function stopMiniChessBgm(): void {
-  if (bgmInterval !== null) {
-    window.clearInterval(bgmInterval);
-    bgmInterval = null;
-  }
-}
 
 export function playMiniChessSfx(kind: MiniChessSfxKind, enabled: boolean): void {
   if (!enabled) return;

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, ArrowLeft, RefreshCw, Sparkles, Volume2, VolumeX } from 'lucide-react';
+import { AlertCircle, ArrowLeft, RefreshCw, Sparkles } from 'lucide-react';
 import { useTranslation } from '../../i18n/LanguageContext';
 import {
   CoinVectorIcon,
@@ -44,9 +44,7 @@ import {
   resolveBotMirrorPairing,
   rollGoGoCardOptions,
   rollShopSlots,
-  startMiniChessBgm,
   stepBattleTick,
-  stopMiniChessBgm,
   tryBuyHeroFromShop,
   unlockMiniChessAudio,
   type TeamPermanentBuffs,
@@ -401,14 +399,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
     }, 650);
   }, []);
 
-  const handleToggleMute = () => {
-    unlockMiniChessAudio();
-    if (onToggleSound) {
-      onToggleSound();
-    } else {
-      setLocalSoundEnabled((prev) => !prev);
-    }
-  };
+
 
   // Derived collections
   const boardUnits = useMemo(
@@ -1306,14 +1297,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
           </span>
         </div>
 
-        <button
-          type="button"
-          onClick={handleToggleMute}
-          aria-label={soundEnabled ? mc.muteAria : mc.unmuteAria}
-          className="w-7 h-7 rounded-lg flex items-center justify-center text-[#54656F] hover:bg-[#F0F2F5] hover:text-[#111B21] transition-colors cursor-pointer shrink-0"
-        >
-          {soundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
-        </button>
+
       </div>
 
       {/* Tight 4-Participant Standings */}

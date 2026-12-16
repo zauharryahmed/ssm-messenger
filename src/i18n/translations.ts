@@ -597,6 +597,8 @@ export interface Translations {
   slBombFxTitle: string;
   slCoinDeltaNegToast: string;
   slHiddenProgressLabel: string;
+  slSoloPassLog: string;
+  slMultiPassLog: string;
 
   // My Pet & Battle Arena extras
   petCoinsDisplay: string;
@@ -1496,6 +1498,10 @@ const id: Translations = {
   slBombFxTitle: 'Duar! Kena Ranjau Kocak!',
   slCoinDeltaNegToast: '💥 -{coins} Koin {pet} kena ranjau!',
   slHiddenProgressLabel: '🎁 {items}/5 · 💣 {bombs}/3 · 🪙 {coins}',
+  slSoloPassLog: '⏳ You were idle for {sec}s (Pass) — turn passed to Bot!',
+  slMultiPassLog: '⏳ {actor} was idle for {sec}s (Pass) — turn passed.',
+  slSoloPassLog: '⏳ Kamu diam {sec} detik (Pass) — giliran pindah ke Bot!',
+  slMultiPassLog: '⏳ {actor} diam {sec} detik (Pass) — giliran pindah.',
 
   petCoinsDisplay: '{n} Koin',
   petSoundMuteAria: 'Matikan suara pet',

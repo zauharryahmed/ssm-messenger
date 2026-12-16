@@ -548,6 +548,7 @@ function SnakesAndLaddersBoardSvg({
 
 type SoloSlLog =
   | { kind: 'start' }
+  | { kind: 'pass'; actor: 'player' | 'bot' }
   | {
       kind: 'move';
       actor: 'player' | 'bot';
@@ -840,6 +841,9 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
     if (soloLogState.kind === 'start') {
       return t.slStartHint;
     }
+    if (soloLogState.kind === 'pass') {
+      return t.slSoloPassLog.replace('{sec}', String(TURN_PASS_SECONDS));
+    }
     const actorName = soloLogState.actor === 'player' ? t.youLabel : 'Bot';
     const victimName = soloLogState.bumpedVictim === 'bot' ? 'Bot' : t.youLabel;
     let desc = t.slRolledDice
@@ -1031,6 +1035,123 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [multiGame, currentUser.uid, onAwardCoins]);
+
+  // 5-second idle turn pass timer (Solo & Multiplayer)
+  const TURN_PASS_SECONDS = 5;
+  const [passCountdownSec, setPassCountdownSec] = useState<number>(TURN_PASS_SECONDS);
+  const passingMultiRef = useRef(false);
+
+  const handleSoloPassTurn = () => {
+    if (
+      multiGame ||
+      soloWinner !== null ||
+      soloTurn !== 'player' ||
+      isRolling ||
+      isAnimatingMove ||
+      diceLandedHold ||
+      Boolean(boardEventFx)
+    ) {
+      return;
+    }
+
+    clearAllAnimations();
+    setSoloLogState({ kind: 'pass', actor: 'player' });
+    setSoloTurn('bot');
+  };
+
+  const handleMultiPassTurn = async () => {
+    if (!multiGame || multiGame.gameType !== 'snakesladders') return;
+    if (
+      multiGame.status !== 'playing' ||
+      multiGame.winner !== null ||
+      multiGame.turn !== currentUser.uid ||
+      isRolling ||
+      isAnimatingMove ||
+      diceLandedHold ||
+      submittingMulti ||
+      passingMultiRef.current
+    ) {
+      return;
+    }
+
+    const isPlayer1 = multiGame.fromUid === currentUser.uid;
+    const currentPos = isPlayer1 ? multiGame.slPos1 ?? 1 : multiGame.slPos2 ?? 1;
+    const otherPos = isPlayer1 ? multiGame.slPos2 ?? 1 : multiGame.slPos1 ?? 1;
+    const opponentUid = isPlayer1 ? multiGame.toUid : multiGame.fromUid;
+    const myName = isPlayer1 ? multiGame.fromName : multiGame.toName;
+    const nextSeq = (multiGame.slMoveSeq ?? 0) + 1;
+
+    passingMultiRef.current = true;
+    localAnimatedSeqRef.current = nextSeq;
+    setSubmittingMulti(true);
+    try {
+      await submitSnakesAndLaddersMove(multiGame.id, {
+        slPos1: currentPos,
+        slPos2: otherPos,
+        slLastDice: multiGame.slLastDice ?? 1,
+        slLastRollerUid: currentUser.uid,
+        slMoveSeq: nextSeq,
+        slLog: t.slMultiPassLog
+          .replace('{actor}', myName)
+          .replace('{sec}', String(TURN_PASS_SECONDS)),
+        turn: opponentUid,
+        winner: null,
+      });
+    } finally {
+      setSubmittingMulti(false);
+      passingMultiRef.current = false;
+    }
+  };
+
+  const isHumanTurnIdleReady = multiGame
+    ? multiGame.gameType === 'snakesladders' &&
+      multiGame.status === 'playing' &&
+      multiGame.winner === null &&
+      multiGame.turn === currentUser.uid &&
+      !isRolling &&
+      !isAnimatingMove &&
+      !diceLandedHold &&
+      !submittingMulti
+    : soloWinner === null &&
+      soloTurn === 'player' &&
+      !isRolling &&
+      !isAnimatingMove &&
+      !diceLandedHold &&
+      !boardEventFx;
+
+  useEffect(() => {
+    if (!isHumanTurnIdleReady) {
+      setPassCountdownSec(TURN_PASS_SECONDS);
+      return;
+    }
+
+    const deadlineMs = Date.now() + TURN_PASS_SECONDS * 1000;
+    setPassCountdownSec(TURN_PASS_SECONDS);
+
+    const intervalId = window.setInterval(() => {
+      const remainingMs = Math.max(0, deadlineMs - Date.now());
+      const secLeft = Math.ceil(remainingMs / 1000);
+      setPassCountdownSec(secLeft);
+
+      if (remainingMs <= 0) {
+        window.clearInterval(intervalId);
+        if (multiGame) {
+          void handleMultiPassTurn();
+        } else {
+          handleSoloPassTurn();
+        }
+      }
+    }, 150);
+
+    return () => window.clearInterval(intervalId);
+  }, [
+    isHumanTurnIdleReady,
+    multiGame?.id,
+    multiGame?.slMoveSeq,
+    multiGame?.turn,
+    soloTurn,
+    soloWinner,
+  ]);
 
   // Handle Player Roll (Solo Mode)
   const handleSoloRoll = () => {
@@ -1325,7 +1446,18 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
                       : 'bg-[#F8FAFB] border-[#E6ECE9] text-[#54656F]'
             }`}
           >
-            {statusHeadline}
+            <span>{statusHeadline}</span>
+            {isHumanTurnIdleReady && (
+              <span
+                className={`ml-2 inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums ${
+                  passCountdownSec <= 2
+                    ? 'bg-red-100 text-red-700 animate-pulse'
+                    : 'bg-amber-100 text-amber-800'
+                }`}
+              >
+                {passCountdownSec}s
+              </span>
+            )}
           </div>
           <p className="text-[11px] font-medium text-[#54656F] text-center">
             {timeInfo.badgeText} <span aria-hidden="true">·</span> {dailyThemeLabel}
@@ -1464,6 +1596,17 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
                 : soloTurn === 'player'
                   ? t.slYourTurnP1
                   : t.slBotTurnBanner}
+          {isHumanTurnIdleReady && (
+            <span
+              className={`ml-2 inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums ${
+                passCountdownSec <= 2
+                  ? 'bg-red-100 text-red-700 animate-pulse'
+                  : 'bg-amber-100 text-amber-800'
+              }`}
+            >
+              {passCountdownSec}s
+            </span>
+          )}
         </div>
         <p className="text-[11px] font-medium text-[#54656F] text-center tabular-nums">
           {timeInfo.badgeText} <span aria-hidden="true">·</span> {dailyThemeLabel}{' '}

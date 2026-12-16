@@ -70,8 +70,46 @@ export const GlobalChatModal: React.FC<GlobalChatModalProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [cooldownLeft, setCooldownLeft] = useState(0);
   const [lastSentAtMs, setLastSentAtMs] = useState<number>(0);
+  const [viewportStyle, setViewportStyle] = useState<{
+    top: number;
+    height: number;
+  }>(() => ({
+    top: 0,
+    height: typeof window !== 'undefined' ? window.innerHeight : 700,
+  }));
 
   const listEndRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const updateViewport = () => {
+      const vv = window.visualViewport;
+      if (vv) {
+        setViewportStyle({
+          top: vv.offsetTop,
+          height: vv.height,
+        });
+      } else {
+        setViewportStyle({
+          top: 0,
+          height: window.innerHeight,
+        });
+      }
+    };
+
+    updateViewport();
+    const vv = window.visualViewport;
+    vv?.addEventListener('resize', updateViewport);
+    vv?.addEventListener('scroll', updateViewport);
+    window.addEventListener('resize', updateViewport);
+
+    return () => {
+      vv?.removeEventListener('resize', updateViewport);
+      vv?.removeEventListener('scroll', updateViewport);
+      window.removeEventListener('resize', updateViewport);
+    };
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen || !isFirebaseConfigured) return;
@@ -170,7 +208,7 @@ export const GlobalChatModal: React.FC<GlobalChatModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     listEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages.length, isOpen]);
+  }, [messages.length, isOpen, viewportStyle.height]);
 
   if (!isOpen) return null;
 
@@ -267,9 +305,15 @@ export const GlobalChatModal: React.FC<GlobalChatModalProps> = ({
     }
   };
 
+  const modalCardHeight = Math.max(260, Math.min(680, viewportStyle.height - 20));
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4"
+      style={{
+        top: `${viewportStyle.top}px`,
+        height: `${viewportStyle.height}px`,
+      }}
+      className="fixed left-0 right-0 z-50 flex items-center justify-center p-2.5 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Chat Universal"
@@ -279,7 +323,10 @@ export const GlobalChatModal: React.FC<GlobalChatModalProps> = ({
         onClick={onClose}
       />
 
-      <div className="relative z-10 w-full max-w-lg h-[82vh] max-h-[680px] bg-white rounded-2xl shadow-2xl flex flex-col overflow-hidden border border-[#E2E6E9]">
+      <div
+        style={{ height: `${modalCardHeight}px` }}
+        className="relative z-10 w-full max-w-lg bg-white rounded-2xl shadow-2xl flex flex-col overflow-hidden border border-[#E2E6E9]"
+      >
         {/* Header */}
         <div className="bg-[#008069] text-white px-4 py-3 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -446,6 +493,11 @@ export const GlobalChatModal: React.FC<GlobalChatModalProps> = ({
           <input
             type="text"
             value={draft}
+            onFocus={() => {
+              window.setTimeout(() => {
+                listEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+              }, 200);
+            }}
             onChange={(e) => setDraft(e.target.value)}
             maxLength={MAX_TEXT_LENGTH}
             placeholder={

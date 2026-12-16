@@ -450,6 +450,8 @@ export interface Translations {
   inviteBannerPetBattle: string;
   inviteBannerSnakes: string;
   inviteBannerTicTacToe: string;
+  inviteBannerMiniChess: string;
+  gameMiniChessSubTitle: string;
 
   // Nearby Users Modal
   nearbyTitle: string;
@@ -1353,6 +1355,8 @@ const id: Translations = {
   inviteBannerPetBattle: 'Undangan Adu Pet dari {name}',
   inviteBannerSnakes: 'Undangan Ular Tangga dari {name}',
   inviteBannerTicTacToe: 'Undangan Bermain Tic-Tac-Toe dari {name}',
+  inviteBannerMiniChess: 'Undangan SSM Mini Chess dari {name}',
+  gameMiniChessSubTitle: 'SSM Mini Chess (5x5 · Waiting Room)',
 
   nearbyTitle: 'User Sekitar (25 KM)',
   nearbySubtitle: 'Temukan pengguna SSM di sekitar Anda',
@@ -2263,6 +2267,8 @@ const en: Translations = {
   inviteBannerPetBattle: 'Pet Battle invite from {name}',
   inviteBannerSnakes: 'Snakes & Ladders invite from {name}',
   inviteBannerTicTacToe: 'Tic-Tac-Toe game invite from {name}',
+  inviteBannerMiniChess: 'SSM Mini Chess invite from {name}',
+  gameMiniChessSubTitle: 'SSM Mini Chess (5x5 · Waiting Room)',
 
   nearbyTitle: 'Nearby Users (25 KM)',
   nearbySubtitle: 'Find SSM users around you',

@@ -280,6 +280,69 @@
         }
       },
       "required": ["uid", "hint", "updatedAt"]
+    },
+    "MiniChessRoom": {
+      "title": "MiniChessRoom",
+      "description": "Real-time 4-slot Waiting Room and match state for SSM Mini Chess vs Friend (supports 2-4 human players and automatic Bot backfilling).",
+      "type": "object",
+      "properties": {
+        "hostUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "hostName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "status": {
+          "type": "string",
+          "enum": ["waiting", "starting", "playing", "cancelled", "finished"]
+        },
+        "playerUids": {
+          "type": "array"
+        },
+        "players": {
+          "type": "array"
+        },
+        "bots": {
+          "type": "array"
+        },
+        "participantStates": {
+          "type": "object"
+        },
+        "botStates": {
+          "type": "object"
+        },
+        "expiresAt": {
+          "type": "integer"
+        },
+        "startingAt": {
+          "type": ["integer", "null"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "hostUid",
+        "hostName",
+        "status",
+        "playerUids",
+        "players",
+        "bots",
+        "participantStates",
+        "expiresAt",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -306,6 +369,10 @@
     "/bossRaids/{raidId}": {
       "schema": { "$ref": "#/entities/DailyBossRaid" },
       "description": "Daily shared Boss Monster Raid state keyed by WIB date YYYY-MM-DD."
+    },
+    "/miniChessRooms/{roomId}": {
+      "schema": { "$ref": "#/entities/MiniChessRoom" },
+      "description": "Real-time SSM Mini Chess multiplayer waiting room and match state."
     }
   }
 }

@@ -128,6 +128,8 @@ export interface ParticipantState {
   id: string;
   name: string;
   isPlayer: boolean;
+  isHuman?: boolean;
+  photoURL?: string | null;
   hp: number;
   maxHp: number;
   eliminated: boolean;
@@ -136,6 +138,76 @@ export interface ParticipantState {
   accentHex: string;
   wins: number;
   losses: number;
+}
+
+export type MiniChessScreenMode = 'mode_select' | 'waiting_room' | 'arena';
+
+export type MiniChessRoomStatus =
+  | 'waiting'
+  | 'starting'
+  | 'playing'
+  | 'cancelled'
+  | 'finished';
+
+export interface MiniChessRoomArmyUnit {
+  heroId: HeroId;
+  star: StarLevel;
+  row: number;
+  col: number;
+}
+
+export interface MiniChessRoomPlayer {
+  uid: string;
+  name: string;
+  photoURL?: string | null;
+  avatarHero: HeroId;
+  accentHex: string;
+}
+
+export interface MiniChessRoomBot {
+  id: string;
+  name: string;
+  avatarHero: HeroId;
+  accentHex: string;
+}
+
+export interface MiniChessRoomParticipantState {
+  hp: number;
+  wins: number;
+  losses: number;
+  eliminated: boolean;
+  eliminatedRound: number | null;
+  round: number;
+  army: MiniChessRoomArmyUnit[];
+  buffs?: {
+    hpPct: number;
+    atkPct: number;
+    flatShield: number;
+  };
+}
+
+export interface MiniChessRoomBotState {
+  hp: number;
+  wins: number;
+  losses: number;
+  eliminated: boolean;
+  eliminatedRound: number | null;
+}
+
+export interface MiniChessRoom {
+  id: string;
+  hostUid: string;
+  hostName: string;
+  status: MiniChessRoomStatus;
+  playerUids: string[];
+  players: MiniChessRoomPlayer[];
+  bots: MiniChessRoomBot[];
+  participantStates: Record<string, MiniChessRoomParticipantState>;
+  botStates?: Record<string, MiniChessRoomBotState>;
+  expiresAt: number;
+  startingAt: number | null;
+  createdAt: unknown;
+  updatedAt: unknown;
 }
 
 export type GoGoCardId =

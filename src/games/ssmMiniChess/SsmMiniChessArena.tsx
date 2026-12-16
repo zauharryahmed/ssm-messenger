@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, RefreshCw, Sparkles, Volume2, VolumeX } from 'lucide-react';
+import { AlertCircle, ArrowLeft, RefreshCw, Sparkles, Volume2, VolumeX } from 'lucide-react';
 import { useTranslation } from '../../i18n/LanguageContext';
 import {
   CoinVectorIcon,
@@ -61,23 +61,102 @@ import type {
   RoundBannerSummary,
   ShopSlot,
   StarLevel,
+  MiniChessRoom,
+  MiniChessRoomBotState,
+  MiniChessRoomParticipantState,
 } from './types';
+import { syncMiniChessParticipantState } from '../../services/ssmService';
 
 interface SsmMiniChessArenaProps {
   playerName: string;
+  currentUserUid?: string;
+  room?: MiniChessRoom | null;
   isSoundEnabled?: boolean;
   onToggleSound?: () => void;
   onExitToLobby: () => void;
+  onPlayAgainRoom?: () => void;
   onAwardCoins?: (coins: number) => void;
   onGameplayActive?: () => void;
 }
 
-function createInitialParticipants(playerName: string): ParticipantState[] {
+function createInitialParticipants(
+  playerName: string,
+  room?: MiniChessRoom | null,
+  currentUserUid?: string
+): ParticipantState[] {
+  if (room) {
+    const me =
+      room.players.find((p) => p.uid === currentUserUid) ?? room.players[0];
+    const otherHumans = room.players.filter((p) => p.uid !== me?.uid);
+
+    const list: ParticipantState[] = [];
+    if (me) {
+      const meState = room.participantStates?.[me.uid];
+      list.push({
+        id: me.uid,
+        name: me.name || playerName || 'Kamu',
+        isPlayer: true,
+        isHuman: true,
+        photoURL: me.photoURL ?? null,
+        hp: meState?.hp ?? TACTICIAN_MAX_HP,
+        maxHp: TACTICIAN_MAX_HP,
+        eliminated: meState?.eliminated ?? false,
+        eliminatedRound: meState?.eliminatedRound ?? null,
+        avatarHero: me.avatarHero,
+        accentHex: me.accentHex,
+        wins: meState?.wins ?? 0,
+        losses: meState?.losses ?? 0,
+      });
+    }
+
+    for (const human of otherHumans) {
+      const hState = room.participantStates?.[human.uid];
+      list.push({
+        id: human.uid,
+        name: human.name,
+        isPlayer: false,
+        isHuman: true,
+        photoURL: human.photoURL ?? null,
+        hp: hState?.hp ?? TACTICIAN_MAX_HP,
+        maxHp: TACTICIAN_MAX_HP,
+        eliminated: hState?.eliminated ?? false,
+        eliminatedRound: hState?.eliminatedRound ?? null,
+        avatarHero: human.avatarHero,
+        accentHex: human.accentHex,
+        wins: hState?.wins ?? 0,
+        losses: hState?.losses ?? 0,
+      });
+    }
+
+    for (const bot of room.bots) {
+      const bState = room.botStates?.[bot.id];
+      list.push({
+        id: bot.id,
+        name: bot.name,
+        isPlayer: false,
+        isHuman: false,
+        hp: bState?.hp ?? TACTICIAN_MAX_HP,
+        maxHp: TACTICIAN_MAX_HP,
+        eliminated: bState?.eliminated ?? false,
+        eliminatedRound: bState?.eliminatedRound ?? null,
+        avatarHero: bot.avatarHero,
+        accentHex: bot.accentHex,
+        wins: bState?.wins ?? 0,
+        losses: bState?.losses ?? 0,
+      });
+    }
+
+    if (list.length > 0) {
+      return list;
+    }
+  }
+
   return [
     {
       id: 'player',
       name: playerName || 'Kamu',
       isPlayer: true,
+      isHuman: true,
       hp: TACTICIAN_MAX_HP,
       maxHp: TACTICIAN_MAX_HP,
       eliminated: false,
@@ -91,6 +170,7 @@ function createInitialParticipants(playerName: string): ParticipantState[] {
       id: bot.id,
       name: bot.name,
       isPlayer: false,
+      isHuman: false,
       hp: TACTICIAN_MAX_HP,
       maxHp: TACTICIAN_MAX_HP,
       eliminated: false,
@@ -124,9 +204,12 @@ function renderStarsText(star: StarLevel): string {
 
 export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
   playerName,
+  currentUserUid,
+  room = null,
   isSoundEnabled: externalSoundEnabled,
   onToggleSound,
   onExitToLobby,
+  onPlayAgainRoom,
   onAwardCoins,
   onGameplayActive,
 }) => {
@@ -153,7 +236,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
   });
 
   const [participants, setParticipants] = useState<ParticipantState[]>(() =>
-    createInitialParticipants(playerName)
+    createInitialParticipants(playerName, room, currentUserUid)
   );
   const [ownedUnits, setOwnedUnits] = useState<OwnedUnit[]>(() =>
     createStarterOwnedUnits()
@@ -166,12 +249,20 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
   const [inspectedSynergyId, setInspectedSynergyId] = useState<string | null>(null);
   const [noticeText, setNoticeText] = useState<string | null>(null);
 
+  // Preparation Countdown & Forfeit Confirmation Modal State
+  const prepSecondsDefault = round === 1 ? 20 : 15;
+  const [prepSecondsLeft, setPrepSecondsLeft] = useState<number>(prepSecondsDefault);
+  const [showForfeitConfirm, setShowForfeitConfirm] = useState<boolean>(false);
+
   // Live Battle State
   const [battleUnits, setBattleUnits] = useState<BattleUnit[]>([]);
   const [popups, setPopups] = useState<FloatingCombatPopup[]>([]);
   const [roundSummary, setRoundSummary] = useState<RoundBannerSummary | null>(null);
   const [activeOpponentBotId, setActiveOpponentBotId] = useState<string>(
-    BOT_PARTICIPANT_TEMPLATES[0].id
+    () =>
+      room?.players.find((p) => p.uid !== currentUserUid)?.uid ??
+      room?.bots[0]?.id ??
+      BOT_PARTICIPANT_TEMPLATES[0].id
   );
 
   // Timer Refs (strictly cleared on unmount / exit / round end / reset)
@@ -180,6 +271,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
   const popupTimerRef = useRef<number | null>(null);
   const mergeTimerRef = useRef<number | null>(null);
   const noticeTimerRef = useRef<number | null>(null);
+  const prepCountdownIntervalRef = useRef<number | null>(null);
 
   // Latest-state refs for safe interval callbacks & single coin award
   const battleUnitsRef = useRef<BattleUnit[]>([]);
@@ -209,8 +301,16 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
     }
   }, []);
 
+  const clearPrepCountdownTimer = useCallback(() => {
+    if (prepCountdownIntervalRef.current !== null) {
+      window.clearInterval(prepCountdownIntervalRef.current);
+      prepCountdownIntervalRef.current = null;
+    }
+  }, []);
+
   const clearAllTimers = useCallback(() => {
     clearBattleTimer();
+    clearPrepCountdownTimer();
     if (roundAdvanceTimeoutRef.current !== null) {
       window.clearTimeout(roundAdvanceTimeoutRef.current);
       roundAdvanceTimeoutRef.current = null;
@@ -227,7 +327,48 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
       window.clearTimeout(noticeTimerRef.current);
       noticeTimerRef.current = null;
     }
-  }, [clearBattleTimer]);
+  }, [clearBattleTimer, clearPrepCountdownTimer]);
+
+  const roomRef = useRef<MiniChessRoom | null>(room);
+  roomRef.current = room;
+  const currentUserUidRef = useRef<string | undefined>(currentUserUid);
+  currentUserUidRef.current = currentUserUid;
+  const ownedUnitsRef = useRef<OwnedUnit[]>(ownedUnits);
+  ownedUnitsRef.current = ownedUnits;
+  const buffsRef = useRef<TeamPermanentBuffs>(buffs);
+  buffsRef.current = buffs;
+
+  // Sync live human & bot standings from Firestore room updates without overwriting local HP
+  useEffect(() => {
+    if (!room) return;
+    setParticipants((prev) =>
+      prev.map((p) => {
+        if (p.isPlayer) return p;
+        if (p.isHuman) {
+          const remote = room.participantStates?.[p.id];
+          if (!remote) return p;
+          return {
+            ...p,
+            hp: remote.hp,
+            wins: remote.wins,
+            losses: remote.losses,
+            eliminated: remote.eliminated,
+            eliminatedRound: remote.eliminatedRound,
+          };
+        }
+        const remoteBot = room.botStates?.[p.id];
+        if (!remoteBot || room.hostUid === currentUserUid) return p;
+        return {
+          ...p,
+          hp: remoteBot.hp,
+          wins: remoteBot.wins,
+          losses: remoteBot.losses,
+          eliminated: remoteBot.eliminated,
+          eliminatedRound: remoteBot.eliminatedRound,
+        };
+      })
+    );
+  }, [room, currentUserUid]);
 
   useEffect(() => {
     return () => {
@@ -299,21 +440,36 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
   );
 
   const nextOpponentBot = useMemo(() => {
-    const aliveBots = participants.filter((p) => !p.isPlayer && !p.eliminated);
-    if (aliveBots.length === 0) return null;
-    const match = aliveBots.find((b) => b.id === activeOpponentBotId);
-    return match ?? aliveBots[round % aliveBots.length];
+    const aliveOthers = participants.filter(
+      (p) => !p.isPlayer && !p.eliminated && p.hp > 0
+    );
+    if (aliveOthers.length === 0) return null;
+    const match = aliveOthers.find((b) => b.id === activeOpponentBotId);
+    if (match) return match;
+    return aliveOthers[round % aliveOthers.length];
   }, [participants, activeOpponentBotId, round]);
 
   activeOpponentRef.current = nextOpponentBot;
 
   const previewBotUnits = useMemo(() => {
     if (!nextOpponentBot) return [];
+    if (nextOpponentBot.isHuman) {
+      const friendArmy = room?.participantStates?.[nextOpponentBot.id]?.army ?? [];
+      if (friendArmy.length > 0) {
+        return friendArmy.map((u, i) => ({
+          uid: `friend_${nextOpponentBot.id}_${i}`,
+          heroId: u.heroId,
+          star: u.star,
+          row: Math.min(1, Math.max(0, 4 - u.row)),
+          col: Math.min(4, Math.max(0, 4 - u.col)),
+        }));
+      }
+    }
     const botIdx = BOT_PARTICIPANT_TEMPLATES.findIndex(
       (b) => b.id === nextOpponentBot.id
     );
-    return generateBotArmy(round, Math.max(0, botIdx));
-  }, [nextOpponentBot, round]);
+    return generateBotArmy(round, Math.max(0, botIdx >= 0 ? botIdx : 0));
+  }, [nextOpponentBot, room, round]);
 
   const copyCountByHero = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -736,6 +892,51 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
       const aliveCount = nextParticipants.filter((p) => !p.eliminated).length;
       const matchFinished = playerEntry.eliminated || aliveCount <= 2;
 
+      const activeRoom = roomRef.current;
+      const myUid = currentUserUidRef.current;
+      if (activeRoom && myUid) {
+        const myBoardArmy = ownedUnitsRef.current
+          .filter((u) => u.location === 'board')
+          .map((u) => ({
+            heroId: u.heroId,
+            star: u.star,
+            row: u.row,
+            col: u.col,
+          }));
+        const myRemoteState: MiniChessRoomParticipantState = {
+          hp: playerEntry.hp,
+          wins: playerEntry.wins,
+          losses: playerEntry.losses,
+          eliminated: playerEntry.eliminated,
+          eliminatedRound: playerEntry.eliminatedRound,
+          round: currentRound,
+          army: myBoardArmy,
+          buffs: buffsRef.current,
+        };
+        let botStatesPayload: Record<string, MiniChessRoomBotState> | undefined;
+        if (activeRoom.hostUid === myUid && activeRoom.bots.length > 0) {
+          botStatesPayload = {};
+          for (const p of nextParticipants) {
+            if (!p.isPlayer && !p.isHuman) {
+              botStatesPayload[p.id] = {
+                hp: p.hp,
+                wins: p.wins,
+                losses: p.losses,
+                eliminated: p.eliminated,
+                eliminatedRound: p.eliminatedRound,
+              };
+            }
+          }
+        }
+        void syncMiniChessParticipantState(
+          activeRoom.id,
+          myUid,
+          myRemoteState,
+          botStatesPayload,
+          matchFinished
+        ).catch(() => {});
+      }
+
       setRoundSummary({
         won: playerWon,
         opponentName: opponent?.name ?? 'Bot',
@@ -763,10 +964,13 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
         );
         setPhase('GAME_OVER');
 
+        // Reward ONLY for Rank 1 and Rank 2 (Zero reward for Rank 3, 4, or forfeited players)
         if (!awardedFinalRef.current && onAwardCoinsRef.current) {
           awardedFinalRef.current = true;
-          const coinReward = rank === 1 ? 45 : rank === 2 ? 30 : 5;
-          onAwardCoinsRef.current(coinReward);
+          const coinReward = rank === 1 ? 45 : rank === 2 ? 30 : 0;
+          if (coinReward > 0) {
+            onAwardCoinsRef.current(coinReward);
+          }
         }
         markGameplayActiveOnce();
         return;
@@ -810,6 +1014,82 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
     [clearBattleTimer, markGameplayActiveOnce, offeredGoGoRounds]
   );
 
+  // Preparation phase 20s (round 1) or 15s (subsequent rounds) auto-start countdown
+  useEffect(() => {
+    if (phase !== 'PREP') {
+      clearPrepCountdownTimer();
+      return;
+    }
+
+    const initialSec = round === 1 ? 20 : 15;
+    setPrepSecondsLeft(initialSec);
+    clearPrepCountdownTimer();
+
+    prepCountdownIntervalRef.current = window.setInterval(() => {
+      setPrepSecondsLeft((prev) => {
+        if (prev <= 1) {
+          clearPrepCountdownTimer();
+          window.setTimeout(() => {
+            if (phaseRef.current === 'PREP') {
+              handleStartBattle();
+            }
+          }, 50);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => {
+      clearPrepCountdownTimer();
+    };
+  }, [phase, round, clearPrepCountdownTimer]);
+
+  const phaseRef = useRef<GamePhase>(phase);
+  phaseRef.current = phase;
+
+  const handleForfeitConfirm = () => {
+    clearAllTimers();
+    const nextParticipants = participants.map((p) => {
+      if (p.isPlayer) {
+        return {
+          ...p,
+          hp: 0,
+          eliminated: true,
+          eliminatedRound: round,
+        };
+      }
+      return p;
+    });
+    setParticipants(nextParticipants);
+    setPhase('GAME_OVER');
+    playMiniChessSfx('defeat', soundEnabledRef.current);
+
+    const activeRoom = roomRef.current;
+    const myUid = currentUserUidRef.current;
+    if (activeRoom && myUid) {
+      const myBoardArmy = ownedUnitsRef.current
+        .filter((u) => u.location === 'board')
+        .map((u) => ({
+          heroId: u.heroId,
+          star: u.star,
+          row: u.row,
+          col: u.col,
+        }));
+      const forfeitState: MiniChessRoomParticipantState = {
+        hp: 0,
+        wins: participants.find((p) => p.isPlayer)?.wins ?? 0,
+        losses: (participants.find((p) => p.isPlayer)?.losses ?? 0) + 1,
+        eliminated: true,
+        eliminatedRound: round,
+        round,
+        army: myBoardArmy,
+        buffs: buffsRef.current,
+      };
+      void syncMiniChessParticipantState(activeRoom.id, myUid, forfeitState, undefined, true).catch(() => {});
+    }
+  };
+
   const handleStartBattle = () => {
     if (phase !== 'PREP') return;
     unlockMiniChessAudio();
@@ -851,12 +1131,35 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
     );
 
     const botArmies = previewBotUnits.length > 0 ? previewBotUnits : generateBotArmy(round, 0);
-    const botBuffs: TeamPermanentBuffs = {
+    const friendRemoteBuffs =
+      nextOpponentBot?.isHuman && room?.participantStates?.[nextOpponentBot.id]?.buffs
+        ? room.participantStates[nextOpponentBot.id].buffs
+        : null;
+    const botBuffs: TeamPermanentBuffs = friendRemoteBuffs ?? {
       hpPct: Math.max(0, (round - 2) * 0.04),
       atkPct: Math.max(0, (round - 2) * 0.03),
       flatShield: 0,
     };
     const botBattleUnits = createBattleUnitsFromTeam(botArmies, 'bot', botBuffs);
+
+    if (room && currentUserUid) {
+      const myPlayer = participants.find((p) => p.isPlayer);
+      void syncMiniChessParticipantState(room.id, currentUserUid, {
+        hp: myPlayer?.hp ?? TACTICIAN_MAX_HP,
+        wins: myPlayer?.wins ?? 0,
+        losses: myPlayer?.losses ?? 0,
+        eliminated: myPlayer?.eliminated ?? false,
+        eliminatedRound: myPlayer?.eliminatedRound ?? null,
+        round,
+        army: activeBoard.map((u) => ({
+          heroId: u.heroId,
+          star: u.star,
+          row: u.row,
+          col: u.col,
+        })),
+        buffs,
+      }).catch(() => {});
+    }
 
     const combined = [...playerBattleUnits, ...botBattleUnits];
     battleUnitsRef.current = combined;
@@ -921,6 +1224,11 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
     clearAllTimers();
     unlockMiniChessAudio();
 
+    if (room && onPlayAgainRoom) {
+      onPlayAgainRoom();
+      return;
+    }
+
     const freshUnits = createStarterOwnedUnits();
     const freshParticipants = createInitialParticipants(playerName);
     const freshShop = rollShopSlots();
@@ -957,12 +1265,12 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
     onExitToLobby();
   };
 
-  const aliveParticipantsCount = participants.filter((p) => !p.eliminated).length;
+  const aliveParticipantsCount = participants.filter((p) => !p.eliminated && p.hp > 0).length;
   const upgradeCost = DEPLOY_UPGRADE_COSTS[deployCap] ?? 8;
   const isBoardFull = deployCap >= MAX_DEPLOY_CAP;
   const phaseLabel =
     phase === 'PREP'
-      ? mc.phasePrep
+      ? `${mc.phasePrep} (${prepSecondsLeft}s)`
       : phase === 'GO_GO_CARD'
         ? mc.phaseGoGo
         : phase === 'BATTLE'
@@ -973,18 +1281,20 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
 
   return (
     <div className="p-2 sm:p-2.5 space-y-1.5 max-h-[85vh] overflow-y-auto ssm-scroll bg-[#F8FAFB]">
-      {/* Combined Compact Header Strip (Gold moved near Shop/Controls) */}
-      <div className="flex items-center justify-between gap-1.5 bg-white border border-[#E6ECE9] rounded-xl px-2 py-1">
-        <button
-          type="button"
-          onClick={handleExit}
-          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#54656F] hover:text-[#111B21] cursor-pointer whitespace-nowrap min-h-[28px] px-0.5 shrink-0"
-        >
-          <ArrowLeft className="w-3.5 h-3.5" />
-          <span>{mc.lobby}</span>
-        </button>
+      {/* Combined Compact Header Strip (No ✕ button inside arena, replaced with Menu / Keluar option) */}
+      <div className="flex items-center justify-between gap-1.5 bg-white border border-[#E6ECE9] rounded-xl px-2.5 py-1.5">
+        <div className="flex items-center gap-2 min-w-0">
+          <button
+            type="button"
+            onClick={() => setShowForfeitConfirm(true)}
+            className="inline-flex items-center gap-1 text-[11px] font-bold text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100 px-2 py-1 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Keluar Game</span>
+          </button>
+        </div>
 
-        <div className="flex items-center gap-1.5 text-[10.5px] font-semibold text-[#111B21] tabular-nums min-w-0 truncate">
+        <div className="flex items-center gap-1 text-[10.5px] font-semibold text-[#111B21] tabular-nums min-w-0 truncate">
           <span className="font-display font-bold text-[#008069]">R{round}</span>
           <span className="text-[#CBD5E1]" aria-hidden="true">·</span>
           <span className="truncate">{phaseLabel}</span>
@@ -1187,7 +1497,9 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
               >
                 {/* Zone Subtle Hint on Empty Corner Cells */}
                 {!activeBattleUnit && !prepPlayerUnit && !prepBotUnit && row === 0 && col === 0 && (
-                  <span className="text-[7.5px] font-bold text-rose-400">{mc.zoneBot}</span>
+                  <span className="text-[7.5px] font-bold text-rose-400">
+                    {nextOpponentBot?.isHuman ? mc.enemyZoneFriend : mc.zoneBot}
+                  </span>
                 )}
                 {!activeBattleUnit && !prepPlayerUnit && !prepBotUnit && row === 2 && col === 2 && (
                   <span className="text-[7.5px] font-bold text-slate-400">{mc.zoneMiddle}</span>
@@ -1646,6 +1958,48 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
         </div>
       )}
 
+      {/* Forfeit Confirmation Modal */}
+      {showForfeitConfirm && (
+        <div
+          className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-black/60 backdrop-blur-[1px]"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-sm bg-white rounded-2xl shadow-2xl border border-red-200 p-4 space-y-3">
+            <div className="text-center space-y-1.5">
+              <div className="w-12 h-12 rounded-2xl bg-red-100 text-red-600 flex items-center justify-center mx-auto">
+                <AlertCircle className="w-6 h-6" />
+              </div>
+              <h3 className="font-display text-base font-extrabold text-[#111B21]">
+                Keluar dari Pertandingan?
+              </h3>
+              <p className="text-xs text-[#54656F] leading-relaxed">
+                Memilih keluar berarti kamu dianggap kalah (forfeit / HP 0) dan tidak mendapatkan hadiah koin apa pun.
+              </p>
+            </div>
+            <div className="flex items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowForfeitConfirm(false);
+                  handleForfeitConfirm();
+                }}
+                className="flex-1 py-2.5 px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold transition-colors cursor-pointer"
+              >
+                Ya, Keluar & Kalah
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowForfeitConfirm(false)}
+                className="flex-1 py-2.5 px-4 rounded-xl border border-[#D1D7DB] bg-white hover:bg-[#F0F2F5] text-[#111B21] text-xs font-bold transition-colors cursor-pointer"
+              >
+                Batal
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Game Over / Top 2 Victory Overlay */}
       {phase === 'GAME_OVER' && (
         <div
@@ -1672,10 +2026,12 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                   : mc.loseTitle.replace('{rank}', String(playerPlacement))}
               </h3>
               <p className="text-xs font-semibold text-[#008069]">
-                {mc.coinRewardLabel.replace(
-                  '{coins}',
-                  String(playerPlacement === 1 ? 45 : playerPlacement === 2 ? 30 : 5)
-                )}
+                {playerPlacement <= 2
+                  ? mc.coinRewardLabel.replace(
+                      '{coins}',
+                      String(playerPlacement === 1 ? 45 : 30)
+                    )
+                  : 'Hadiah hanya untuk Peringkat 1 & Peringkat 2 (0 Koin)'}
               </p>
             </div>
 

@@ -26,6 +26,7 @@ import type {
 } from '../types/chat';
 import {
   acceptGameInvite,
+  acceptMiniChessInvite,
   cancelGameInvite,
   createGameInvite,
   createSnakesAndLaddersInvite,
@@ -68,7 +69,7 @@ import {
 } from '../utils/snakesAndLaddersUtils';
 import { Avatar } from './Avatar';
 import { SnakesAndLaddersArena } from './SnakesAndLaddersArena';
-import { MiniChessLogoIcon, SsmMiniChessArena } from '../games/ssmMiniChess';
+import { MiniChessLogoIcon, SsmMiniChessFlow } from '../games/ssmMiniChess';
 import { useTranslation } from '../i18n/LanguageContext';
 
 interface GameHubModalProps {
@@ -76,9 +77,12 @@ interface GameHubModalProps {
   currentUser: UserProfile;
   incomingGameInvites: GameInvite[];
   outgoingPendingInvite: GameInvite | null;
+  outgoingMiniChessInvites: GameInvite[];
+  activeMiniChessRoomId: string | null;
   activeGame: GameInvite | null;
   onClose: () => void;
   onClearFinishedGame: () => void;
+  onClearMiniChessRoom: () => void;
 }
 
 function SymbolGlyph({
@@ -133,9 +137,12 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
   currentUser,
   incomingGameInvites,
   outgoingPendingInvite,
+  outgoingMiniChessInvites,
+  activeMiniChessRoomId,
   activeGame,
   onClose,
   onClearFinishedGame,
+  onClearMiniChessRoom,
 }) => {
   const { t } = useTranslation();
   const [selectedGame, setSelectedGame] = useState<'snakesladders' | 'tictactoe' | 'memory' | null>(null);
@@ -392,6 +399,18 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
   useEffect(() => {
     setMemoryLevel((prev) => (prev > memoryUnlockedLevel ? memoryUnlockedLevel : prev));
   }, [memoryUnlockedLevel]);
+
+  // Auto-open Mini Chess Waiting Room when an accepted Mini Chess room is active
+  useEffect(() => {
+    if (isOpen && activeMiniChessRoomId) {
+      setMiniChessActive(true);
+      setSelectedGame(null);
+      setSoloActive(false);
+      setSnakesSoloActive(false);
+      setMemoryActive(false);
+      setLobbyError(null);
+    }
+  }, [isOpen, activeMiniChessRoomId]);
 
   // Reset error & solo arena state when closing modal
   useEffect(() => {
@@ -856,9 +875,18 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     setProcessingInviteId(invite.id);
     setLobbyError(null);
     try {
-      await acceptGameInvite(invite.id);
-      if (isSoundEnabled) {
-        startGameBgm();
+      if (invite.gameType === 'minichess') {
+        await acceptMiniChessInvite(invite, currentUser);
+        setMiniChessActive(true);
+        setSelectedGame(null);
+        setSoloActive(false);
+        setSnakesSoloActive(false);
+        setMemoryActive(false);
+      } else {
+        await acceptGameInvite(invite.id);
+        if (isSoundEnabled) {
+          startGameBgm();
+        }
       }
     } catch (err) {
       setLobbyError(err instanceof Error ? err.message : t.gameErrAcceptInvite);
@@ -1801,6 +1829,17 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
               {incomingGameInvites.map((invite) => {
                 const isBusy = processingInviteId === invite.id;
                 const isSnakes = invite.gameType === 'snakesladders';
+                const isMiniChess = invite.gameType === 'minichess';
+                const bannerTemplate = isMiniChess
+                  ? t.inviteBannerMiniChess
+                  : isSnakes
+                    ? t.inviteBannerSnakes
+                    : t.inviteBannerTicTacToe;
+                const subLabel = isMiniChess
+                  ? t.gameMiniChessSubTitle
+                  : isSnakes
+                    ? t.gameSnakesSubTitle
+                    : t.gameTttSubTitle;
                 return (
                   <div
                     key={invite.id}
@@ -1815,13 +1854,10 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                       />
                       <div className="min-w-0">
                         <p className="text-xs font-bold text-[#111B21] truncate">
-                          {(isSnakes ? t.inviteBannerSnakes : t.inviteBannerTicTacToe).replace(
-                            '{name}',
-                            invite.fromName
-                          )}
+                          {bannerTemplate.replace('{name}', invite.fromName)}
                         </p>
                         <p className="text-[11px] text-[#54656F] mt-0.5">
-                          {isSnakes ? t.gameSnakesSubTitle : t.gameTttSubTitle}
+                          {subLabel}
                         </p>
                       </div>
                     </div>
@@ -1984,7 +2020,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                     SSM Mini Chess
                   </p>
                   <p className="text-[10px] text-[#54656F] truncate tabular-nums">
-                    5x5 · Bot · Top 2
+                    5x5 · Bot / Friend · Top 2
                   </p>
                 </div>
               </button>
@@ -2076,31 +2112,34 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                 <VolumeX className="w-4 h-4" />
               )}
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                clearMismatchTimer();
-                clearRewardToastTimer();
-                stopGameBgm();
-                if (activeGame) {
-                  if (activeGame.status === 'playing') {
-                    void handleMultiExit();
-                  } else {
-                    onClearFinishedGame();
+            {!miniChessActive && !(activeGame && activeGame.status === 'playing') && (
+              <button
+                type="button"
+                onClick={() => {
+                  clearMismatchTimer();
+                  clearRewardToastTimer();
+                  stopGameBgm();
+                  if (activeGame) {
+                    if (activeGame.status === 'playing') {
+                      void handleMultiExit();
+                    } else {
+                      onClearFinishedGame();
+                    }
                   }
-                }
-                setSelectedGame(null);
-                setSoloActive(false);
-                setSnakesSoloActive(false);
-                setMiniChessActive(false);
-                setMemoryActive(false);
-                onClose();
-              }}
-              aria-label={t.gameArenaCloseAria}
-              className="w-9 h-9 -mr-1.5 rounded-full flex items-center justify-center hover:bg-white/15 transition-colors cursor-pointer"
-            >
-              <X className="w-5 h-5" />
-            </button>
+                  setSelectedGame(null);
+                  setSoloActive(false);
+                  setSnakesSoloActive(false);
+                  setMiniChessActive(false);
+                  setMemoryActive(false);
+                  onClearMiniChessRoom();
+                  onClose();
+                }}
+                aria-label={t.gameArenaCloseAria}
+                className="w-9 h-9 -mr-1.5 rounded-full flex items-center justify-center hover:bg-white/15 transition-colors cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            )}
           </div>
         </header>
 
@@ -2133,8 +2172,12 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
             onGameplayActive={() => recordArenaGamePlayed('snakesladders')}
           />
         ) : miniChessActive ? (
-          <SsmMiniChessArena
-            playerName={currentUser.displayName || ''}
+          <SsmMiniChessFlow
+            isOpen={isOpen}
+            currentUser={currentUser}
+            friendsWithPresence={sortedFriendsWithPresence}
+            outgoingMiniChessInvites={outgoingMiniChessInvites}
+            activeRoomId={activeMiniChessRoomId}
             isSoundEnabled={isSoundEnabled}
             onToggleSound={() => {
               setIsSoundEnabled((prev) => {
@@ -2147,7 +2190,11 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                 return next;
               });
             }}
-            onExitToLobby={() => setMiniChessActive(false)}
+            onExitToLobby={() => {
+              setMiniChessActive(false);
+              onClearMiniChessRoom();
+            }}
+            onClearRoom={onClearMiniChessRoom}
             onAwardCoins={awardPetCoins}
             onGameplayActive={() => recordArenaGamePlayed('minichess')}
           />

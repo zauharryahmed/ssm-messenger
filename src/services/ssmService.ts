@@ -37,6 +37,14 @@ import type {
   UserPet,
   UserProfile,
 } from '../types/chat';
+import type {
+  HeroId,
+  MiniChessRoom,
+  MiniChessRoomBot,
+  MiniChessRoomBotState,
+  MiniChessRoomParticipantState,
+  MiniChessRoomPlayer,
+} from '../games/ssmMiniChess/types';
 import { OperationType, handleFirestoreError } from '../utils/firestoreErrors';
 import { applyPetDecay, applyPetXpAndCoins, normalizePet } from '../utils/petUtils';
 import {
@@ -1588,6 +1596,295 @@ export async function rematchSnakesAndLaddersGame(
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `gameInvites/${inviteId}`);
+  }
+}
+
+const MINI_CHESS_PLAYER_AVATARS: readonly { avatarHero: HeroId; accentHex: string }[] = [
+  { avatarHero: 'salamander', accentHex: '#008069' },
+  { avatarHero: 'phoenix', accentHex: '#C2410C' },
+  { avatarHero: 'wolf', accentHex: '#0284C7' },
+  { avatarHero: 'falcon', accentHex: '#7C3AED' },
+];
+
+export async function createMiniChessRoom(
+  hostUser: UserProfile,
+  expiresAtMs: number
+): Promise<string> {
+  if (!hostUser.uid) {
+    throw new Error('User tidak terautentikasi.');
+  }
+  const roomId = `mc_${hostUser.uid}_${Date.now()}`;
+  const roomRef = doc(db, 'miniChessRooms', roomId);
+  const hostName = (hostUser.displayName || 'Player').slice(0, 60);
+  const hostAvatar = MINI_CHESS_PLAYER_AVATARS[0];
+
+  const hostPlayer: MiniChessRoomPlayer = {
+    uid: hostUser.uid,
+    name: hostName,
+    photoURL: hostUser.photoURL ?? null,
+    avatarHero: hostAvatar.avatarHero,
+    accentHex: hostAvatar.accentHex,
+  };
+
+  const initialParticipantState: MiniChessRoomParticipantState = {
+    hp: 60,
+    wins: 0,
+    losses: 0,
+    eliminated: false,
+    eliminatedRound: null,
+    round: 1,
+    army: [],
+  };
+
+  try {
+    await setDoc(roomRef, {
+      hostUid: hostUser.uid,
+      hostName,
+      status: 'waiting',
+      playerUids: [hostUser.uid],
+      players: [hostPlayer],
+      bots: [],
+      participantStates: {
+        [hostUser.uid]: initialParticipantState,
+      },
+      botStates: {},
+      expiresAt: Math.round(expiresAtMs),
+      startingAt: null,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return roomId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `miniChessRooms/${roomId}`);
+  }
+}
+
+export async function sendMiniChessInvite(
+  currentUser: UserProfile,
+  targetUser: {
+    uid: string;
+    displayName: string;
+    photoURL?: string | null;
+  },
+  roomId: string,
+  refreshExpiresAtMs?: number
+): Promise<string> {
+  if (!currentUser.uid || !targetUser.uid || currentUser.uid === targetUser.uid) {
+    throw new Error('Tidak dapat mengundang diri sendiri.');
+  }
+
+  const inviteId = `${currentUser.uid}_${targetUser.uid}_${Date.now()}`;
+  const inviteRef = doc(db, 'gameInvites', inviteId);
+
+  try {
+    if (typeof refreshExpiresAtMs === 'number' && refreshExpiresAtMs > 0) {
+      await updateDoc(doc(db, 'miniChessRooms', roomId), {
+        expiresAt: Math.round(refreshExpiresAtMs),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    await setDoc(inviteRef, {
+      fromUid: currentUser.uid,
+      fromName: currentUser.displayName,
+      fromPhotoURL: currentUser.photoURL ?? null,
+      toUid: targetUser.uid,
+      toName: targetUser.displayName,
+      toPhotoURL: targetUser.photoURL ?? null,
+      gameType: 'minichess',
+      roomId,
+      status: 'pending',
+      turn: currentUser.uid,
+      winner: null,
+      createdAt: serverTimestamp(),
+    });
+    return inviteId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `gameInvites/${inviteId}`);
+  }
+}
+
+export async function acceptMiniChessInvite(
+  invite: GameInvite,
+  joiningUser: UserProfile
+): Promise<string> {
+  const roomId = invite.roomId;
+  if (!roomId || !joiningUser.uid) {
+    throw new Error('Room Mini Chess tidak valid.');
+  }
+
+  const roomRef = doc(db, 'miniChessRooms', roomId);
+  const inviteRef = doc(db, 'gameInvites', invite.id);
+
+  try {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(roomRef);
+      if (!snap.exists()) {
+        throw new Error('Room Mini Chess sudah ditutup atau dibatalkan.');
+      }
+      const data = snap.data() as Omit<MiniChessRoom, 'id'>;
+      if (data.status === 'cancelled' || data.status === 'finished') {
+        throw new Error('Room Mini Chess sudah tidak aktif.');
+      }
+
+      const alreadyJoined = data.playerUids.includes(joiningUser.uid);
+      if (!alreadyJoined) {
+        if (data.status !== 'waiting' || data.playerUids.length >= 4) {
+          throw new Error('Waiting room sudah penuh atau pertandingan sudah dimulai.');
+        }
+
+        const slotIdx = data.playerUids.length;
+        const avatarMeta =
+          MINI_CHESS_PLAYER_AVATARS[slotIdx] ?? MINI_CHESS_PLAYER_AVATARS[3];
+        const nextPlayerUids = [...data.playerUids, joiningUser.uid];
+        const nextPlayers: MiniChessRoomPlayer[] = [
+          ...data.players,
+          {
+            uid: joiningUser.uid,
+            name: (joiningUser.displayName || 'Player').slice(0, 60),
+            photoURL: joiningUser.photoURL ?? null,
+            avatarHero: avatarMeta.avatarHero,
+            accentHex: avatarMeta.accentHex,
+          },
+        ];
+        const nextParticipantStates: Record<string, MiniChessRoomParticipantState> = {
+          ...data.participantStates,
+          [joiningUser.uid]: {
+            hp: 60,
+            wins: 0,
+            losses: 0,
+            eliminated: false,
+            eliminatedRound: null,
+            round: 1,
+            army: [],
+          },
+        };
+        const isFullNow = nextPlayerUids.length >= 4;
+
+        tx.update(roomRef, {
+          playerUids: nextPlayerUids,
+          players: nextPlayers,
+          participantStates: nextParticipantStates,
+          status: isFullNow ? 'starting' : 'waiting',
+          startingAt: isFullNow ? Date.now() : data.startingAt ?? null,
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      tx.update(inviteRef, {
+        status: 'playing',
+      });
+    });
+
+    return roomId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `miniChessRooms/${roomId}`);
+  }
+}
+
+export async function startMiniChessRoomWithBots(
+  roomId: string,
+  candidateBots: MiniChessRoomBot[]
+): Promise<boolean> {
+  if (!roomId) return false;
+  const roomRef = doc(db, 'miniChessRooms', roomId);
+
+  try {
+    return await runTransaction(db, async (tx) => {
+      const snap = await tx.get(roomRef);
+      if (!snap.exists()) return false;
+      const data = snap.data() as Omit<MiniChessRoom, 'id'>;
+      if (data.status === 'cancelled' || data.status === 'finished') return false;
+      if (data.status === 'playing') return true;
+
+      const humanCount = data.players.length;
+      if (humanCount <= 1) return false;
+
+      const neededBots = Math.max(0, 4 - humanCount);
+      const botsToAdd = candidateBots.slice(0, neededBots);
+      const nextBotStates: Record<string, MiniChessRoomBotState> = {};
+      for (const b of botsToAdd) {
+        nextBotStates[b.id] = {
+          hp: 60,
+          wins: 0,
+          losses: 0,
+          eliminated: false,
+          eliminatedRound: null,
+        };
+      }
+
+      tx.update(roomRef, {
+        status: 'playing',
+        bots: botsToAdd,
+        botStates: nextBotStates,
+        startingAt: data.startingAt ?? Date.now(),
+        updatedAt: serverTimestamp(),
+      });
+      return true;
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `miniChessRooms/${roomId}`);
+  }
+}
+
+export async function markMiniChessRoomPlaying(roomId: string): Promise<void> {
+  if (!roomId) return;
+  try {
+    await updateDoc(doc(db, 'miniChessRooms', roomId), {
+      status: 'playing',
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `miniChessRooms/${roomId}`);
+  }
+}
+
+export async function cancelMiniChessRoom(
+  roomId: string,
+  inviteIdsToClose: string[]
+): Promise<void> {
+  if (!roomId) return;
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'miniChessRooms', roomId), {
+      status: 'cancelled',
+      updatedAt: serverTimestamp(),
+    });
+    for (const invId of inviteIdsToClose) {
+      if (invId) {
+        batch.update(doc(db, 'gameInvites', invId), {
+          status: 'finished',
+        });
+      }
+    }
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `miniChessRooms/${roomId}`);
+  }
+}
+
+export async function syncMiniChessParticipantState(
+  roomId: string,
+  uid: string,
+  participantState: MiniChessRoomParticipantState,
+  botStates?: Record<string, MiniChessRoomBotState>,
+  matchFinished?: boolean
+): Promise<void> {
+  if (!roomId || !uid) return;
+  try {
+    const payload: Record<string, unknown> = {
+      [`participantStates.${uid}`]: participantState,
+      updatedAt: serverTimestamp(),
+    };
+    if (botStates) {
+      payload.botStates = botStates;
+    }
+    if (matchFinished) {
+      payload.status = 'finished';
+    }
+    await updateDoc(doc(db, 'miniChessRooms', roomId), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `miniChessRooms/${roomId}`);
   }
 }
 

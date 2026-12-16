@@ -224,7 +224,7 @@ export interface StoryGroup {
 }
 
 export type GameInviteStatus = 'pending' | 'playing' | 'finished' | 'declined';
-export type GameInviteType = 'tictactoe' | 'petbattle' | 'snakesladders';
+export type GameInviteType = 'tictactoe' | 'petbattle' | 'snakesladders' | 'minichess';
 export type TicTacToeCell = '' | 'X' | 'O';
 export type TicTacToeWinner = null | 'X' | 'O' | 'draw';
 
@@ -269,6 +269,7 @@ export interface GameInvite {
   toName: string;
   toPhotoURL?: string | null;
   gameType: GameInviteType;
+  roomId?: string;
   status: GameInviteStatus;
   board?: TicTacToeCell[];
   playerX?: string;

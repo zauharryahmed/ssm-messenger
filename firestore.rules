@@ -257,7 +257,7 @@ service cloud.firestore {
         (resource == null || existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
     }
 
-    // 1c. Mini-Game Invites & Real-Time Arenas (Tic-Tac-Toe & Pet Battle)
+    // 1c. Mini-Game Invites & Real-Time Arenas (Tic-Tac-Toe, Pet Battle, Snakes & Ladders, Mini Chess)
     match /gameInvites/{inviteId} {
       allow get: if isValidId(inviteId) && isSignedIn() && (
         resource == null ||
@@ -293,6 +293,16 @@ service cloud.firestore {
             incoming().cooldown2 is int && incoming().cooldown2 >= 0 &&
             incoming().defending1 is bool &&
             incoming().defending2 is bool
+          ) ||
+          (
+            incoming().gameType == 'snakesladders' &&
+            incoming().slPos1 is int && incoming().slPos1 == 1 &&
+            incoming().slPos2 is int && incoming().slPos2 == 1 &&
+            incoming().slMoveSeq is int && incoming().slMoveSeq == 0
+          ) ||
+          (
+            incoming().gameType == 'minichess' &&
+            isValidId(incoming().roomId)
           )
         );
       allow update: if isValidId(inviteId) && isSignedIn() &&
@@ -322,10 +332,141 @@ service cloud.firestore {
             incoming().defending2 is bool &&
             (incoming().winner == null || incoming().winner == incoming().fromUid || incoming().winner == incoming().toUid) &&
             (incoming().turn == incoming().fromUid || incoming().turn == incoming().toUid)
+          ) ||
+          (
+            existing().gameType == 'snakesladders' &&
+            incoming().slPos1 is int && incoming().slPos1 >= 1 && incoming().slPos1 <= 100 &&
+            incoming().slPos2 is int && incoming().slPos2 >= 1 && incoming().slPos2 <= 100 &&
+            incoming().slMoveSeq is int && incoming().slMoveSeq >= 0 &&
+            (incoming().winner == null || incoming().winner == incoming().fromUid || incoming().winner == incoming().toUid) &&
+            (incoming().turn == incoming().fromUid || incoming().turn == incoming().toUid)
+          ) ||
+          (
+            existing().gameType == 'minichess' &&
+            incoming().roomId == existing().roomId
           )
         );
       allow delete: if isValidId(inviteId) && isSignedIn() &&
         (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+    }
+
+    // 1d. SSM Mini Chess 5x5 Multiplayer Waiting Rooms & Arenas
+    function isValidMiniChessRoom(data) {
+      return data.keys().hasAll([
+          'hostUid',
+          'hostName',
+          'status',
+          'playerUids',
+          'players',
+          'bots',
+          'participantStates',
+          'expiresAt',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'hostUid',
+          'hostName',
+          'status',
+          'playerUids',
+          'players',
+          'bots',
+          'participantStates',
+          'botStates',
+          'expiresAt',
+          'startingAt',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.hostUid) &&
+        data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 60 &&
+        data.status in ['waiting', 'starting', 'playing', 'cancelled', 'finished'] &&
+        data.playerUids is list && data.playerUids.size() >= 1 && data.playerUids.size() <= 4 &&
+        isValidId(data.playerUids[0]) &&
+        data.players is list && data.players.size() == data.playerUids.size() &&
+        data.bots is list && data.bots.size() <= 3 &&
+        (data.players.size() + data.bots.size()) <= 4 &&
+        data.participantStates is map &&
+        data.participantStates.keys().hasAll(data.playerUids) &&
+        (!('botStates' in data) || data.botStates == null || data.botStates is map) &&
+        data.expiresAt is int && data.expiresAt > 0 &&
+        (!('startingAt' in data) || data.startingAt == null || data.startingAt is int) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    match /miniChessRooms/{roomId} {
+      allow get: if isValidId(roomId) && isSignedIn() && (
+        resource == null ||
+        request.auth.uid in existing().playerUids ||
+        existing().status == 'waiting'
+      );
+      allow list: if isSignedIn() && request.auth.uid in existing().playerUids;
+      allow create: if isValidId(roomId) && isSignedIn() &&
+        isValidMiniChessRoom(incoming()) &&
+        incoming().hostUid == request.auth.uid &&
+        incoming().status == 'waiting' &&
+        incoming().playerUids.size() == 1 &&
+        incoming().playerUids[0] == request.auth.uid &&
+        incoming().bots.size() == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(roomId) && isSignedIn() &&
+        isValidMiniChessRoom(incoming()) &&
+        incoming().hostUid == existing().hostUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          // Action 1: Invited friend joins waiting room (up to 4 human players)
+          (
+            existing().status == 'waiting' &&
+            existing().playerUids.size() < 4 &&
+            !(request.auth.uid in existing().playerUids) &&
+            request.auth.uid in incoming().playerUids &&
+            incoming().playerUids.size() == existing().playerUids.size() + 1 &&
+            incoming().playerUids.hasAll(existing().playerUids) &&
+            incoming().status in ['waiting', 'starting'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'playerUids',
+              'players',
+              'participantStates',
+              'status',
+              'startingAt',
+              'updatedAt'
+            ])
+          ) ||
+          // Action 2: Host transitions waiting room (refresh timer, auto-fill bots, start playing, cancel)
+          (
+            existing().hostUid == request.auth.uid &&
+            incoming().playerUids == existing().playerUids &&
+            incoming().players == existing().players &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'bots',
+              'botStates',
+              'expiresAt',
+              'startingAt',
+              'updatedAt'
+            ])
+          ) ||
+          // Action 3: Joined participant syncs match board & standings
+          (
+            request.auth.uid in existing().playerUids &&
+            existing().status in ['starting', 'playing'] &&
+            incoming().status in ['playing', 'finished'] &&
+            incoming().playerUids == existing().playerUids &&
+            incoming().players == existing().players &&
+            incoming().bots == existing().bots &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'participantStates',
+              'botStates',
+              'status',
+              'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(roomId) && isSignedIn() &&
+        existing().hostUid == request.auth.uid;
     }
 
     // 2. Public PIN Directory

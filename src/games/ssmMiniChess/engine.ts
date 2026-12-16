@@ -1031,7 +1031,7 @@ export function resolveBotMirrorPairing(
   lang: 'id' | 'en' = 'id'
 ): string[] {
   const otherAliveBots = participants.filter(
-    (p) => !p.isPlayer && !p.eliminated && p.id !== excludeBotId
+    (p) => !p.isPlayer && !p.isHuman && !p.eliminated && p.id !== excludeBotId
   );
   const updates: string[] = [];
 

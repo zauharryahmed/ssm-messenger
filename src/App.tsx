@@ -15,9 +15,11 @@ import { auth, db, isFirebaseConfigured } from './firebase.js';
 import type { ChatMessage, ChatThread, FriendRequest, GameInvite, StoryGroup, TextStory, UserProfile } from './types/chat';
 import {
   acceptGameInvite,
+  acceptMiniChessInvite,
   acceptPetBattleInvite,
   declineGameInvite,
   ensureUserProfile,
+  finishGameInvite,
   saveAppMintPushRegistration,
   updatePresence,
 } from './services/ssmService';
@@ -97,6 +99,7 @@ function MessengerApp() {
   const [incomingGameDocs, setIncomingGameDocs] = useState<GameInvite[]>([]);
   const [outgoingGameDocs, setOutgoingGameDocs] = useState<GameInvite[]>([]);
   const [pinnedGameId, setPinnedGameId] = useState<string | null>(null);
+  const [activeMiniChessRoomId, setActiveMiniChessRoomId] = useState<string | null>(null);
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isAddContactOpen, setIsAddContactOpen] = useState(false);
@@ -117,6 +120,7 @@ function MessengerApp() {
     typeof window !== 'undefined' ? window.innerWidth < 768 : false
   );
 
+  const lastAutoStartedMiniChessRef = useRef<string | null>(null);
   const pendingDisplayNameRef = useRef<string | undefined>(undefined);
   const pendingPasswordHintRef = useRef<string | undefined>(undefined);
   const currentUserRef = useRef<UserProfile | null>(null);
@@ -866,8 +870,16 @@ function MessengerApp() {
   const pendingOutgoingTicTacToeInvite = useMemo(
     () =>
       outgoingGameDocs.find(
-        (g) => g.status === 'pending' && g.gameType !== 'petbattle'
+        (g) =>
+          g.status === 'pending' &&
+          g.gameType !== 'petbattle' &&
+          g.gameType !== 'minichess'
       ) || null,
+    [outgoingGameDocs]
+  );
+
+  const outgoingMiniChessInvites = useMemo(
+    () => outgoingGameDocs.filter((g) => g.gameType === 'minichess'),
     [outgoingGameDocs]
   );
 
@@ -882,19 +894,34 @@ function MessengerApp() {
   const playingGame = useMemo(
     () =>
       [...incomingGameDocs, ...outgoingGameDocs].find(
-        (g) => g.status === 'playing'
+        (g) => g.status === 'playing' && g.gameType !== 'minichess'
       ) || null,
     [incomingGameDocs, outgoingGameDocs]
   );
 
+  const acceptedIncomingMiniChessInvite = useMemo(
+    () =>
+      incomingGameDocs.find(
+        (g) => g.status === 'playing' && g.gameType === 'minichess' && Boolean(g.roomId)
+      ) || null,
+    [incomingGameDocs]
+  );
+
   const activeTicTacToeForModal = useMemo(() => {
-    if (playingGame && playingGame.gameType !== 'petbattle') return playingGame;
+    if (
+      playingGame &&
+      playingGame.gameType !== 'petbattle' &&
+      playingGame.gameType !== 'minichess'
+    ) {
+      return playingGame;
+    }
     if (!pinnedGameId) return null;
     return (
       [...incomingGameDocs, ...outgoingGameDocs].find(
         (g) =>
           g.id === pinnedGameId &&
           g.gameType !== 'petbattle' &&
+          g.gameType !== 'minichess' &&
           g.status === 'finished'
       ) || null
     );
@@ -913,7 +940,7 @@ function MessengerApp() {
     );
   }, [incomingGameDocs, outgoingGameDocs, pinnedGameId, playingGame]);
 
-  // Auto-open Arena Game (Tic-Tac-Toe) or My Pet (Adu Pet) once status becomes 'playing'
+  // Auto-open Arena Game or My Pet once a 1v1 invite becomes 'playing'
   useEffect(() => {
     if (!playingGame) return;
     if (lastAutoStartedGameIdRef.current === playingGame.id) return;
@@ -926,6 +953,16 @@ function MessengerApp() {
       handleOpenGameHub();
     }
   }, [playingGame, handleOpenGameHub, handleOpenMyPet]);
+
+  // Auto-open SSM Mini Chess Waiting Room for invited friends who accepted an invite
+  useEffect(() => {
+    if (!acceptedIncomingMiniChessInvite?.roomId) return;
+    if (lastAutoStartedMiniChessRef.current === acceptedIncomingMiniChessInvite.id) return;
+
+    lastAutoStartedMiniChessRef.current = acceptedIncomingMiniChessInvite.id;
+    setActiveMiniChessRoomId(acceptedIncomingMiniChessInvite.roomId);
+    handleOpenGameHub();
+  }, [acceptedIncomingMiniChessInvite, handleOpenGameHub]);
 
   // Live online/offline presence tracking with 25s foreground heartbeat
   useEffect(() => {
@@ -1537,7 +1574,9 @@ function MessengerApp() {
                   ? t.inviteBannerPetBattle
                   : bannerInvite.gameType === 'snakesladders'
                     ? t.inviteBannerSnakes
-                    : t.inviteBannerTicTacToe
+                    : bannerInvite.gameType === 'minichess'
+                      ? t.inviteBannerMiniChess
+                      : t.inviteBannerTicTacToe
                 ).replace('{name}', bannerInvite.fromName)}
               </p>
             </div>
@@ -1552,9 +1591,16 @@ function MessengerApp() {
                     if (bannerInvite.gameType === 'petbattle') {
                       const myBattlePet = buildBattlePetSnapshot(effectiveCurrentUser?.pet);
                       await acceptPetBattleInvite(bannerInvite.id, myBattlePet);
+                    } else if (bannerInvite.gameType === 'minichess' && effectiveCurrentUser) {
+                      const roomId = await acceptMiniChessInvite(bannerInvite, effectiveCurrentUser);
+                      lastAutoStartedMiniChessRef.current = bannerInvite.id;
+                      setActiveMiniChessRoomId(roomId);
+                      handleOpenGameHub();
                     } else {
                       await acceptGameInvite(bannerInvite.id);
                     }
+                  } catch (err) {
+                    console.warn('Accept invite failed:', err);
                   } finally {
                     setBannerProcessingId(null);
                   }
@@ -1608,11 +1654,20 @@ function MessengerApp() {
         currentUser={effectiveCurrentUser}
         incomingGameInvites={pendingIncomingTicTacToeInvites}
         outgoingPendingInvite={pendingOutgoingTicTacToeInvite}
+        outgoingMiniChessInvites={outgoingMiniChessInvites}
+        activeMiniChessRoomId={activeMiniChessRoomId}
         activeGame={activeTicTacToeForModal}
         onClose={handleCloseGameHub}
         onClearFinishedGame={() => {
           setPinnedGameId(null);
           lastAutoStartedGameIdRef.current = null;
+        }}
+        onClearMiniChessRoom={() => {
+          if (acceptedIncomingMiniChessInvite) {
+            void finishGameInvite(acceptedIncomingMiniChessInvite.id).catch(() => {});
+          }
+          setActiveMiniChessRoomId(null);
+          lastAutoStartedMiniChessRef.current = null;
         }}
       />
 

@@ -182,8 +182,22 @@ export const EXPEDITION_DURATION_MS = 30 * 60 * 1000;
 export const PET_EGG_PRICE = 500;
 export const PET_EGG_INCUBATION_MS = 24 * 60 * 60 * 1000;
 
-export type DailyMissionId = 'feed' | 'play' | 'train' | 'monster';
+export type DailyMissionId = 'feed' | 'play' | 'train' | 'monster' | 'arena';
 export type DailyMissionClaimKey = DailyMissionId | 'bonus';
+export type ArenaMissionGameId = 'minichess' | 'snakesladders' | 'tictactoe' | 'memory';
+
+export const VALID_ARENA_MISSION_GAMES: readonly ArenaMissionGameId[] = [
+  'minichess',
+  'snakesladders',
+  'tictactoe',
+  'memory',
+];
+
+const VALID_ARENA_MISSION_GAME_SET = new Set<string>(VALID_ARENA_MISSION_GAMES);
+
+export function isValidArenaMissionGameId(val: unknown): val is ArenaMissionGameId {
+  return typeof val === 'string' && VALID_ARENA_MISSION_GAME_SET.has(val);
+}
 
 export interface DailyMissionDef {
   id: DailyMissionId;
@@ -227,9 +241,18 @@ export const DAILY_MISSIONS: readonly DailyMissionDef[] = [
     xpReward: 20,
     coinReward: 15,
   },
+  {
+    id: 'arena',
+    title: 'Mainkan 3 game berbeda di SSM Game Arena',
+    titleEn: 'Play 3 different games in SSM Game Arena',
+    target: 3,
+    xpReward: 20,
+    coinReward: 20,
+  },
 ];
 
-export const DAILY_MISSION_BONUS_XP = 30;
+export const DAILY_MISSION_BONUS_XP = 50;
+export const DAILY_MISSION_BONUS_COINS = 50;
 
 export function getTodayLocalDateStr(date: Date = new Date()): string {
   const year = date.getFullYear();
@@ -377,6 +400,7 @@ export function createDefaultPet(
     missionPlayCount: 0,
     missionTrainCount: 0,
     missionMonsterWinCount: 0,
+    missionArenaGames: [],
     missionClaimed: [],
     expeditionDate: wibTodayStr,
     expeditionMorningUsed: false,
@@ -454,7 +478,7 @@ export function normalizePet(raw: Partial<UserPet> | null | undefined, now: numb
       : 0;
 
   const isTodayMission = isDateStr(raw.missionDate) && raw.missionDate === todayStr;
-  const validMissionKeys = new Set<string>(['feed', 'play', 'train', 'monster', 'bonus']);
+  const validMissionKeys = new Set<string>(['feed', 'play', 'train', 'monster', 'arena', 'bonus']);
   const missionClaimed =
     isTodayMission && Array.isArray(raw.missionClaimed)
       ? Array.from(
@@ -464,6 +488,12 @@ export function normalizePet(raw: Partial<UserPet> | null | undefined, now: numb
             )
           )
         ).slice(0, 10)
+      : [];
+  const missionArenaGames =
+    isTodayMission && Array.isArray(raw.missionArenaGames)
+      ? Array.from(
+          new Set(raw.missionArenaGames.filter(isValidArenaMissionGameId))
+        ).slice(0, 4)
       : [];
 
   const isTodayExpedition = isDateStr(raw.expeditionDate) && raw.expeditionDate === wibTodayStr;
@@ -683,6 +713,7 @@ export function normalizePet(raw: Partial<UserPet> | null | undefined, now: numb
       isTodayMission && typeof raw.missionMonsterWinCount === 'number' && Number.isFinite(raw.missionMonsterWinCount)
         ? clampInt(raw.missionMonsterWinCount, 0, 1000)
         : 0,
+    missionArenaGames,
     missionClaimed,
     expeditionDate: wibTodayStr,
     expeditionMorningUsed: isTodayExpedition ? Boolean(raw.expeditionMorningUsed) : false,
@@ -767,6 +798,30 @@ export function applyPetXpAndCoins(
     },
     leveledUp,
   };
+}
+
+export function recordArenaMissionGame(
+  pet: UserPet,
+  gameId: ArenaMissionGameId,
+  now: number = Date.now()
+): { pet: UserPet; changed: boolean } {
+  const safeNow = Math.floor(now);
+  const normalized = normalizePet(pet, safeNow);
+  const currentGames = normalized.missionArenaGames ?? [];
+  if (currentGames.includes(gameId) || currentGames.length >= 3) {
+    return { pet: normalized, changed: false };
+  }
+
+  const nextPet = normalizePet(
+    {
+      ...normalized,
+      missionDate: getTodayLocalDateStr(new Date(safeNow)),
+      missionArenaGames: [...currentGames, gameId],
+      lastUpdated: Math.max(safeNow, normalized.lastUpdated + 1),
+    },
+    safeNow
+  );
+  return { pet: nextPet, changed: true };
 }
 
 export interface PetEvolutionStage {

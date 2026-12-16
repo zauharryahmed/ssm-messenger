@@ -46,6 +46,8 @@ import {
   getEffectiveDailySlBotCount,
   getTodayLocalDateStr,
   normalizePet,
+  recordArenaMissionGame,
+  type ArenaMissionGameId,
 } from '../utils/petUtils';
 import {
   EMPTY_TICTACTOE_BOARD,
@@ -354,6 +356,23 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
       setRewardToast(null);
       rewardToastTimerRef.current = null;
     }, 3000);
+  };
+
+  const recordArenaGamePlayed = (gameId: ArenaMissionGameId) => {
+    const rawUserPet = currentUserPetRef.current;
+    const fromUser = rawUserPet ? normalizePet(rawUserPet) : null;
+    const prev =
+      fromUser && fromUser.lastUpdated > petStateRef.current.lastUpdated
+        ? fromUser
+        : petStateRef.current;
+    const nextNow = Math.max(Date.now(), prev.lastUpdated + 1);
+    const decayedBase = applyPetDecay(prev, nextNow).pet;
+    const recorded = recordArenaMissionGame(decayedBase, gameId, nextNow);
+    if (!recorded.changed) return;
+
+    petStateRef.current = recorded.pet;
+    setPetState(recorded.pet);
+    void saveUserPet(currentUser.uid, recorded.pet);
   };
 
   // Sync pet state with Firestore snapshot when modal opens or user profile updates
@@ -697,6 +716,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     if (isSoundEnabled) {
       startGameBgm();
     }
+    recordArenaGamePlayed('memory');
 
     const levelConfig =
       MEMORY_LEVELS.find((l) => l.level === memoryLevel) || MEMORY_LEVELS[0];
@@ -785,6 +805,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     nextBoard[index] = 'X';
     setSoloBoard(nextBoard);
     setSoloTurn('O');
+    recordArenaGamePlayed('tictactoe');
 
     if (isSoundEnabled) {
       const nextEval = evaluateTicTacToe(nextBoard);
@@ -893,6 +914,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
         nextTurnUid,
         evalResult.winner
       );
+      recordArenaGamePlayed('tictactoe');
     } catch (err) {
       setLobbyError(err instanceof Error ? err.message : t.gameErrSendMove);
     } finally {
@@ -2092,6 +2114,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
               onClearFinishedGame();
             }}
             onAwardCoins={awardPetCoins}
+            onGameplayActive={() => recordArenaGamePlayed('snakesladders')}
           />
         ) : activeGame ? (
           renderMultiplayerArena(activeGame)
@@ -2107,6 +2130,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
             onConsumeSoloPlay={consumeSnakesBotPlay}
             onExitToLobby={() => setSnakesSoloActive(false)}
             onAwardCoins={awardPetCoins}
+            onGameplayActive={() => recordArenaGamePlayed('snakesladders')}
           />
         ) : miniChessActive ? (
           <SsmMiniChessArena
@@ -2125,6 +2149,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
             }}
             onExitToLobby={() => setMiniChessActive(false)}
             onAwardCoins={awardPetCoins}
+            onGameplayActive={() => recordArenaGamePlayed('minichess')}
           />
         ) : soloActive ? (
           renderSoloArena()

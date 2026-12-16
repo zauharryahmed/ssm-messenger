@@ -69,6 +69,7 @@ interface SsmMiniChessArenaProps {
   onToggleSound?: () => void;
   onExitToLobby: () => void;
   onAwardCoins?: (coins: number) => void;
+  onGameplayActive?: () => void;
 }
 
 function createInitialParticipants(playerName: string): ParticipantState[] {
@@ -127,6 +128,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
   onToggleSound,
   onExitToLobby,
   onAwardCoins,
+  onGameplayActive,
 }) => {
   const { language } = useTranslation();
   const mc = MINI_CHESS_UI[language];
@@ -188,8 +190,17 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
   participantsRef.current = participants;
   const activeOpponentRef = useRef<ParticipantState | null>(null);
   const awardedFinalRef = useRef<boolean>(false);
+  const reportedGameplayRef = useRef<boolean>(false);
   const onAwardCoinsRef = useRef(onAwardCoins);
   onAwardCoinsRef.current = onAwardCoins;
+  const onGameplayActiveRef = useRef(onGameplayActive);
+  onGameplayActiveRef.current = onGameplayActive;
+
+  const markGameplayActiveOnce = useCallback(() => {
+    if (reportedGameplayRef.current) return;
+    reportedGameplayRef.current = true;
+    onGameplayActiveRef.current?.();
+  }, []);
 
   const clearBattleTimer = useCallback(() => {
     if (battleIntervalRef.current !== null) {
@@ -757,6 +768,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
           const coinReward = rank === 1 ? 45 : rank === 2 ? 30 : 5;
           onAwardCoinsRef.current(coinReward);
         }
+        markGameplayActiveOnce();
         return;
       }
 
@@ -795,7 +807,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
         }
       }, 1700);
     },
-    [clearBattleTimer, offeredGoGoRounds]
+    [clearBattleTimer, markGameplayActiveOnce, offeredGoGoRounds]
   );
 
   const handleStartBattle = () => {
@@ -853,6 +865,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
     setPopups([]);
     setRoundSummary(null);
     setPhase('BATTLE');
+    markGameplayActiveOnce();
     playMiniChessSfx('place', soundEnabled);
 
     clearBattleTimer();
@@ -913,6 +926,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
     const freshShop = rollShopSlots();
 
     awardedFinalRef.current = false;
+    reportedGameplayRef.current = false;
     battleUnitsRef.current = [];
     tickCountRef.current = 0;
 

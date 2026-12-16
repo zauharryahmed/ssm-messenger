@@ -99,6 +99,7 @@ export interface UserPet {
   missionPlayCount?: number;
   missionTrainCount?: number;
   missionMonsterWinCount?: number;
+  missionArenaGames?: string[];
   missionClaimed?: string[];
   expeditionDate?: string;
   expeditionMorningUsed?: boolean;

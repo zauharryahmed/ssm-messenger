@@ -61,6 +61,7 @@ import {
 import { isContactEffectivelyOnline } from '../utils/presenceUtils';
 import {
   DAILY_MISSIONS,
+  DAILY_MISSION_BONUS_COINS,
   DAILY_MISSION_BONUS_XP,
   DAILY_MONSTER_LIMIT,
   DAILY_TEAM_BATTLE_LIMIT,
@@ -972,18 +973,23 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
   const timingRemaining = Math.max(0, DAILY_TRAINING_LIMIT - timingUsed);
   const timingCooldownMs = Math.max(0, (petState.timingCooldownUntil ?? 0) - nowMs);
 
+  const missionTodayStr = getTodayLocalDateStr(new Date(nowMs));
+  const isMissionDateToday =
+    !petState.missionDate || petState.missionDate === missionTodayStr;
   const getMissionProgress = (id: DailyMissionId): number => {
+    if (!isMissionDateToday) return 0;
     if (id === 'feed') return petState.missionFeedCount ?? 0;
     if (id === 'play') return petState.missionPlayCount ?? 0;
     if (id === 'train') return petState.missionTrainCount ?? 0;
+    if (id === 'arena') return Math.min(3, (petState.missionArenaGames ?? []).length);
     return petState.missionMonsterWinCount ?? 0;
   };
-  const claimedSet = new Set(petState.missionClaimed ?? []);
-  const allFourMissionsClaimed = DAILY_MISSIONS.every((m) => claimedSet.has(m.id));
+  const claimedSet = new Set(isMissionDateToday ? (petState.missionClaimed ?? []) : []);
+  const allMissionsClaimed = DAILY_MISSIONS.every((m) => claimedSet.has(m.id));
   const bonusMissionClaimed = claimedSet.has('bonus');
   const hasReadyMissionToClaim =
     DAILY_MISSIONS.some((m) => getMissionProgress(m.id) >= m.target && !claimedSet.has(m.id)) ||
-    (allFourMissionsClaimed && !bonusMissionClaimed);
+    (allMissionsClaimed && !bonusMissionClaimed);
 
   const handleFeed = () => {
     if (petStateRef.current.hunger >= 100) {
@@ -1294,7 +1300,7 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
   };
 
   const handleClaimBonusMission = () => {
-    if (!allFourMissionsClaimed || bonusMissionClaimed) return;
+    if (!allMissionsClaimed || bonusMissionClaimed) return;
     unlockGameAudio();
     if (isSoundEnabled) playGameTone('win');
 
@@ -1304,7 +1310,7 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
       const res = applyPetXpAndCoins(
         { ...prev, missionClaimed: nextClaimed },
         DAILY_MISSION_BONUS_XP,
-        0,
+        DAILY_MISSION_BONUS_COINS,
         now
       );
       leveledUp = res.leveledUp;
@@ -2542,12 +2548,12 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
 
         <button
           type="button"
-          disabled={!allFourMissionsClaimed || bonusMissionClaimed}
+          disabled={!allMissionsClaimed || bonusMissionClaimed}
           onClick={handleClaimBonusMission}
           className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
             bonusMissionClaimed
               ? 'bg-[#D9FDD3] text-[#005C4B] border border-[#008069]/25 cursor-default'
-              : allFourMissionsClaimed
+              : allMissionsClaimed
                 ? 'bg-[#008069] hover:bg-[#006B57] text-white cursor-pointer'
                 : 'bg-[#E6ECE9] text-[#667781] cursor-not-allowed'
           }`}

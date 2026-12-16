@@ -41,6 +41,7 @@ interface SnakesAndLaddersArenaProps {
   onConsumeSoloPlay?: () => boolean;
   onExitToLobby: () => void;
   onAwardCoins: (coins: number) => void;
+  onGameplayActive?: () => void;
 }
 
 function DiceFace({
@@ -575,6 +576,7 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
   onConsumeSoloPlay,
   onExitToLobby,
   onAwardCoins,
+  onGameplayActive,
 }) => {
   const { t, language } = useTranslation();
 
@@ -656,6 +658,14 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
   isSoundEnabledRef.current = isSoundEnabled;
   const onAwardCoinsRef = useRef(onAwardCoins);
   onAwardCoinsRef.current = onAwardCoins;
+  const onGameplayActiveRef = useRef(onGameplayActive);
+  onGameplayActiveRef.current = onGameplayActive;
+  const reportedGameplayRef = useRef(false);
+  const reportGameplayActiveOnce = () => {
+    if (reportedGameplayRef.current) return;
+    reportedGameplayRef.current = true;
+    onGameplayActiveRef.current?.();
+  };
   const multiGameRef = useRef(multiGame);
   multiGameRef.current = multiGame;
 
@@ -925,6 +935,7 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
     setIsAnimatingMove(false);
     setActiveSteppingActor(null);
     soloAwardedRef.current = false;
+    reportedGameplayRef.current = false;
   };
 
   // Bot automatic turn in Solo mode (with roll cycle, landed hold, step-by-step & bump rule)
@@ -1057,6 +1068,9 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
     }
 
     if (multiGame.winner && multiGame.status !== 'finished') {
+      if ((multiGame.slMoveSeq ?? 0) > 0) {
+        reportGameplayActiveOnce();
+      }
       const awardKey = `${multiGame.id}:${seq}:${multiGame.winner}`;
       if (multiAwardedSeqRef.current !== awardKey) {
         multiAwardedSeqRef.current = awardKey;
@@ -1214,6 +1228,7 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
     if (isSoundEnabled) {
       startGameBgm();
     }
+    reportGameplayActiveOnce();
 
     const session = ++animSessionRef.current;
     const startPlayer = soloPosPlayerRef.current;
@@ -1286,6 +1301,7 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
     if (isSoundEnabled) {
       startGameBgm();
     }
+    reportGameplayActiveOnce();
 
     const session = ++animSessionRef.current;
     const isPlayer1 = multiGame.fromUid === currentUser.uid;

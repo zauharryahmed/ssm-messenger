@@ -2,17 +2,26 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   addDoc,
   collection,
+  deleteDoc,
+  doc,
   limit,
   onSnapshot,
   orderBy,
   query,
   serverTimestamp,
+  setDoc,
   type Timestamp,
 } from 'firebase/firestore';
-import { Globe, Send, X } from 'lucide-react';
+import { Ban, Globe, Send, Shield, Unlock, X } from 'lucide-react';
 import { db, isFirebaseConfigured } from '../firebase.js';
 import type { UserProfile } from '../types/chat';
 import { Avatar } from './Avatar';
+
+const UNIVERSAL_CHAT_ADMIN_UID = 'gUY7D3URPJPYVgjp66v9YqZi49M2';
+const MODERATOR_DISPLAY_NAME = 'Moderator Global';
+const MODERATOR_AVATAR_COLOR = '#1F2937';
+const COOLDOWN_SECONDS = 10;
+const MAX_TEXT_LENGTH = 500;
 
 interface GlobalChatModalProps {
   isOpen: boolean;
@@ -26,13 +35,11 @@ interface UniversalMessage {
   senderName: string;
   senderPhotoURL?: string | null;
   senderAvatarColor?: string;
+  isModerator?: boolean;
   kind?: 'text';
   text: string;
   createdAt?: Timestamp | null;
 }
-
-const COOLDOWN_SECONDS = 10;
-const MAX_TEXT_LENGTH = 500;
 
 function formatMessageTime(ts?: Timestamp | null): string {
   if (!ts) return '';
@@ -52,9 +59,14 @@ export const GlobalChatModal: React.FC<GlobalChatModalProps> = ({
   currentUser,
   onClose,
 }) => {
+  const isAdmin = currentUser?.uid === UNIVERSAL_CHAT_ADMIN_UID;
+
   const [messages, setMessages] = useState<UniversalMessage[]>([]);
+  const [bannedUids, setBannedUids] = useState<Record<string, boolean>>({});
+  const [myBanDocExists, setMyBanDocExists] = useState(false);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
+  const [togglingBanUid, setTogglingBanUid] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [cooldownLeft, setCooldownLeft] = useState(0);
   const [lastSentAtMs, setLastSentAtMs] = useState<number>(0);
@@ -76,13 +88,20 @@ export const GlobalChatModal: React.FC<GlobalChatModalProps> = ({
         const items: UniversalMessage[] = snap.docs
           .map((d) => {
             const data = d.data() as Omit<UniversalMessage, 'id'>;
+            const senderUid = data.senderUid || '';
+            const fromAdmin =
+              Boolean(data.isModerator) || senderUid === UNIVERSAL_CHAT_ADMIN_UID;
             return {
               id: d.id,
-              senderUid: data.senderUid || '',
-              senderName:
-                (data.senderName && data.senderName.trim()) || 'User',
-              senderPhotoURL: data.senderPhotoURL ?? null,
-              senderAvatarColor: data.senderAvatarColor || '#008069',
+              senderUid,
+              senderName: fromAdmin
+                ? MODERATOR_DISPLAY_NAME
+                : (data.senderName && data.senderName.trim()) || 'User',
+              senderPhotoURL: fromAdmin ? null : (data.senderPhotoURL ?? null),
+              senderAvatarColor: fromAdmin
+                ? MODERATOR_AVATAR_COLOR
+                : (data.senderAvatarColor || '#008069'),
+              isModerator: fromAdmin,
               kind: data.kind || 'text',
               text: data.text || '',
               createdAt: data.createdAt ?? null,
@@ -100,6 +119,39 @@ export const GlobalChatModal: React.FC<GlobalChatModalProps> = ({
 
     return () => unsubscribe();
   }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen || !isFirebaseConfigured || !currentUser?.uid) return;
+
+    if (isAdmin) {
+      const unsubBans = onSnapshot(
+        collection(db, 'universalChatBans'),
+        (snap) => {
+          const map: Record<string, boolean> = {};
+          snap.docs.forEach((d) => {
+            map[d.id] = true;
+          });
+          setBannedUids(map);
+        },
+        (err) => {
+          console.error('Universal chat bans listener error:', err);
+        }
+      );
+      return () => unsubBans();
+    }
+
+    const unsubMyBan = onSnapshot(
+      doc(db, 'universalChatBans', currentUser.uid),
+      (snap) => {
+        setMyBanDocExists(snap.exists());
+      },
+      (err) => {
+        console.error('My universal chat ban listener error:', err);
+      }
+    );
+
+    return () => unsubMyBan();
+  }, [isOpen, isAdmin, currentUser?.uid]);
 
   useEffect(() => {
     if (!lastSentAtMs) return;
@@ -122,8 +174,10 @@ export const GlobalChatModal: React.FC<GlobalChatModalProps> = ({
 
   if (!isOpen) return null;
 
+  const isBlockedFromChat = !isAdmin && myBanDocExists;
   const trimmedText = draft.trim();
   const isSendDisabled =
+    isBlockedFromChat ||
     sending ||
     cooldownLeft > 0 ||
     !trimmedText ||
@@ -142,16 +196,28 @@ export const GlobalChatModal: React.FC<GlobalChatModalProps> = ({
       currentUser.email?.split('@')[0] ||
       'User';
 
-    const payload: Record<string, unknown> = {
-      senderUid: currentUser.uid,
-      senderName: safeName.slice(0, 60),
-      senderAvatarColor: currentUser.avatarColor || '#008069',
-      kind: 'text',
-      text: trimmedText.slice(0, MAX_TEXT_LENGTH),
-      createdAt: serverTimestamp(),
-    };
+    const payload: Record<string, unknown> = isAdmin
+      ? {
+          senderUid: currentUser.uid,
+          senderName: MODERATOR_DISPLAY_NAME,
+          senderPhotoURL: null,
+          senderAvatarColor: MODERATOR_AVATAR_COLOR,
+          isModerator: true,
+          kind: 'text',
+          text: trimmedText.slice(0, MAX_TEXT_LENGTH),
+          createdAt: serverTimestamp(),
+        }
+      : {
+          senderUid: currentUser.uid,
+          senderName: safeName.slice(0, 60),
+          senderAvatarColor: currentUser.avatarColor || '#008069',
+          isModerator: false,
+          kind: 'text',
+          text: trimmedText.slice(0, MAX_TEXT_LENGTH),
+          createdAt: serverTimestamp(),
+        };
 
-    if (currentUser.photoURL) {
+    if (!isAdmin && currentUser.photoURL) {
       payload.senderPhotoURL = currentUser.photoURL;
     }
 
@@ -162,9 +228,42 @@ export const GlobalChatModal: React.FC<GlobalChatModalProps> = ({
       setCooldownLeft(COOLDOWN_SECONDS);
     } catch (err) {
       console.error('Failed to send universal message:', err);
-      setErrorMsg('Pesan gagal dikirim. Coba lagi.');
+      setErrorMsg(
+        isBlockedFromChat
+          ? 'Akses chat universal Anda sedang diblokir oleh Moderator Global.'
+          : 'Pesan gagal dikirim. Coba lagi.'
+      );
     } finally {
       setSending(false);
+    }
+  };
+
+  const handleToggleBanUser = async (targetUid: string, targetName: string) => {
+    if (!isAdmin || !targetUid || targetUid === UNIVERSAL_CHAT_ADMIN_UID) return;
+    if (togglingBanUid) return;
+
+    setTogglingBanUid(targetUid);
+    setErrorMsg(null);
+
+    const banRef = doc(db, 'universalChatBans', targetUid);
+    const currentlyBanned = Boolean(bannedUids[targetUid]);
+
+    try {
+      if (currentlyBanned) {
+        await deleteDoc(banRef);
+      } else {
+        await setDoc(banRef, {
+          uid: targetUid,
+          targetName: targetName.slice(0, 60),
+          bannedBy: UNIVERSAL_CHAT_ADMIN_UID,
+          createdAt: serverTimestamp(),
+        });
+      }
+    } catch (err) {
+      console.error('Failed to toggle universal chat ban:', err);
+      setErrorMsg('Gagal mengubah status blokir pengguna.');
+    } finally {
+      setTogglingBanUid(null);
     }
   };
 
@@ -192,7 +291,9 @@ export const GlobalChatModal: React.FC<GlobalChatModalProps> = ({
                 Chat Universal
               </h2>
               <p className="text-[11px] text-white/85 truncate">
-                Teks saja · Cooldown {COOLDOWN_SECONDS} detik · Profil non-interaktif
+                {isAdmin
+                  ? `Mode Admin · Tampil sebagai ${MODERATOR_DISPLAY_NAME}`
+                  : `Teks saja · Cooldown ${COOLDOWN_SECONDS} detik · Profil non-interaktif`}
               </p>
             </div>
           </div>
@@ -215,6 +316,12 @@ export const GlobalChatModal: React.FC<GlobalChatModalProps> = ({
             </div>
           )}
 
+          {isBlockedFromChat && (
+            <div className="px-3.5 py-2.5 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-900 font-medium">
+              Anda diblokir dari Chat Universal oleh Moderator Global sehingga tidak dapat mengirim pesan.
+            </div>
+          )}
+
           {messages.length === 0 ? (
             <div className="h-full flex flex-col items-center justify-center text-center px-6">
               <p className="text-sm font-semibold text-[#3B4A54]">
@@ -227,44 +334,90 @@ export const GlobalChatModal: React.FC<GlobalChatModalProps> = ({
           ) : (
             messages.map((msg) => {
               const isMe = msg.senderUid === currentUser.uid;
-              const displayName =
-                (msg.senderName && msg.senderName.trim()) ||
-                (isMe ? currentUser.displayName : 'User') ||
-                'User';
-              const avatarPhoto =
-                msg.senderPhotoURL ?? (isMe ? currentUser.photoURL : null);
-              const avatarColor =
-                msg.senderAvatarColor ||
-                (isMe ? currentUser.avatarColor : '#008069') ||
-                '#008069';
+              const isMsgModerator =
+                Boolean(msg.isModerator) || msg.senderUid === UNIVERSAL_CHAT_ADMIN_UID;
+              const displayName = isMsgModerator
+                ? MODERATOR_DISPLAY_NAME
+                : (msg.senderName && msg.senderName.trim()) || 'User';
+              const avatarPhoto = isMsgModerator ? null : (msg.senderPhotoURL ?? null);
+              const avatarColor = isMsgModerator
+                ? MODERATOR_AVATAR_COLOR
+                : (msg.senderAvatarColor || '#008069');
               const timeStr = formatMessageTime(msg.createdAt);
+              const canModerateTarget =
+                isAdmin &&
+                Boolean(msg.senderUid) &&
+                msg.senderUid !== UNIVERSAL_CHAT_ADMIN_UID;
+              const isTargetBanned = Boolean(bannedUids[msg.senderUid]);
+              const isBanBusy = togglingBanUid === msg.senderUid;
 
               return (
                 <div
                   key={msg.id}
                   className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}
                 >
-                  {/* Mini non-interactive profile header */}
+                  {/* Non-interactive profile header */}
                   <div
-                    className={`flex items-center gap-1.5 mb-1 px-0.5 select-none pointer-events-none ${
+                    className={`flex items-center gap-1.5 mb-1 px-0.5 ${
                       isMe ? 'flex-row-reverse' : 'flex-row'
                     }`}
                   >
-                    <div className="w-5 h-5 rounded-full overflow-hidden shrink-0 flex items-center justify-center [&>div]:!w-5 [&>div]:!h-5 [&>div]:!text-[10px] [&>img]:!w-5 [&>img]:!h-5 [&>img]:!object-cover">
-                      <Avatar
-                        name={displayName}
-                        color={avatarColor}
-                        photoURL={avatarPhoto}
-                        size="sm"
-                      />
+                    <div className="w-5 h-5 rounded-full overflow-hidden shrink-0 flex items-center justify-center select-none pointer-events-none [&>div]:!w-5 [&>div]:!h-5 [&>div]:!text-[10px] [&>img]:!w-5 [&>img]:!h-5 [&>img]:!object-cover">
+                      {isMsgModerator ? (
+                        <div
+                          className="w-5 h-5 rounded-full flex items-center justify-center text-white"
+                          style={{ backgroundColor: MODERATOR_AVATAR_COLOR }}
+                        >
+                          <Shield className="w-3 h-3" />
+                        </div>
+                      ) : (
+                        <Avatar
+                          name={displayName}
+                          color={avatarColor}
+                          photoURL={avatarPhoto}
+                          size="sm"
+                        />
+                      )}
                     </div>
-                    <span className="text-[11px] font-semibold text-[#3B4A54] max-w-[160px] truncate leading-none">
+
+                    <span className="text-[11px] font-semibold text-[#3B4A54] max-w-[160px] truncate leading-none select-none pointer-events-none">
                       {displayName}
                     </span>
+
                     {timeStr && (
-                      <span className="text-[10px] text-[#667781] leading-none">
+                      <span className="text-[10px] text-[#667781] leading-none select-none pointer-events-none">
                         {timeStr}
                       </span>
+                    )}
+
+                    {canModerateTarget && (
+                      <button
+                        type="button"
+                        disabled={isBanBusy}
+                        onClick={() => void handleToggleBanUser(msg.senderUid, displayName)}
+                        title={
+                          isTargetBanned
+                            ? `Buka blokir chat universal untuk ${displayName}`
+                            : `Blokir chat universal untuk ${displayName}`
+                        }
+                        className={`ml-1 px-1.5 py-0.5 rounded text-[10px] font-bold inline-flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-50 ${
+                          isTargetBanned
+                            ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
+                            : 'bg-red-100 text-red-700 hover:bg-red-200'
+                        }`}
+                      >
+                        {isTargetBanned ? (
+                          <>
+                            <Unlock className="w-2.5 h-2.5" />
+                            <span>{isBanBusy ? '...' : 'Buka Blokir'}</span>
+                          </>
+                        ) : (
+                          <>
+                            <Ban className="w-2.5 h-2.5" />
+                            <span>{isBanBusy ? '...' : 'Blokir'}</span>
+                          </>
+                        )}
+                      </button>
                     )}
                   </div>
 
@@ -296,12 +449,14 @@ export const GlobalChatModal: React.FC<GlobalChatModalProps> = ({
             onChange={(e) => setDraft(e.target.value)}
             maxLength={MAX_TEXT_LENGTH}
             placeholder={
-              cooldownLeft > 0
+              isBlockedFromChat
+                ? 'Akses chat universal diblokir...'
+                : cooldownLeft > 0
                 ? `Tunggu ${cooldownLeft} detik...`
                 : 'Ketik pesan teks...'
             }
-            disabled={sending}
-            className="flex-1 px-3.5 py-2.5 rounded-xl bg-white border border-[#D1D7DB] text-sm text-[#111B21] placeholder:text-[#667781] focus:outline-none focus:border-[#008069]"
+            disabled={sending || isBlockedFromChat}
+            className="flex-1 px-3.5 py-2.5 rounded-xl bg-white border border-[#D1D7DB] text-sm text-[#111B21] placeholder:text-[#667781] focus:outline-none focus:border-[#008069] disabled:bg-gray-100"
           />
 
           <button

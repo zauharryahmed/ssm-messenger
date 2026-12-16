@@ -23,6 +23,15 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    function isUniversalChatAdmin() {
+      return isSignedIn() && request.auth.uid == 'gUY7D3URPJPYVgjp66v9YqZi49M2';
+    }
+
+    function isNotBannedFromUniversalChat() {
+      return isSignedIn() &&
+        !exists(/databases/$(database)/documents/universalChatBans/$(request.auth.uid));
+    }
+
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
@@ -144,11 +153,17 @@ service cloud.firestore {
     // Validation blueprint: UniversalChatMessage (text-only, no stickers)
     function isValidUniversalChatMessage(data) {
       return data.keys().hasAll(['senderUid', 'senderName', 'kind', 'text', 'createdAt']) &&
-        data.keys().hasOnly(['senderUid', 'senderName', 'senderPhotoURL', 'kind', 'text', 'createdAt']) &&
+        data.keys().hasOnly(['senderUid', 'senderName', 'senderPhotoURL', 'senderAvatarColor', 'isModerator', 'kind', 'text', 'createdAt']) &&
         isValidId(data.senderUid) &&
         data.senderUid == request.auth.uid &&
         data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 60 &&
         (!('senderPhotoURL' in data) || isValidPhotoUrl(data.senderPhotoURL)) &&
+        (!('senderAvatarColor' in data) || data.senderAvatarColor == null || isValidHexColor(data.senderAvatarColor)) &&
+        (!('isModerator' in data) || data.isModerator is bool) &&
+        (
+          request.auth.uid != 'gUY7D3URPJPYVgjp66v9YqZi49M2' ||
+          (data.senderName == 'Moderator Global' && data.isModerator == true && (!('senderPhotoURL' in data) || data.senderPhotoURL == null))
+        ) &&
         data.kind == 'text' &&
         data.text is string && data.text.size() >= 1 && data.text.size() <= 500 &&
         data.createdAt is timestamp;
@@ -368,10 +383,25 @@ service cloud.firestore {
       }
     }
 
-    // 5b. Universal Chat Messages (text-only)
+    // 5b. Universal Chat Bans (admin-only write)
+    match /universalChatBans/{targetUid} {
+      allow get: if isSignedIn() && (isUniversalChatAdmin() || request.auth.uid == targetUid);
+      allow list: if isUniversalChatAdmin();
+      allow create, update: if isUniversalChatAdmin() &&
+        isValidId(targetUid) &&
+        targetUid != 'gUY7D3URPJPYVgjp66v9YqZi49M2' &&
+        incoming().uid == targetUid &&
+        incoming().bannedBy == 'gUY7D3URPJPYVgjp66v9YqZi49M2' &&
+        incoming().createdAt == request.time;
+      allow delete: if isUniversalChatAdmin() && isValidId(targetUid);
+    }
+
+    // 5c. Universal Chat Messages (text-only)
     match /universalChatMessages/{messageId} {
       allow get, list: if isSignedIn();
-      allow create: if isValidId(messageId) && isSignedIn() &&
+      allow create: if isValidId(messageId) &&
+        isSignedIn() &&
+        isNotBannedFromUniversalChat() &&
         isValidUniversalChatMessage(incoming()) &&
         incoming().createdAt == request.time;
       allow update, delete: if false;

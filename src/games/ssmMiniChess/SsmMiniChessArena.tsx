@@ -250,7 +250,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
   const [noticeText, setNoticeText] = useState<string | null>(null);
 
   // Preparation Countdown & Forfeit Confirmation Modal State
-  const prepSecondsDefault = round === 1 ? 20 : 15;
+  const prepSecondsDefault = 25;
   const [prepSecondsLeft, setPrepSecondsLeft] = useState<number>(prepSecondsDefault);
   const [showForfeitConfirm, setShowForfeitConfirm] = useState<boolean>(false);
 
@@ -1021,7 +1021,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
       return;
     }
 
-    const initialSec = round === 1 ? 20 : 15;
+    const initialSec = 25;
     setPrepSecondsLeft(initialSec);
     clearPrepCountdownTimer();
 

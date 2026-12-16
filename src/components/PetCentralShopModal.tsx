@@ -275,25 +275,42 @@ export const PetCentralShopModal: React.FC<PetCentralShopModalProps> = ({
               </button>
             </div>
 
-            <div className="rounded-2xl border border-[#E6ECE9] bg-[#F8FAFB] p-3 space-y-2">
-              <div>
-                <p className="text-xs font-bold text-[#111B21]">
-                  {t.petShopEggPoolTitle}
-                </p>
-                <p className="text-[11px] text-[#54656F]">
-                  {t.petShopEggPoolDesc}
-                </p>
+            <div className="rounded-2xl border border-amber-200/80 bg-[#F8FAFB] p-3 space-y-2.5">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="text-xs font-bold text-[#111B21]">
+                    {t.petShopEggPoolTitle}
+                  </p>
+                  <p className="text-[11px] text-[#54656F] leading-snug">
+                    {t.petShopEggPoolDesc}
+                  </p>
+                </div>
+                <span className="shrink-0 px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-extrabold tabular-nums">
+                  {EGG_PET_SPECIES_OPTIONS.length} ???
+                </span>
               </div>
               <div className="grid grid-cols-2 gap-1.5">
-                {EGG_PET_SPECIES_OPTIONS.map((sp) => (
+                {EGG_PET_SPECIES_OPTIONS.map((sp, idx) => (
                   <div
                     key={sp.id}
-                    className="rounded-xl border border-[#E6ECE9] bg-white px-2 py-1.5 flex items-center gap-2"
+                    className="rounded-xl border border-[#E6ECE9] bg-white px-2.5 py-2 flex items-center gap-2 select-none"
+                    aria-label={
+                      language === 'en'
+                        ? `Mystery animal #${idx + 1}, hidden until hatched`
+                        : `Hewan misteri #${idx + 1}, tersembunyi sampai menetas`
+                    }
                   >
-                    <PetVectorCharacter species={sp.id} level={1} size={30} className="shrink-0" />
-                    <span className="text-[11px] font-semibold text-[#111B21] truncate">
-                      {language === 'en' ? sp.labelEn : sp.label}
-                    </span>
+                    <div className="w-7 h-7 rounded-lg bg-amber-50 border border-amber-200/80 flex items-center justify-center shrink-0 text-xs font-black text-amber-700">
+                      ?
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[11px] font-bold text-[#3B4A54] truncate">
+                        {language === 'en' ? `Mystery #${idx + 1}` : `Misteri #${idx + 1}`}
+                      </p>
+                      <p className="text-[10px] font-medium text-[#8696A0] truncate">
+                        {language === 'en' ? '??? · Hatches from Egg' : '??? · Menetas dari Telur'}
+                      </p>
+                    </div>
                   </div>
                 ))}
               </div>

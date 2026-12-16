@@ -597,8 +597,6 @@ export interface Translations {
   slBombFxTitle: string;
   slCoinDeltaNegToast: string;
   slHiddenProgressLabel: string;
-  slSoloPassLog: string;
-  slMultiPassLog: string;
 
   // My Pet & Battle Arena extras
   petCoinsDisplay: string;
@@ -1498,10 +1496,6 @@ const id: Translations = {
   slBombFxTitle: 'Duar! Kena Ranjau Kocak!',
   slCoinDeltaNegToast: '💥 -{coins} Koin {pet} kena ranjau!',
   slHiddenProgressLabel: '🎁 {items}/5 · 💣 {bombs}/3 · 🪙 {coins}',
-  slSoloPassLog: '⏳ You were idle for {sec}s (Pass) — turn passed to Bot!',
-  slMultiPassLog: '⏳ {actor} was idle for {sec}s (Pass) — turn passed.',
-  slSoloPassLog: '⏳ Kamu diam {sec} detik (Pass) — giliran pindah ke Bot!',
-  slMultiPassLog: '⏳ {actor} diam {sec} detik (Pass) — giliran pindah.',
 
   petCoinsDisplay: '{n} Koin',
   petSoundMuteAria: 'Matikan suara pet',
@@ -1726,8 +1720,8 @@ const id: Translations = {
   petShopEggOwnedLabel: 'Telur di Tas: {n}',
   petShopEggIncubatingNote: 'Sedang mengerami telur ({time}). Telur tambahan masuk ke tas.',
   petShopEggBuyBtn: '🥚 Beli Telur (500 Koin)',
-  petShopEggPoolTitle: '10 Hewan Langka Eksklusif Telur',
-  petShopEggPoolDesc: 'Hanya berasal dari penetasan telur (tidak muncul untuk akun baru).',
+  petShopEggPoolTitle: '10 Hewan Langka Misterius (Dirahasiakan)',
+  petShopEggPoolDesc: 'Wujud & nama hewan disembunyikan dulu biar makin penasaran—baru terungkap saat telur menetas!',
   petShopMoreTitle: 'Item Toko Central Berikutnya',
   petShopMoreDesc: 'Kategori baru seperti item perawatan spesial, kostum tema, dan booster pet akan menyusul!',
   petShopEggBoughtIncubatingToast: '🥚 Telur dibeli (-500 Koin) & mulai dierami (24 jam)!',
@@ -2623,8 +2617,8 @@ const en: Translations = {
   petShopEggOwnedLabel: 'Eggs in Bag: {n}',
   petShopEggIncubatingNote: 'Incubator active ({time}). Extra eggs are stored in your bag.',
   petShopEggBuyBtn: '🥚 Buy Egg (500 Coins)',
-  petShopEggPoolTitle: '10 Egg-Exclusive Rare Animals',
-  petShopEggPoolDesc: 'Only obtained from hatching eggs (never rolled for new starter accounts).',
+  petShopEggPoolTitle: '10 Mystery Rare Animals (Hidden)',
+  petShopEggPoolDesc: 'Species & names are hidden for suspense—revealed only when your egg hatches!',
   petShopMoreTitle: 'Upcoming Central Shop Items',
   petShopMoreDesc: 'New categories like special pet treats, themed outfits, and boosters are coming soon!',
   petShopEggBoughtIncubatingToast: '🥚 Egg bought (-500 Coins) & 24h incubation started!',

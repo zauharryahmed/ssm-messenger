@@ -1173,8 +1173,9 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
         tickNum,
         languageRef.current
       );
-      battleUnitsRef.current = outcome.units;
-      setBattleUnits(outcome.units);
+      const liveUnits = outcome.units.filter((u) => u.currentHp > 0);
+      battleUnitsRef.current = liveUnits;
+      setBattleUnits([...liveUnits]);
 
       if (outcome.popups.length > 0) {
         setPopups((prev) =>

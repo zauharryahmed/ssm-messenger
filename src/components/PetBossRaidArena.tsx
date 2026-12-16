@@ -24,7 +24,6 @@ import {
 import { buildBattlePetSnapshot, getSpecialMoveInfo } from '../utils/petBattleUtils';
 import {
   BOSS_RAID_ATTACK_COOLDOWN_MS,
-  BOSS_RAID_AUTONOMOUS_STRIKE_MS,
   BOSS_RAID_DEFEND_COOLDOWN_MS,
   BOSS_RAID_HP_BY_LEVEL,
   BOSS_RAID_MAX_PARTICIPANTS,
@@ -34,6 +33,7 @@ import {
   getBossArchetype,
   getBossDisplayName,
   getBossMoveDisplayName,
+  getBossStrikeIntervalMs,
   getBossSubtitle,
   getPetRaidMaxHp,
   getSortedBossRaidLeaderboard,
@@ -169,7 +169,7 @@ export const PetBossRaidArena: React.FC<PetBossRaidArenaProps> = ({
       setPetHit(false);
       setFloatingBossHit(null);
       bossAnimTimerRef.current = null;
-    }, 750);
+    }, 480);
   }, [raid?.lastBossAt, raid?.lastBossDamage, raid?.lastBossTier, raid?.lastBossBlocked]);
 
   useEffect(() => {
@@ -233,7 +233,7 @@ export const PetBossRaidArena: React.FC<PetBossRaidArenaProps> = ({
   const bossName = getBossDisplayName(bossSpecies, language);
   const bossSubtitle = getBossSubtitle(bossSpecies, language);
 
-  // Autonomous Boss aggro strike if joined attacker pauses too long while Boss is active
+  // Autonomous Boss aggro strike with faster cadence scaling by Boss Level
   useEffect(() => {
     if (!isRaidLive || isBossCleared || !isAlreadyJoined || isPetKo || attacking) return;
     if (bossTickInFlightRef.current) return;
@@ -241,10 +241,11 @@ export const PetBossRaidArena: React.FC<PetBossRaidArenaProps> = ({
     const lastBossTs = raid?.lastBossAt ?? 0;
     const lastAtkTs = myParticipant?.lastAttackAt ?? 0;
     const bossElapsed = lastBossTs > 0 ? nowMs - lastBossTs : nowMs - lastAtkTs;
+    const strikeIntervalMs = getBossStrikeIntervalMs(bossLevel);
 
     if (
-      bossElapsed >= BOSS_RAID_AUTONOMOUS_STRIKE_MS &&
-      nowMs - lastAtkTs >= 6500
+      bossElapsed >= strikeIntervalMs &&
+      nowMs - lastAtkTs >= 2000
     ) {
       bossTickInFlightRef.current = true;
       void attackDailyBossRaid({
@@ -274,6 +275,7 @@ export const PetBossRaidArena: React.FC<PetBossRaidArenaProps> = ({
     isAlreadyJoined,
     isPetKo,
     attacking,
+    bossLevel,
     raid?.lastBossAt,
     myParticipant?.lastAttackAt,
     targetDateStr,
@@ -516,16 +518,16 @@ export const PetBossRaidArena: React.FC<PetBossRaidArenaProps> = ({
               </span>
             </div>
 
-            {/* Level Progression Indicator */}
-            <div className="grid grid-cols-3 gap-1">
-              {([1, 2, 3] as const).map((lv) => {
-                const hpNum = BOSS_RAID_HP_BY_LEVEL[lv].toLocaleString(numberLocale);
+            {/* Level Progression Indicator (Lv.1 - Lv.5) */}
+            <div className="grid grid-cols-5 gap-1">
+              {([1, 2, 3, 4, 5] as const).map((lv) => {
+                const hpNum = `${Math.round(BOSS_RAID_HP_BY_LEVEL[lv] / 1000)}k`;
                 const passed = isBossCleared || bossLevel > lv;
                 const active = !isBossCleared && bossLevel === lv;
                 return (
                   <div
                     key={lv}
-                    className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold text-center tabular-nums truncate ${
+                    className={`rounded-md px-1 py-0.5 text-[9px] sm:text-[10px] font-bold text-center tabular-nums truncate ${
                       passed
                         ? 'bg-[#D9FDD3] text-[#005C4B]'
                         : active
@@ -700,7 +702,7 @@ export const PetBossRaidArena: React.FC<PetBossRaidArenaProps> = ({
               )}
 
               <div
-                className={`relative transition-transform duration-200 ${
+                className={`relative transition-transform duration-150 ${
                   bossLunge
                     ? '-translate-x-8 -translate-y-2 scale-105'
                     : bossHit

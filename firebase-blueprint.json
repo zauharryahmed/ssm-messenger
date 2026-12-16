@@ -176,7 +176,7 @@
     },
     "DailyBossRaid": {
       "title": "DailyBossRaid",
-      "description": "Daily shared Boss Monster Raid active 18:00-20:00 WIB for up to 5 participants with 3 escalating boss levels (10k, 30k, 50k HP), live damage leaderboard, and rank-based Coins & XP rewards.",
+      "description": "Daily shared Boss Monster Raid active 18:00-20:00 WIB for up to 5 participants with 5 escalating boss levels (20k, 40k, 60k, 75k, 100k HP), live damage leaderboard, and rank-based Coins & XP rewards.",
       "type": "object",
       "properties": {
         "dateStr": {
@@ -194,7 +194,7 @@
         },
         "bossSpecies": {
           "type": "string",
-          "enum": ["wolf", "scorpion", "bat", "croc", "gorilla"]
+          "enum": ["wolf", "scorpion", "bat", "croc", "gorilla", "kraken", "wyvern"]
         },
         "bossRoster": {
           "type": "array"

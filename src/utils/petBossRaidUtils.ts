@@ -3,6 +3,7 @@ import type {
   BossAttackTier,
   BossMonsterSpecies,
   BossRaidLeaderboardEntry,
+  BossRaidLevel,
   BossRaidParticipant,
   BossRaidStatus,
   DailyBossRaid,
@@ -13,18 +14,37 @@ import { getWibDateAndHour } from './petUtils';
 export const BOSS_RAID_MAX_PARTICIPANTS = 5;
 export const BOSS_RAID_START_HOUR_WIB = 18;
 export const BOSS_RAID_END_HOUR_WIB = 20;
-export const BOSS_RAID_MAX_LEVEL = 3;
+export const BOSS_RAID_MAX_LEVEL = 5;
 
-export const BOSS_RAID_HP_BY_LEVEL: Record<1 | 2 | 3, number> = {
-  1: 10000,
-  2: 30000,
-  3: 50000,
+export const BOSS_RAID_HP_BY_LEVEL: Record<BossRaidLevel, number> = {
+  1: 20000,
+  2: 40000,
+  3: 60000,
+  4: 75000,
+  5: 100000,
 };
 
-export const BOSS_RAID_ATTACK_COOLDOWN_MS = 1400;
-export const BOSS_RAID_SPECIAL_COOLDOWN_MS = 6000;
-export const BOSS_RAID_DEFEND_COOLDOWN_MS = 2500;
-export const BOSS_RAID_AUTONOMOUS_STRIKE_MS = 8500;
+export const BOSS_RAID_ATTACK_COOLDOWN_MS = 1200;
+export const BOSS_RAID_SPECIAL_COOLDOWN_MS = 5200;
+export const BOSS_RAID_DEFEND_COOLDOWN_MS = 2200;
+export const BOSS_RAID_AUTONOMOUS_STRIKE_MS = 3500;
+
+export function getBossStrikeIntervalMs(bossLevel: BossRaidLevel): number {
+  switch (bossLevel) {
+    case 1:
+      return 3500;
+    case 2:
+      return 3200;
+    case 3:
+      return 2900;
+    case 4:
+      return 2600;
+    case 5:
+      return 2300;
+    default:
+      return BOSS_RAID_AUTONOMOUS_STRIKE_MS;
+  }
+}
 
 export function getPetRaidMaxHp(petLevel: number): number {
   const safeLevel = Math.max(1, Math.floor(Number.isFinite(petLevel) ? petLevel : 1));
@@ -97,6 +117,24 @@ export const BOSS_MONSTER_ARCHETYPES: readonly BossMonsterArchetype[] = [
     emoji: '🦍',
     accentHex: '#B91C1C',
   },
+  {
+    species: 'kraken',
+    nameId: 'Kraken Palung Gelap',
+    nameEn: 'Abyssal Trench Kraken',
+    titleId: 'Penguasa Palung Samudra',
+    titleEn: 'Abyssal Trench Sovereign',
+    emoji: '🐙',
+    accentHex: '#0284C7',
+  },
+  {
+    species: 'wyvern',
+    nameId: 'Wyvern Bara Magma',
+    nameEn: 'Obsidian Magma Wyvern',
+    titleId: 'Naga Api Penghancur',
+    titleEn: 'Obsidian Flame Sovereign',
+    emoji: '🐉',
+    accentHex: '#DC2626',
+  },
 ];
 
 export const VALID_BOSS_SPECIES_SET = new Set<string>(
@@ -127,14 +165,16 @@ export function getBossSubtitle(
 }
 
 export function pickRandomDailyBossRoster(): BossMonsterSpecies[] {
-  const pool = BOSS_MONSTER_ARCHETYPES.map((b) => b.species);
-  for (let i = pool.length - 1; i > 0; i -= 1) {
+  const classicPool: BossMonsterSpecies[] = ['wolf', 'scorpion', 'bat', 'croc', 'gorilla'];
+  for (let i = classicPool.length - 1; i > 0; i -= 1) {
     const j = Math.floor(Math.random() * (i + 1));
-    const tmp = pool[i];
-    pool[i] = pool[j];
-    pool[j] = tmp;
+    const tmp = classicPool[i];
+    classicPool[i] = classicPool[j];
+    classicPool[j] = tmp;
   }
-  return pool.slice(0, 3);
+  const elitePool: BossMonsterSpecies[] =
+    Math.random() < 0.5 ? ['kraken', 'wyvern'] : ['wyvern', 'kraken'];
+  return [...classicPool.slice(0, 3), elitePool[0], elitePool[1]];
 }
 
 export interface BossRaidTimeStatus {
@@ -274,10 +314,20 @@ const BOSS_MOVES_BY_SPECIES: Record<
     special: { nameId: 'Hantaman Gempa', nameEn: 'Quake Slam', emoji: '🪨' },
     mega: { nameId: 'Kehancuran Meteor Titan', nameEn: 'Titan Meteor Crush', emoji: '☄️' },
   },
+  kraken: {
+    basic: { nameId: 'Cambukan Tentakel', nameEn: 'Tentacle Lash', emoji: '🦑' },
+    special: { nameId: 'Pusaran Tinta Beracun', nameEn: 'Abyssal Ink Vortex', emoji: '🌊' },
+    mega: { nameId: 'Hancuran Palung Raksasa', nameEn: 'Deep Trench Crusher', emoji: '🔱' },
+  },
+  wyvern: {
+    basic: { nameId: 'Sabetan Sayap Bara', nameEn: 'Ember Wing Slash', emoji: '🪽' },
+    special: { nameId: 'Napas Lava Membara', nameEn: 'Magma Breath', emoji: '🔥' },
+    mega: { nameId: 'Ledakan Komet Magma', nameEn: 'Volcanic Comet Nova', emoji: '☄️' },
+  },
 };
 
 const BOSS_DAMAGE_BY_LEVEL: Record<
-  1 | 2 | 3,
+  BossRaidLevel,
   Record<BossAttackTier, [number, number]>
 > = {
   1: {
@@ -286,20 +336,30 @@ const BOSS_DAMAGE_BY_LEVEL: Record<
     mega: [54, 70],
   },
   2: {
-    basic: [28, 38],
-    special: [48, 64],
-    mega: [78, 100],
+    basic: [26, 36],
+    special: [46, 62],
+    mega: [76, 98],
   },
   3: {
-    basic: [40, 54],
-    special: [68, 88],
-    mega: [108, 138],
+    basic: [36, 50],
+    special: [64, 84],
+    mega: [104, 134],
+  },
+  4: {
+    basic: [46, 62],
+    special: [80, 104],
+    mega: [128, 165],
+  },
+  5: {
+    basic: [58, 78],
+    special: [98, 128],
+    mega: [155, 200],
   },
 };
 
 export function calculateBossCounterAttack(params: {
   bossSpecies: BossMonsterSpecies;
-  bossLevel: 1 | 2 | 3;
+  bossLevel: BossRaidLevel;
   bossCharge: number;
   targetDefending: boolean;
 }): {
@@ -314,6 +374,7 @@ export function calculateBossCounterAttack(params: {
 } {
   const { bossSpecies, bossLevel, bossCharge, targetDefending } = params;
   const clampedCharge = Math.max(0, Math.min(100, Math.round(bossCharge)));
+  const chargeStep = bossLevel >= 3 ? 50 : 45;
 
   let tier: BossAttackTier = 'basic';
   let nextBossCharge = clampedCharge;
@@ -321,15 +382,16 @@ export function calculateBossCounterAttack(params: {
   if (clampedCharge >= 100) {
     tier = 'mega';
     nextBossCharge = 0;
-  } else if (clampedCharge >= 50) {
-    tier = Math.random() < 0.7 ? 'special' : 'basic';
-    nextBossCharge = Math.min(100, clampedCharge + 30);
+  } else if (clampedCharge >= 40) {
+    tier = Math.random() < 0.78 ? 'special' : 'basic';
+    nextBossCharge = Math.min(100, clampedCharge + chargeStep);
   } else {
-    tier = Math.random() < 0.25 ? 'special' : 'basic';
-    nextBossCharge = Math.min(100, clampedCharge + 30);
+    tier = Math.random() < 0.4 ? 'special' : 'basic';
+    nextBossCharge = Math.min(100, clampedCharge + chargeStep);
   }
 
-  const [minDmg, maxDmg] = BOSS_DAMAGE_BY_LEVEL[bossLevel][tier];
+  const levelDmg = BOSS_DAMAGE_BY_LEVEL[bossLevel] || BOSS_DAMAGE_BY_LEVEL[1];
+  const [minDmg, maxDmg] = levelDmg[tier];
   const rawDamage = Math.round(minDmg + Math.random() * (maxDmg - minDmg));
   const finalDamage = targetDefending
     ? Math.max(4, Math.round(rawDamage * 0.35))
@@ -371,24 +433,26 @@ const RANK_BASE_REWARDS: readonly { coins: number; xp: number }[] = [
   { coins: 20, xp: 25 }, // Rank 5
 ];
 
-const LEVEL_CLEAR_BONUSES: Record<0 | 1 | 2 | 3, { coins: number; xp: number }> = {
+const LEVEL_CLEAR_BONUSES: Record<0 | BossRaidLevel, { coins: number; xp: number }> = {
   0: { coins: 0, xp: 0 },
   1: { coins: 15, xp: 20 },
   2: { coins: 30, xp: 40 },
   3: { coins: 50, xp: 70 },
+  4: { coins: 75, xp: 105 },
+  5: { coins: 110, xp: 150 },
 };
 
 export function calculateBossRaidReward(
   rank: number,
-  bossLevel: 1 | 2 | 3,
+  bossLevel: BossRaidLevel,
   status: BossRaidStatus
 ): { coins: number; xp: number } {
   const rankIdx = Math.min(Math.max(0, rank - 1), RANK_BASE_REWARDS.length - 1);
   const base = RANK_BASE_REWARDS[rankIdx];
   const clearedLevels = (
-    status === 'cleared' ? 3 : Math.max(0, bossLevel - 1)
-  ) as 0 | 1 | 2 | 3;
-  const bonus = LEVEL_CLEAR_BONUSES[clearedLevels];
+    status === 'cleared' ? BOSS_RAID_MAX_LEVEL : Math.max(0, bossLevel - 1)
+  ) as 0 | BossRaidLevel;
+  const bonus = LEVEL_CLEAR_BONUSES[clearedLevels] || LEVEL_CLEAR_BONUSES[0];
   return {
     coins: base.coins + bonus.coins,
     xp: base.xp + bonus.xp,

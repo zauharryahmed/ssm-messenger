@@ -489,17 +489,19 @@ service cloud.firestore {
         ]) &&
         isValidId(data.dateStr) &&
         data.dateStr.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
-        data.bossLevel is int && data.bossLevel >= 1 && data.bossLevel <= 3 &&
+        data.bossLevel is int && data.bossLevel >= 1 && data.bossLevel <= 5 &&
         data.bossMaxHp is int && (
-          (data.bossLevel == 1 && data.bossMaxHp == 10000) ||
-          (data.bossLevel == 2 && data.bossMaxHp == 30000) ||
-          (data.bossLevel == 3 && data.bossMaxHp == 50000)
+          (data.bossLevel == 1 && (data.bossMaxHp == 20000 || data.bossMaxHp == 10000)) ||
+          (data.bossLevel == 2 && (data.bossMaxHp == 40000 || data.bossMaxHp == 30000)) ||
+          (data.bossLevel == 3 && (data.bossMaxHp == 60000 || data.bossMaxHp == 50000)) ||
+          (data.bossLevel == 4 && data.bossMaxHp == 75000) ||
+          (data.bossLevel == 5 && data.bossMaxHp == 100000)
         ) &&
         data.bossHp is int && data.bossHp >= 0 && data.bossHp <= data.bossMaxHp &&
-        data.bossSpecies in ['wolf', 'scorpion', 'bat', 'croc', 'gorilla'] &&
+        data.bossSpecies in ['wolf', 'scorpion', 'bat', 'croc', 'gorilla', 'kraken', 'wyvern'] &&
         data.bossRoster is list &&
-        data.bossRoster.size() == 3 &&
-        data.bossRoster.hasOnly(['wolf', 'scorpion', 'bat', 'croc', 'gorilla']) &&
+        (data.bossRoster.size() == 5 || data.bossRoster.size() == 3) &&
+        data.bossRoster.hasOnly(['wolf', 'scorpion', 'bat', 'croc', 'gorilla', 'kraken', 'wyvern']) &&
         data.status in ['active', 'cleared'] &&
         data.participantUids is list &&
         data.participantUids.size() <= 5 &&
@@ -512,7 +514,7 @@ service cloud.firestore {
         (!('bossCharge' in data) || (data.bossCharge is int && data.bossCharge >= 0 && data.bossCharge <= 100)) &&
         (!('lastHitBy' in data) || data.lastHitBy == null || isValidId(data.lastHitBy)) &&
         (!('lastHitPetName' in data) || data.lastHitPetName == null || (data.lastHitPetName is string && data.lastHitPetName.size() <= 40)) &&
-        (!('lastHitDamage' in data) || data.lastHitDamage == null || (data.lastHitDamage is int && data.lastHitDamage >= 0 && data.lastHitDamage <= 50000)) &&
+        (!('lastHitDamage' in data) || data.lastHitDamage == null || (data.lastHitDamage is int && data.lastHitDamage >= 0 && data.lastHitDamage <= 100000)) &&
         (!('lastHitCrit' in data) || data.lastHitCrit is bool) &&
         (!('lastHitSpecial' in data) || data.lastHitSpecial is bool) &&
         (!('lastHitAt' in data) || data.lastHitAt == null || data.lastHitAt is int) &&
@@ -536,6 +538,8 @@ service cloud.firestore {
         isValidBossRaid(incoming()) &&
         incoming().dateStr == raidId &&
         incoming().bossLevel == 1 &&
+        incoming().bossMaxHp == 20000 &&
+        incoming().bossRoster.size() == 5 &&
         incoming().status == 'active' &&
         incoming().claimedUids.size() == 0 &&
         (

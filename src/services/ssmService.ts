@@ -40,6 +40,7 @@ import type {
 import { OperationType, handleFirestoreError } from '../utils/firestoreErrors';
 import { applyPetDecay, applyPetXpAndCoins, normalizePet } from '../utils/petUtils';
 import {
+  BOSS_MONSTER_ARCHETYPES,
   BOSS_RAID_HP_BY_LEVEL,
   BOSS_RAID_MAX_LEVEL,
   BOSS_RAID_MAX_PARTICIPANTS,
@@ -47,6 +48,7 @@ import {
   calculateBossRaidHit,
   canClaimBossRaidReward,
   getBossRaidTimeStatus,
+  getBossStrikeIntervalMs,
   getPetRaidMaxHp,
   getSortedBossRaidLeaderboard,
   isParticipantDefeated,
@@ -1821,9 +1823,9 @@ export async function initializeDailyBossRaidIfNeeded(dateStr: string): Promise<
 export interface BossRaidAttackResult {
   actualDamage: number;
   isCritical: boolean;
-  defeatedLevel: 1 | 2 | 3 | null;
+  defeatedLevel: import('../types/chat').BossRaidLevel | null;
   clearedAll: boolean;
-  newBossLevel: 1 | 2 | 3;
+  newBossLevel: import('../types/chat').BossRaidLevel;
   bossCounterTier: import('../types/chat').BossAttackTier | null;
   bossCounterMove: string | null;
   bossCounterDamage: number;
@@ -1966,7 +1968,7 @@ export async function attackDailyBossRaid(params: {
         const actualDamage = Math.min(hit.damage, lv1Max);
         const remaining = lv1Max - actualDamage;
         const defeatedLv1 = remaining <= 0;
-        const nextLevel: 1 | 2 | 3 = defeatedLv1 ? 2 : 1;
+        const nextLevel: import('../types/chat').BossRaidLevel = defeatedLv1 ? 2 : 1;
         const nextMaxHp = BOSS_RAID_HP_BY_LEVEL[nextLevel];
         const nextHp = defeatedLv1 ? nextMaxHp : remaining;
         const nextSpecies = roster[nextLevel - 1];
@@ -2095,7 +2097,8 @@ export async function attackDailyBossRaid(params: {
           : petMaxHp;
 
       if (actionType === 'boss_tick') {
-        if (raid.lastBossAt && now - raid.lastBossAt < 5000) {
+        const minTickGap = Math.max(1800, getBossStrikeIntervalMs(raid.bossLevel) - 400);
+        if (raid.lastBossAt && now - raid.lastBossAt < minTickGap) {
           result = {
             ...result,
             newBossLevel: raid.bossLevel,
@@ -2212,23 +2215,27 @@ export async function attackDailyBossRaid(params: {
       const actualDamage = Math.min(hit.damage, Math.max(1, raid.bossHp));
       const remainingHp = Math.max(0, raid.bossHp - actualDamage);
 
-      let nextLevel: 1 | 2 | 3 = raid.bossLevel;
+      let nextLevel: import('../types/chat').BossRaidLevel = raid.bossLevel;
       let nextHp = remainingHp;
       let nextMaxHp = raid.bossMaxHp;
       let nextSpecies = raid.bossSpecies;
       let nextStatus: import('../types/chat').BossRaidStatus = raid.status;
       let clearedAt = raid.clearedAt ?? null;
-      let defeatedLevel: 1 | 2 | 3 | null = null;
+      let defeatedLevel: import('../types/chat').BossRaidLevel | null = null;
       let clearedAll = false;
 
       if (remainingHp <= 0) {
         defeatedLevel = raid.bossLevel;
         if (raid.bossLevel < BOSS_RAID_MAX_LEVEL) {
-          nextLevel = (raid.bossLevel + 1) as 2 | 3;
+          nextLevel = (raid.bossLevel + 1) as import('../types/chat').BossRaidLevel;
           nextMaxHp = BOSS_RAID_HP_BY_LEVEL[nextLevel];
           nextHp = nextMaxHp;
           const roster = Array.isArray(raid.bossRoster) ? raid.bossRoster : [];
-          nextSpecies = roster[nextLevel - 1] || raid.bossSpecies;
+          const fallbackPool = BOSS_MONSTER_ARCHETYPES.map((b) => b.species);
+          nextSpecies =
+            roster[nextLevel - 1] ||
+            fallbackPool[(nextLevel - 1) % fallbackPool.length] ||
+            raid.bossSpecies;
         } else {
           nextHp = 0;
           nextStatus = 'cleared';

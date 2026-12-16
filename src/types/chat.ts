@@ -228,7 +228,8 @@ export type TicTacToeCell = '' | 'X' | 'O';
 export type TicTacToeWinner = null | 'X' | 'O' | 'draw';
 
 export type WildMonsterSpecies = 'wolf' | 'scorpion' | 'bat' | 'croc' | 'gorilla';
-export type BattlePetSpecies = PetSpecies | WildMonsterSpecies | 'monster';
+export type BossMonsterSpecies = WildMonsterSpecies | 'kraken' | 'wyvern';
+export type BattlePetSpecies = PetSpecies | BossMonsterSpecies | 'monster';
 
 export interface BattlePetSnapshot {
   name: string;
@@ -315,7 +316,7 @@ export interface ChatRequest {
 }
 
 export type BossRaidStatus = 'active' | 'cleared';
-export type BossMonsterSpecies = 'wolf' | 'scorpion' | 'bat' | 'croc' | 'gorilla';
+export type BossRaidLevel = 1 | 2 | 3 | 4 | 5;
 export type BossAttackTier = 'basic' | 'special' | 'mega';
 
 export interface BossRaidParticipant {
@@ -344,7 +345,7 @@ export interface BossRaidLeaderboardEntry extends BossRaidParticipant {
 
 export interface DailyBossRaid {
   dateStr: string;
-  bossLevel: 1 | 2 | 3;
+  bossLevel: BossRaidLevel;
   bossHp: number;
   bossMaxHp: number;
   bossSpecies: BossMonsterSpecies;

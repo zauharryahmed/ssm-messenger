@@ -1,6 +1,7 @@
 import type {
   BattlePetSnapshot,
   BattlePetSpecies,
+  BossMonsterSpecies,
   PetAccessoryId,
   PetBattleActionType,
   PetBattleLastAction,
@@ -96,13 +97,15 @@ export const WILD_MONSTER_ROSTER: readonly WildMonsterMeta[] = [
 
 export function isWildMonsterSpecies(
   species: BattlePetSpecies
-): species is WildMonsterSpecies | 'monster' {
+): species is BossMonsterSpecies | 'monster' {
   return (
     species === 'wolf' ||
     species === 'scorpion' ||
     species === 'bat' ||
     species === 'croc' ||
     species === 'gorilla' ||
+    species === 'kraken' ||
+    species === 'wyvern' ||
     species === 'monster'
   );
 }

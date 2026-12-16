@@ -1321,6 +1321,147 @@ export const WildMonsterVector: React.FC<WildMonsterVectorProps> = ({
       );
     }
 
+    if (species === 'kraken') {
+      return (
+        <g>
+          {/* Abyssal swirling tentacles */}
+          <path
+            d="M34 84 C14 88 10 104 24 106 C30 107 32 100 28 96"
+            fill="none"
+            stroke="#0369A1"
+            strokeWidth="7.5"
+            strokeLinecap="round"
+          />
+          <path
+            d="M44 90 C32 102 36 112 46 108"
+            fill="none"
+            stroke="#0284C7"
+            strokeWidth="7"
+            strokeLinecap="round"
+          />
+          <path
+            d="M60 92 C58 105 64 112 72 106"
+            fill="none"
+            stroke="#0369A1"
+            strokeWidth="7"
+            strokeLinecap="round"
+          />
+          <path
+            d="M78 88 C92 98 92 110 82 108"
+            fill="none"
+            stroke="#0284C7"
+            strokeWidth="7"
+            strokeLinecap="round"
+          />
+          <path
+            d="M86 80 C106 82 110 98 96 102 C90 103 88 97 92 94"
+            fill="none"
+            stroke="#0EA5E9"
+            strokeWidth="7"
+            strokeLinecap="round"
+          />
+          {/* Suction cups */}
+          <circle cx="20" cy="100" r="2.1" fill="#BAE6FD" />
+          <circle cx="27" cy="92" r="2.1" fill="#BAE6FD" />
+          <circle cx="40" cy="105" r="2" fill="#BAE6FD" />
+          <circle cx="87" cy="103" r="2" fill="#BAE6FD" />
+          <circle cx="101" cy="94" r="2.1" fill="#BAE6FD" />
+
+          {/* Spiked deep-sea mantle / dome */}
+          <path
+            d="M36 56 C30 30 46 14 62 14 C78 14 94 30 88 56 C92 70 82 88 62 88 C42 88 32 70 36 56 Z"
+            fill="#0369A1"
+            stroke="#0C4A6E"
+            strokeWidth="1.8"
+          />
+          {/* Fin crests */}
+          <path d="M35 42 L22 30 L38 30 Z" fill="#0EA5E9" stroke="#0C4A6E" strokeWidth="1.2" />
+          <path d="M89 42 L102 30 L86 30 Z" fill="#0EA5E9" stroke="#0C4A6E" strokeWidth="1.2" />
+          {/* Glowing bioluminescent spots */}
+          <circle cx="52" cy="27" r="3.2" fill="#38BDF8" opacity="0.85" />
+          <circle cx="72" cy="28" r="2.6" fill="#38BDF8" opacity="0.8" />
+          <circle cx="62" cy="21" r="2.2" fill="#7DD3FC" opacity="0.9" />
+
+          {/* Brow & intense abyssal eyes */}
+          <path d="M44 50 L58 55 M80 50 L68 55" stroke="#082F49" strokeWidth="3.2" strokeLinecap="round" />
+          <ellipse cx="52" cy="57" rx="5.4" ry="4.4" fill="#082F49" />
+          <ellipse cx="74" cy="57" rx="5.4" ry="4.4" fill="#082F49" />
+          <circle cx="53" cy="57" r="2.5" fill="#22D3EE" />
+          <circle cx="75" cy="57" r="2.5" fill="#22D3EE" />
+          <circle cx="53.6" cy="56.2" r="1" fill="#ECFEFF" />
+          <circle cx="75.6" cy="56.2" r="1" fill="#ECFEFF" />
+
+          {/* Fierce kraken beak mouth */}
+          <path d="M55 70 L63 77 L71 70 L66 66 L60 66 Z" fill="#082F49" stroke="#7DD3FC" strokeWidth="1" />
+          <path d="M58 70 L61 74 L63 70 L66 74 L68 70" stroke="#F8FAFC" strokeWidth="1.4" fill="none" />
+        </g>
+      );
+    }
+
+    if (species === 'wyvern') {
+      return (
+        <g>
+          {/* Obsidian & crimson draconic wings */}
+          <path
+            d="M44 68 L10 34 L18 58 L28 54 L26 70 L40 76 Z"
+            fill="#991B1B"
+            stroke="#450A0A"
+            strokeWidth="1.5"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M78 68 L112 34 L104 58 L94 54 L96 70 L82 76 Z"
+            fill="#991B1B"
+            stroke="#450A0A"
+            strokeWidth="1.5"
+            strokeLinejoin="round"
+          />
+          <path d="M40 66 L16 42 M42 70 L28 60 M82 66 L106 42 M80 70 L94 60" stroke="#F97316" strokeWidth="1.5" opacity="0.85" />
+
+          {/* Spiked magma tail */}
+          <path
+            d="M38 92 C16 94 12 72 24 62"
+            fill="none"
+            stroke="#450A0A"
+            strokeWidth="8"
+            strokeLinecap="round"
+          />
+          <path d="M22 62 L14 52 L28 56 L26 66 Z" fill="#F97316" />
+
+          {/* Armored torso & molten chest core */}
+          <ellipse cx="61" cy="82" rx="23" ry="22" fill="#292524" stroke="#450A0A" strokeWidth="1.5" />
+          <ellipse cx="64" cy="84" rx="13" ry="14" fill="#DC2626" opacity="0.88" />
+          <path d="M56 78 L64 82 L72 78 M55 86 L64 90 L73 86" stroke="#FDE047" strokeWidth="1.8" fill="none" strokeLinecap="round" />
+
+          {/* Talons */}
+          <ellipse cx="47" cy="105" rx="7.5" ry="4.5" fill="#1C1917" />
+          <ellipse cx="75" cy="105" rx="7.5" ry="4.5" fill="#1C1917" />
+          <path d="M41 106 L38 110 M47 107 L46 111 M75 107 L76 111 M81 106 L84 110" stroke="#FDE047" strokeWidth="1.7" strokeLinecap="round" />
+
+          {/* Curved obsidian horns */}
+          <path d="M45 36 L30 14 L52 28 Z" fill="#1C1917" stroke="#F97316" strokeWidth="1.3" strokeLinejoin="round" />
+          <path d="M77 36 L92 14 L70 28 Z" fill="#1C1917" stroke="#F97316" strokeWidth="1.3" strokeLinejoin="round" />
+
+          {/* Dragon snout & fierce fiery eyes */}
+          <ellipse cx="62" cy="48" rx="22" ry="18" fill="#292524" stroke="#450A0A" strokeWidth="1.4" />
+          <rect x="54" y="49" width="32" height="17" rx="7.5" fill="#44403C" stroke="#1C1917" strokeWidth="1.3" />
+          <path d="M46 40 L59 45 M80 40 L67 45" stroke="#DC2626" strokeWidth="3" strokeLinecap="round" />
+
+          <ellipse cx="54" cy="46" rx="4.8" ry="4" fill="#0F172A" />
+          <ellipse cx="74" cy="46" rx="4.8" ry="4" fill="#0F172A" />
+          <circle cx="55" cy="46" r="2.4" fill="#F97316" />
+          <circle cx="75" cy="46" r="2.4" fill="#F97316" />
+          <circle cx="55.4" cy="45.4" r="1.1" fill="#FEF08A" />
+          <circle cx="75.4" cy="45.4" r="1.1" fill="#FEF08A" />
+
+          {/* Fangs & glowing embers */}
+          <circle cx="80" cy="54" r="1.8" fill="#F97316" />
+          <path d="M58 60 H84" stroke="#1C1917" strokeWidth="2.2" strokeLinecap="round" />
+          <path d="M61 60 L63.5 66 L66 60 Z M71 60 L73.5 66 L76 60 Z M79 60 L81 65 L83 60 Z" fill="#FEF9C3" />
+        </g>
+      );
+    }
+
     const furMain = species === 'monster' ? '#5B21B6' : '#475569';
     const furDark = species === 'monster' ? '#3B0764' : '#1E293B';
     const furBelly = species === 'monster' ? '#DDD6FE' : '#CBD5E1';

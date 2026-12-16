@@ -126,10 +126,13 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
     await copyTextToClipboard(value);
   };
 
-  const canCopy = Boolean(getCopyContent());
+  const isStickerMessage = Boolean(message.text && parsePetSticker(message.text));
+
+  const canCopy = !isStickerMessage && Boolean(getCopyContent());
 
   const canEdit = Boolean(
-    isOwn &&
+    !isStickerMessage &&
+      isOwn &&
       onEdit &&
       !message.isDeleted &&
       message.type === 'text'

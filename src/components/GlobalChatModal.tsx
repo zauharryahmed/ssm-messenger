@@ -275,7 +275,7 @@ export const GlobalChatModal: React.FC<GlobalChatModalProps> = ({
   return (
     <div
       className={`fixed inset-0 z-50 flex justify-center p-2.5 sm:p-4 transition-all ${
-        isInputFocused ? 'items-start pt-6' : 'items-center'
+        isInputFocused ? 'items-start pt-10' : 'items-center'
       }`}
       role="dialog"
       aria-modal="true"
@@ -288,7 +288,7 @@ export const GlobalChatModal: React.FC<GlobalChatModalProps> = ({
 
       <div
         className={`relative z-10 w-full max-w-lg bg-white rounded-2xl shadow-2xl flex flex-col overflow-hidden border border-[#E2E6E9] transition-all ${
-          isInputFocused ? 'h-[52vh] min-h-[270px]' : 'h-[82vh] max-h-[680px]'
+          isInputFocused ? 'h-[56vh] min-h-[280px]' : 'h-[82vh] max-h-[680px]'
         }`}
       >
         {/* Header */}

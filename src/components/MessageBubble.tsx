@@ -45,7 +45,7 @@ function parsePetSticker(text?: string | null): {
   accessory: PetAccessoryId | null;
 } | null {
   if (!text) return null;
-  const match = text.match(/^\[\[PET_STICKER:(happy|sad|explorer|chill):([a-z]+):(\d+)(?::([a-z0-9_]+))?\]\]$/i);
+  const match = text.match(/\[\[PET_STICKER:(happy|sad|explorer|chill):([a-z]+):(\d+)(?::([a-z0-9_]+))?\]\]/i);
   if (!match) return null;
   const mood = match[1].toLowerCase() as 'happy' | 'sad' | 'explorer' | 'chill';
   const species = match[2].toLowerCase() as PetSpecies;

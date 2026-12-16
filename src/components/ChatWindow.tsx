@@ -534,7 +534,8 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
     setReplyTo(null);
 
     const accPart = activePetAccessory || 'none';
-    const stickerToken = `[[PET_STICKER:${mood}:${activePetSpecies}:${activePetLevel}:${accPart}]]`;
+    const moodLabel = petStickerPresets.find((p) => p.id === mood)?.label || mood;
+    const stickerToken = `🐾 [${moodLabel}] [[PET_STICKER:${mood}:${activePetSpecies}:${activePetLevel}:${accPart}]]`;
 
     try {
       await sendChatMessage({

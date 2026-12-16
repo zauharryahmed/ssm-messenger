@@ -11,9 +11,6 @@ import {
   LayoutGrid,
   Lock,
   RotateCcw,
-  SkipForward,
-  Trophy,
-  User,
   Users,
   Volume2,
   VolumeX,
@@ -70,273 +67,6 @@ import {
 import { Avatar } from './Avatar';
 import { SnakesAndLaddersArena } from './SnakesAndLaddersArena';
 import { useTranslation } from '../i18n/LanguageContext';
-
-type GoStone = 'B' | 'W';
-type GoBoardSize = 9 | 13 | 19;
-type GoGameMode = 'bot' | 'local';
-type GoCell = GoStone | null;
-
-function createEmptyGoBoard(size: GoBoardSize): GoCell[][] {
-  return Array.from({ length: size }, () => Array<GoCell>(size).fill(null));
-}
-
-function cloneGoBoard(board: GoCell[][]): GoCell[][] {
-  return board.map((row) => [...row]);
-}
-
-function serializeGoBoard(board: GoCell[][]): string {
-  return board.map((row) => row.map((c) => c ?? '.').join('')).join('|');
-}
-
-function getGoNeighbors(r: number, c: number, size: GoBoardSize): Array<[number, number]> {
-  const res: Array<[number, number]> = [];
-  if (r > 0) res.push([r - 1, c]);
-  if (r < size - 1) res.push([r + 1, c]);
-  if (c > 0) res.push([r, c - 1]);
-  if (c < size - 1) res.push([r, c + 1]);
-  return res;
-}
-
-function getGoGroupAndLiberties(
-  board: GoCell[][],
-  startR: number,
-  startC: number
-): { group: Array<[number, number]>; liberties: Set<string> } {
-  const size = board.length as GoBoardSize;
-  const color = board[startR][startC];
-  if (!color) return { group: [], liberties: new Set() };
-
-  const visited = new Set<string>();
-  const liberties = new Set<string>();
-  const group: Array<[number, number]> = [];
-  const stack: Array<[number, number]> = [[startR, startC]];
-
-  while (stack.length > 0) {
-    const [r, c] = stack.pop()!;
-    const key = `${r},${c}`;
-    if (visited.has(key)) continue;
-    visited.add(key);
-    group.push([r, c]);
-
-    for (const [nr, nc] of getGoNeighbors(r, c, size)) {
-      const adj = board[nr][nc];
-      if (adj === null) {
-        liberties.add(`${nr},${nc}`);
-      } else if (adj === color && !visited.has(`${nr},${nc}`)) {
-        stack.push([nr, nc]);
-      }
-    }
-  }
-
-  return { group, liberties };
-}
-
-function evaluateGoMove(
-  board: GoCell[][],
-  r: number,
-  c: number,
-  color: GoStone,
-  previousBoardKey: string | null
-): { valid: boolean; nextBoard?: GoCell[][]; capturedCount: number; nextKey?: string } {
-  const size = board.length as GoBoardSize;
-  if (r < 0 || r >= size || c < 0 || c >= size || board[r][c] !== null) {
-    return { valid: false, capturedCount: 0 };
-  }
-
-  const nextBoard = cloneGoBoard(board);
-  nextBoard[r][c] = color;
-
-  const opponent: GoStone = color === 'B' ? 'W' : 'B';
-  let capturedCount = 0;
-
-  const directions: Array<[number, number]> = [
-    [-1, 0],
-    [1, 0],
-    [0, -1],
-    [0, 1],
-    [-1, -1],
-    [-1, 1],
-    [1, -1],
-    [1, 1],
-  ];
-
-  for (const [dr, dc] of directions) {
-    const midR = r + dr;
-    const midC = c + dc;
-    const endR = r + dr * 2;
-    const endC = c + dc * 2;
-
-    if (
-      midR >= 0 &&
-      midR < size &&
-      midC >= 0 &&
-      midC < size &&
-      endR >= 0 &&
-      endR < size &&
-      endC >= 0 &&
-      endC < size
-    ) {
-      if (nextBoard[midR][midC] === opponent && nextBoard[endR][endC] === color) {
-        nextBoard[midR][midC] = color;
-        capturedCount += 1;
-      }
-    }
-  }
-
-  const nextKey = serializeGoBoard(nextBoard);
-  if (previousBoardKey && nextKey === previousBoardKey) {
-    return { valid: false, capturedCount: 0 };
-  }
-
-  return { valid: true, nextBoard, capturedCount, nextKey };
-}
-
-  const ownGroup = getGoGroupAndLiberties(nextBoard, r, c);
-  if (ownGroup.liberties.size === 0 && capturedCount === 0) {
-    return { valid: false, capturedCount: 0 };
-  }
-
-  const nextKey = serializeGoBoard(nextBoard);
-  if (previousBoardKey && nextKey === previousBoardKey) {
-    return { valid: false, capturedCount: 0 };
-  }
-
-  return { valid: true, nextBoard, capturedCount, nextKey };
-}
-
-function getGoStarPoints(size: GoBoardSize): Array<[number, number]> {
-  if (size === 9) {
-    return [
-      [2, 2],
-      [2, 6],
-      [4, 4],
-      [6, 2],
-      [6, 6],
-    ];
-  }
-  if (size === 13) {
-    return [
-      [3, 3],
-      [3, 9],
-      [6, 6],
-      [9, 3],
-      [9, 9],
-    ];
-  }
-  return [
-    [3, 3],
-    [3, 9],
-    [3, 15],
-    [9, 3],
-    [9, 9],
-    [9, 15],
-    [15, 3],
-    [15, 9],
-    [15, 15],
-  ];
-}
-
-function computeGoTerritoryScore(
-  board: GoCell[][],
-  blackCaptures: number,
-  whiteCaptures: number
-): { blackScore: number; whiteScore: number; komi: number } {
-  const size = board.length as GoBoardSize;
-  const komi = 5.5;
-  const visited = new Set<string>();
-  let blackTerritory = 0;
-  let whiteTerritory = 0;
-
-  for (let r = 0; r < size; r++) {
-    for (let c = 0; c < size; c++) {
-      const key = `${r},${c}`;
-      if (board[r][c] !== null || visited.has(key)) continue;
-
-      const region: Array<[number, number]> = [];
-      const borders = new Set<GoStone>();
-      const stack: Array<[number, number]> = [[r, c]];
-      visited.add(key);
-
-      while (stack.length > 0) {
-        const [cr, cc] = stack.pop()!;
-        region.push([cr, cc]);
-
-        for (const [nr, nc] of getGoNeighbors(cr, cc, size)) {
-          const cell = board[nr][nc];
-          if (cell === null) {
-            const nKey = `${nr},${nc}`;
-            if (!visited.has(nKey)) {
-              visited.add(nKey);
-              stack.push([nr, nc]);
-            }
-          } else {
-            borders.add(cell);
-          }
-        }
-      }
-
-      if (borders.size === 1) {
-        const owner = Array.from(borders)[0];
-        if (owner === 'B') blackTerritory += region.length;
-        if (owner === 'W') whiteTerritory += region.length;
-      }
-    }
-  }
-
-  return {
-    blackScore: blackTerritory + blackCaptures,
-    whiteScore: whiteTerritory + whiteCaptures + komi,
-    komi,
-  };
-}
-
-function pickGoBotMove(
-  board: GoCell[][],
-  botColor: GoStone,
-  previousBoardKey: string | null
-): [number, number] | null {
-  const size = board.length as GoBoardSize;
-  const opponent: GoStone = botColor === 'B' ? 'W' : 'B';
-  const candidates: Array<{ r: number; c: number; score: number }> = [];
-
-  for (let r = 0; r < size; r++) {
-    for (let c = 0; c < size; c++) {
-      if (board[r][c] !== null) continue;
-      const evalRes = evaluateGoMove(board, r, c, botColor, previousBoardKey);
-      if (!evalRes.valid || !evalRes.nextBoard) continue;
-
-      let score = evalRes.capturedCount * 35;
-      const center = (size - 1) / 2;
-      const distCenter = Math.abs(r - center) + Math.abs(c - center);
-      score += Math.max(0, size - distCenter) * 1.2;
-
-      for (const [nr, nc] of getGoNeighbors(r, c, size)) {
-        if (evalRes.nextBoard[nr][nc] === botColor) {
-          score += 3;
-        } else if (evalRes.nextBoard[nr][nc] === opponent) {
-          const oppInfo = getGoGroupAndLiberties(evalRes.nextBoard, nr, nc);
-          if (oppInfo.liberties.size === 1) {
-            score += 12;
-          }
-        }
-      }
-
-      const ownInfo = getGoGroupAndLiberties(evalRes.nextBoard, r, c);
-      if (ownInfo.liberties.size === 1 && evalRes.capturedCount === 0) {
-        score -= 20;
-      }
-
-      score += Math.random() * 4;
-      candidates.push({ r, c, score });
-    }
-  }
-
-  if (candidates.length === 0) return null;
-  candidates.sort((a, b) => b.score - a.score);
-  const topSlice = candidates.slice(0, Math.min(3, candidates.length));
-  const chosen = topSlice[Math.floor(Math.random() * topSlice.length)];
-  return [chosen.r, chosen.c];
-}
 
 interface GameHubModalProps {
   isOpen: boolean;
@@ -404,11 +134,8 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
   onClose,
   onClearFinishedGame,
 }) => {
-  const { t, language } = useTranslation();
-  const isEn = language === 'en';
-  const [selectedGame, setSelectedGame] = useState<
-    'snakesladders' | 'tictactoe' | 'memory' | 'go' | null
-  >(null);
+  const { t } = useTranslation();
+  const [selectedGame, setSelectedGame] = useState<'snakesladders' | 'tictactoe' | 'memory' | null>(null);
 
   // Solo Bot State (Tic-Tac-Toe)
   const [soloActive, setSoloActive] = useState(false);
@@ -420,20 +147,6 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
 
   // Solo Bot State (Snakes & Ladders 100 Kotak)
   const [snakesSoloActive, setSnakesSoloActive] = useState(false);
-
-  // Go / Weiqi Arena State (Vector Board & Bowls)
-  const [goActive, setGoActive] = useState(false);
-  const [goBoardSize, setGoBoardSize] = useState<GoBoardSize>(9);
-  const [goMode, setGoMode] = useState<GoGameMode>('bot');
-  const [goBoard, setGoBoard] = useState<GoCell[][]>(() => createEmptyGoBoard(9));
-  const [goTurn, setGoTurn] = useState<GoStone>('B');
-  const [goBlackCaptures, setGoBlackCaptures] = useState(0);
-  const [goWhiteCaptures, setGoWhiteCaptures] = useState(0);
-  const [goPasses, setGoPasses] = useState(0);
-  const [goLastMove, setGoLastMove] = useState<[number, number] | null>(null);
-  const [goPrevKey, setGoPrevKey] = useState<string | null>(null);
-  const [goStatusMsg, setGoStatusMsg] = useState<string | null>(null);
-  const [goGameOver, setGoGameOver] = useState(false);
 
   // Memory Pairing (Tebak Gambar) Solo State
   const [memoryActive, setMemoryActive] = useState(false);
@@ -486,11 +199,6 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
         ? evaluateTicTacToe(activeGame.board ?? EMPTY_TICTACTOE_BOARD)
         : { winner: null, line: null },
     [activeGame]
-  );
-
-  const goScoreSummary = useMemo(
-    () => computeGoTerritoryScore(goBoard, goBlackCaptures, goWhiteCaptures),
-    [goBoard, goBlackCaptures, goWhiteCaptures]
   );
 
   const friendPinsKey = useMemo(() => {
@@ -672,7 +380,6 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
       setSelectedGame(null);
       setSoloActive(false);
       setSnakesSoloActive(false);
-      setGoActive(false);
       setMemoryActive(false);
       setIsCheckingMismatch(false);
       stopGameBgm();
@@ -684,7 +391,6 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     isOpen &&
     (soloActive ||
       snakesSoloActive ||
-      goActive ||
       memoryActive ||
       Boolean(
         activeGame &&
@@ -722,7 +428,6 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
       setMemoryActive(false);
       setSoloActive(false);
       setSnakesSoloActive(false);
-      setGoActive(false);
       setIsCheckingMismatch(false);
     }
   }, [activeGame]);
@@ -734,62 +439,6 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
       stopGameBgm();
     };
   }, []);
-
-  // Go Bot turn (White) when active
-  useEffect(() => {
-    if (!isOpen || !goActive || goGameOver || goMode !== 'bot' || goTurn !== 'W') return;
-
-    const timerId = window.setTimeout(() => {
-      const botMove = pickGoBotMove(goBoard, 'W', goPrevKey);
-      if (botMove) {
-        const [br, bc] = botMove;
-        const prevKey = serializeGoBoard(goBoard);
-        const evalRes = evaluateGoMove(goBoard, br, bc, 'W', goPrevKey);
-        if (evalRes.valid && evalRes.nextBoard && evalRes.nextKey) {
-          setGoBoard(evalRes.nextBoard);
-          setGoWhiteCaptures((prev) => prev + evalRes.capturedCount);
-          setGoPrevKey(prevKey);
-          setGoLastMove([br, bc]);
-          setGoPasses(0);
-          setGoTurn('B');
-          setGoStatusMsg(
-            evalRes.capturedCount > 0
-              ? isEn
-                ? `White captured ${evalRes.capturedCount} stone(s)!`
-                : `Putih menangkap ${evalRes.capturedCount} bidak!`
-              : null
-          );
-          if (isSoundEnabled) playGameTone('moveO');
-          return;
-        }
-      }
-
-      const nextPasses = goPasses + 1;
-      setGoPasses(nextPasses);
-      setGoPrevKey(null);
-      if (nextPasses >= 2) {
-        setGoGameOver(true);
-        setGoStatusMsg(isEn ? 'White passed. Game ended!' : 'Putih pass. Permainan selesai!');
-        if (isSoundEnabled) playGameTone('win');
-      } else {
-        setGoTurn('B');
-        setGoStatusMsg(isEn ? 'White passed its turn.' : 'Putih melewatkan giliran.');
-      }
-    }, 360);
-
-    return () => window.clearTimeout(timerId);
-  }, [
-    isOpen,
-    goActive,
-    goGameOver,
-    goMode,
-    goTurn,
-    goBoard,
-    goPrevKey,
-    goPasses,
-    isEn,
-    isSoundEnabled,
-  ]);
 
   // Tic-Tac-Toe Bot turn timer (~400ms delay)
   useEffect(() => {
@@ -815,7 +464,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     return () => window.clearTimeout(timerId);
   }, [isOpen, soloActive, activeGame, soloTurn, soloBoard, botDifficulty, soloEvaluation.winner, isSoundEnabled]);
 
-  // Solo Tic-Tac-Toe match end sound & score update
+  // Solo Tic-Tac-Toe match end sound & score update (tanpa hadiah koin)
   useEffect(() => {
     if (!soloActive || !soloEvaluation.winner) {
       soloLastScoredRef.current = null;
@@ -838,7 +487,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     }
   }, [soloActive, soloBoard, soloEvaluation.winner, isSoundEnabled]);
 
-  // Multiplayer Tic-Tac-Toe opponent move SFX & match end fanfare
+  // Multiplayer Tic-Tac-Toe opponent move SFX & match end fanfare (tanpa hadiah koin)
   useEffect(() => {
     if (!activeGame || activeGame.gameType !== 'tictactoe') {
       lastMultiWinnerRef.current = null;
@@ -893,101 +542,6 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
 
   if (!isOpen) return null;
 
-  const resetGoMatch = (
-    nextSize: GoBoardSize = goBoardSize,
-    nextMode: GoGameMode = goMode
-  ) => {
-    setGoBoardSize(nextSize);
-    setGoMode(nextMode);
-    setGoBoard(createEmptyGoBoard(nextSize));
-    setGoTurn('B');
-    setGoBlackCaptures(0);
-    setGoWhiteCaptures(0);
-    setGoPasses(0);
-    setGoLastMove(null);
-    setGoPrevKey(null);
-    setGoStatusMsg(null);
-    setGoGameOver(false);
-  };
-
-  const startGoGame = (
-    nextSize: GoBoardSize = goBoardSize,
-    nextMode: GoGameMode = goMode
-  ) => {
-    unlockGameAudio();
-    resetGoMatch(nextSize, nextMode);
-    setGoActive(true);
-    setSoloActive(false);
-    setSnakesSoloActive(false);
-    setMemoryActive(false);
-    setLobbyError(null);
-    if (isSoundEnabled) {
-      startGameBgm();
-    }
-  };
-
-  const handleGoCellTap = (r: number, c: number) => {
-    if (!goActive || goGameOver) return;
-    if (goMode === 'bot' && goTurn === 'W') return;
-
-    const prevKey = serializeGoBoard(goBoard);
-    const evalRes = evaluateGoMove(goBoard, r, c, goTurn, goPrevKey);
-    if (!evalRes.valid || !evalRes.nextBoard || !evalRes.nextKey) {
-      setGoStatusMsg(
-        isEn
-          ? 'Invalid move (occupied, suicide, or Ko).'
-          : 'Langkah tidak valid (terisi, bunuh diri, atau Ko).'
-      );
-      return;
-    }
-
-    unlockGameAudio();
-    setGoBoard(evalRes.nextBoard);
-    if (goTurn === 'B') {
-      setGoBlackCaptures((prev) => prev + evalRes.capturedCount);
-    } else {
-      setGoWhiteCaptures((prev) => prev + evalRes.capturedCount);
-    }
-    setGoPrevKey(prevKey);
-    setGoLastMove([r, c]);
-    setGoPasses(0);
-    setGoTurn(goTurn === 'B' ? 'W' : 'B');
-    setGoStatusMsg(
-      evalRes.capturedCount > 0
-        ? isEn
-          ? `${goTurn === 'B' ? 'Black' : 'White'} captured ${evalRes.capturedCount} stone(s)!`
-          : `${goTurn === 'B' ? 'Hitam' : 'Putih'} menangkap ${evalRes.capturedCount} bidak!`
-        : null
-    );
-    if (isSoundEnabled) {
-      playGameTone(goTurn === 'B' ? 'moveX' : 'moveO');
-    }
-  };
-
-  const handleGoPass = () => {
-    if (!goActive || goGameOver) return;
-    if (goMode === 'bot' && goTurn === 'W') return;
-
-    const nextPasses = goPasses + 1;
-    setGoPasses(nextPasses);
-    setGoPrevKey(null);
-    if (nextPasses >= 2) {
-      setGoGameOver(true);
-      setGoStatusMsg(
-        isEn ? 'Both players passed. Game ended!' : 'Kedua pemain pass. Permainan selesai!'
-      );
-      if (isSoundEnabled) playGameTone('win');
-      return;
-    }
-
-    setGoStatusMsg(
-      isEn
-        ? `${goTurn === 'B' ? 'Black' : 'White'} passed.`
-        : `${goTurn === 'B' ? 'Hitam' : 'Putih'} memilih pass.`
-    );
-    setGoTurn(goTurn === 'B' ? 'W' : 'B');
-  };
-
   const startSoloGame = () => {
     unlockGameAudio();
     setSoloBoard([...EMPTY_TICTACTOE_BOARD]);
@@ -995,7 +549,6 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     soloLastScoredRef.current = null;
     setSoloActive(true);
     setSnakesSoloActive(false);
-    setGoActive(false);
     setMemoryActive(false);
     setLobbyError(null);
     if (isSoundEnabled) {
@@ -1050,7 +603,6 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     unlockGameAudio();
     setSnakesSoloActive(true);
     setSoloActive(false);
-    setGoActive(false);
     setMemoryActive(false);
     setLobbyError(null);
     if (isSoundEnabled) {
@@ -1118,7 +670,6 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     setMemoryActive(true);
     setSoloActive(false);
     setSnakesSoloActive(false);
-    setGoActive(false);
     setLobbyError(null);
     if (isSoundEnabled) {
       startGameBgm();
@@ -1182,6 +733,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
       return;
     }
 
+    // Mismatch case
     const nextWrong = wrongCount + 1;
     setMemoryCards(revealedCards);
     setFlippedIndices([firstIdx, index]);
@@ -1372,262 +924,6 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
     } finally {
       setSubmittingMove(false);
     }
-  };
-
-  const renderGoArena = () => {
-    const starPoints = getGoStarPoints(goBoardSize);
-    const svgSize = 420;
-    const pad = 28;
-    const step = (svgSize - pad * 2) / (goBoardSize - 1);
-    const stoneRadius = Math.min(16, Math.max(5.5, step * 0.44));
-
-    return (
-      <div className="p-4 space-y-3 max-h-[82vh] overflow-y-auto ssm-scroll">
-        <div className="flex flex-wrap items-center justify-between gap-2 bg-[#F8FAFB] border border-[#E6ECE9] rounded-xl px-3 py-2">
-          <button
-            type="button"
-            onClick={() => setGoActive(false)}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#54656F] hover:text-[#111B21] cursor-pointer whitespace-nowrap min-h-[34px]"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>{t.lobbyTitle}</span>
-          </button>
-
-          <div className="inline-flex rounded-xl bg-white p-0.5 border border-black/10">
-            {([9, 13, 19] as const).map((sz) => (
-              <button
-                key={sz}
-                type="button"
-                onClick={() => resetGoMatch(sz, goMode)}
-                className={`px-2 py-1 rounded-lg text-[11px] font-bold tabular-nums transition-colors cursor-pointer ${
-                  goBoardSize === sz
-                    ? 'bg-[#008069] text-white'
-                    : 'text-[#54656F] hover:text-[#111B21]'
-                }`}
-              >
-                {sz}x{sz}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Vector Wooden Bowls */}
-        <div className="grid grid-cols-2 gap-2.5">
-          <div
-            className={`rounded-xl border px-3 py-2 flex items-center gap-2.5 transition-colors ${
-              !goGameOver && goTurn === 'B'
-                ? 'bg-amber-50/90 border-[#008069] ring-1 ring-[#008069]/30'
-                : 'bg-[#F8FAFB] border-[#E6ECE9]'
-            }`}
-          >
-            <svg width="38" height="30" viewBox="0 0 48 38" className="shrink-0" aria-hidden="true">
-              <ellipse cx="24" cy="11" rx="20" ry="7" fill="#5C3A18" />
-              <path d="M4 11 C4 29, 44 29, 44 11 Z" fill="#A97138" />
-              <ellipse cx="24" cy="11" rx="16" ry="4.5" fill="#2A1A0A" />
-              <circle cx="19" cy="10.5" r="3.4" fill="#18181B" />
-              <circle cx="25" cy="11" r="3.4" fill="#27272A" />
-              <circle cx="30" cy="10.5" r="3.4" fill="#18181B" />
-            </svg>
-            <div className="min-w-0">
-              <p className="text-xs font-bold text-[#111B21] truncate">
-                {isEn ? 'Black' : 'Hitam'}
-              </p>
-              <p className="text-[11px] text-[#54656F] tabular-nums">
-                {isEn ? 'Captures' : 'Tangkap'}: <strong>{goBlackCaptures}</strong>
-              </p>
-            </div>
-          </div>
-
-          <div
-            className={`rounded-xl border px-3 py-2 flex items-center gap-2.5 transition-colors ${
-              !goGameOver && goTurn === 'W'
-                ? 'bg-amber-50/90 border-[#008069] ring-1 ring-[#008069]/30'
-                : 'bg-[#F8FAFB] border-[#E6ECE9]'
-            }`}
-          >
-            <svg width="38" height="30" viewBox="0 0 48 38" className="shrink-0" aria-hidden="true">
-              <ellipse cx="24" cy="11" rx="20" ry="7" fill="#5C3A18" />
-              <path d="M4 11 C4 29, 44 29, 44 11 Z" fill="#A97138" />
-              <ellipse cx="24" cy="11" rx="16" ry="4.5" fill="#2A1A0A" />
-              <circle cx="19" cy="10.5" r="3.4" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="0.8" />
-              <circle cx="25" cy="11" r="3.4" fill="#FFFFFF" stroke="#CBD5E1" strokeWidth="0.8" />
-              <circle cx="30" cy="10.5" r="3.4" fill="#F1F5F9" stroke="#CBD5E1" strokeWidth="0.8" />
-            </svg>
-            <div className="min-w-0">
-              <p className="text-xs font-bold text-[#111B21] truncate">
-                {isEn ? 'White' : 'Putih'} {goMode === 'bot' ? '(Bot)' : ''}
-              </p>
-              <p className="text-[11px] text-[#54656F] tabular-nums">
-                {isEn ? 'Captures' : 'Tangkap'}: <strong>{goWhiteCaptures}</strong>
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Vector Go Board */}
-        <div className="rounded-2xl bg-[#D8A866] p-2 shadow-inner border border-[#9E6B32]">
-          <svg
-            viewBox={`0 0 ${svgSize} ${svgSize}`}
-            className="w-full h-auto rounded-xl block select-none touch-manipulation"
-            role="img"
-            aria-label={isEn ? 'Go board' : 'Papan permainan Go'}
-          >
-            <defs>
-              <linearGradient id="goHubWoodGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="#E6BC7A" />
-                <stop offset="55%" stopColor="#D59F58" />
-                <stop offset="100%" stopColor="#C18740" />
-              </linearGradient>
-              <radialGradient id="goHubBlackStone" cx="35%" cy="30%" r="65%">
-                <stop offset="0%" stopColor="#52525B" />
-                <stop offset="55%" stopColor="#18181B" />
-                <stop offset="100%" stopColor="#09090B" />
-              </radialGradient>
-              <radialGradient id="goHubWhiteStone" cx="35%" cy="30%" r="65%">
-                <stop offset="0%" stopColor="#FFFFFF" />
-                <stop offset="75%" stopColor="#F1F5F9" />
-                <stop offset="100%" stopColor="#CBD5E1" />
-              </radialGradient>
-            </defs>
-
-            <rect x="0" y="0" width={svgSize} height={svgSize} rx="12" fill="url(#goHubWoodGrad)" />
-
-            {Array.from({ length: goBoardSize }).map((_, idx) => {
-              const pos = pad + idx * step;
-              const endPos = pad + (goBoardSize - 1) * step;
-              return (
-                <g key={`go-grid-${idx}`} stroke="#5A3814" strokeWidth={goBoardSize === 19 ? 1 : 1.35}>
-                  <line x1={pad} y1={pos} x2={endPos} y2={pos} />
-                  <line x1={pos} y1={pad} x2={pos} y2={endPos} />
-                </g>
-              );
-            })}
-
-            {starPoints.map(([sr, sc]) => (
-              <circle
-                key={`go-star-${sr}-${sc}`}
-                cx={pad + sc * step}
-                cy={pad + sr * step}
-                r={goBoardSize === 19 ? 2.8 : 3.6}
-                fill="#5A3814"
-              />
-            ))}
-
-            {goBoard.map((row, r) =>
-              row.map((cell, c) => {
-                const cx = pad + c * step;
-                const cy = pad + r * step;
-                const isLast = goLastMove?.[0] === r && goLastMove?.[1] === c;
-                const canTap = !goGameOver && !(goMode === 'bot' && goTurn === 'W') && cell === null;
-
-                return (
-                  <g
-                    key={`go-cell-${r}-${c}`}
-                    onClick={() => canTap && handleGoCellTap(r, c)}
-                    className={canTap ? 'cursor-pointer' : ''}
-                  >
-                    <circle cx={cx} cy={cy} r={Math.max(6, step * 0.48)} fill="transparent" />
-                    {cell === 'B' && (
-                      <g>
-                        <circle cx={cx + 0.8} cy={cy + 1.4} r={stoneRadius} fill="rgba(0,0,0,0.28)" />
-                        <circle cx={cx} cy={cy} r={stoneRadius} fill="url(#goHubBlackStone)" />
-                        {isLast && (
-                          <circle cx={cx} cy={cy} r={Math.max(2, stoneRadius * 0.28)} fill="#FBBF24" />
-                        )}
-                      </g>
-                    )}
-                    {cell === 'W' && (
-                      <g>
-                        <circle cx={cx + 0.8} cy={cy + 1.4} r={stoneRadius} fill="rgba(0,0,0,0.24)" />
-                        <circle
-                          cx={cx}
-                          cy={cy}
-                          r={stoneRadius}
-                          fill="url(#goHubWhiteStone)"
-                          stroke="#94A3B8"
-                          strokeWidth="0.7"
-                        />
-                        {isLast && (
-                          <circle cx={cx} cy={cy} r={Math.max(2, stoneRadius * 0.28)} fill="#008069" />
-                        )}
-                      </g>
-                    )}
-                  </g>
-                );
-              })
-            )}
-          </svg>
-        </div>
-
-        {goGameOver ? (
-          <div className="rounded-xl bg-[#E7F8F2] border border-[#008069]/30 px-3.5 py-2.5 flex items-center gap-2">
-            <Trophy className="w-4 h-4 text-[#008069] shrink-0" />
-            <div className="text-xs text-[#111B21] min-w-0">
-              <p className="font-bold truncate">
-                {goScoreSummary.blackScore > goScoreSummary.whiteScore
-                  ? isEn
-                    ? 'Black Wins!'
-                    : 'Hitam Menang!'
-                  : goScoreSummary.whiteScore > goScoreSummary.blackScore
-                    ? isEn
-                      ? 'White Wins!'
-                      : 'Putih Menang!'
-                    : isEn
-                      ? 'Draw!'
-                      : 'Seri!'}
-              </p>
-              <p className="text-[11px] text-[#3B4A54] tabular-nums">
-                {isEn ? 'Black' : 'Hitam'} {goScoreSummary.blackScore} ·{' '}
-                {isEn ? 'White' : 'Putih'} {goScoreSummary.whiteScore} (Komi {goScoreSummary.komi})
-              </p>
-            </div>
-          </div>
-        ) : (
-          <div className="px-1 flex items-center justify-between gap-2 text-xs text-[#3B4A54]">
-            <span className="font-semibold">
-              {isEn ? 'Turn' : 'Giliran'}:{' '}
-              <strong className="text-[#008069]">
-                {goTurn === 'B'
-                  ? isEn
-                    ? 'Black'
-                    : 'Hitam'
-                  : isEn
-                    ? goMode === 'bot'
-                      ? 'White (Bot...)'
-                      : 'White'
-                    : goMode === 'bot'
-                      ? 'Putih (Bot...)'
-                      : 'Putih'}
-              </strong>
-            </span>
-            <span className="text-[11px] text-[#54656F] truncate">
-              {goStatusMsg ||
-                (isEn ? 'Tap intersection to place stone' : 'Ketuk titik garis untuk menaruh bidak')}
-            </span>
-          </div>
-        )}
-
-        <div className="flex items-center gap-2 pt-0.5">
-          <button
-            type="button"
-            onClick={handleGoPass}
-            disabled={goGameOver || (goMode === 'bot' && goTurn === 'W')}
-            className="flex-1 min-h-[40px] px-3 py-2 rounded-xl border border-[#D1D7DB] bg-white hover:bg-[#F0F2F5] disabled:opacity-50 text-xs font-bold text-[#111B21] flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:cursor-not-allowed"
-          >
-            <SkipForward className="w-3.5 h-3.5 text-[#008069]" />
-            <span>Pass</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => resetGoMatch(goBoardSize, goMode)}
-            className="flex-1 min-h-[40px] px-3 py-2 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>{isEn ? 'New Game' : 'Mulai Ulang'}</span>
-          </button>
-        </div>
-      </div>
-    );
   };
 
   const renderMultiplayerArena = (game: GameInvite) => {
@@ -2246,82 +1542,9 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
               ? t.tabSnakesLadders
               : selectedGame === 'tictactoe'
                 ? t.tabTicTacToe
-                : selectedGame === 'go'
-                  ? 'Go / Weiqi'
-                  : t.tabMemory}
+                : t.tabMemory}
           </span>
         </div>
-
-        {selectedGame === 'go' && (
-          <section className="rounded-2xl border border-[#E6ECE9] bg-[#F8FAFB] p-4 space-y-3.5">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-amber-600/15 text-amber-800 flex items-center justify-center shrink-0">
-                <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-                  <circle cx="9" cy="11" r="5" fill="#18181B" />
-                  <circle cx="15" cy="13" r="5" fill="#FFFFFF" stroke="#475569" strokeWidth="1.4" />
-                </svg>
-              </div>
-              <div className="min-w-0">
-                <h4 className="font-display text-sm font-bold text-[#111B21]">
-                  {isEn ? 'Go / Weiqi Territory' : 'Go / Weiqi Wilayah'}
-                </h4>
-                <p className="text-xs text-[#54656F]">
-                  {isEn
-                    ? 'Surround territory & capture opponent stones.'
-                    : 'Kelilingi wilayah & tangkap bidak lawan.'}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="inline-flex rounded-xl bg-white p-0.5 border border-black/10">
-                <button
-                  type="button"
-                  onClick={() => setGoMode('bot')}
-                  className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 cursor-pointer ${
-                    goMode === 'bot' ? 'bg-[#008069] text-white' : 'text-[#54656F]'
-                  }`}
-                >
-                  <Bot className="w-3.5 h-3.5" />
-                  <span>{isEn ? 'vs Bot' : 'Lawan Bot'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setGoMode('local')}
-                  className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 cursor-pointer ${
-                    goMode === 'local' ? 'bg-[#008069] text-white' : 'text-[#54656F]'
-                  }`}
-                >
-                  <User className="w-3.5 h-3.5" />
-                  <span>{isEn ? '2 Players' : '2 Pemain'}</span>
-                </button>
-              </div>
-
-              <div className="inline-flex rounded-xl bg-white p-0.5 border border-black/10">
-                {([9, 13, 19] as const).map((sz) => (
-                  <button
-                    key={sz}
-                    type="button"
-                    onClick={() => setGoBoardSize(sz)}
-                    className={`px-2 py-1.5 rounded-lg text-xs font-bold tabular-nums cursor-pointer ${
-                      goBoardSize === sz ? 'bg-[#008069] text-white' : 'text-[#54656F]'
-                    }`}
-                  >
-                    {sz}x{sz}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => startGoGame(goBoardSize, goMode)}
-              className="w-full py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap min-h-[42px]"
-            >
-              {t.gameStartPlayBtn}
-            </button>
-          </section>
-        )}
 
         {selectedGame === 'snakesladders' && (
           <div className="space-y-4">
@@ -2632,7 +1855,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
           <div className="space-y-3">
             <p className="text-xs text-[#54656F] text-center">{t.gameChooseHint}</p>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
               {/* Game Icon 1: Snakes & Ladders */}
               <button
                 type="button"
@@ -2715,28 +1938,6 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                   </p>
                 </div>
               </button>
-
-              {/* Game Icon 4: Go / Weiqi (Vector Board) */}
-              <button
-                type="button"
-                onClick={() => setSelectedGame('go')}
-                className="group rounded-2xl border border-[#E6ECE9] bg-[#F8FAFB] hover:bg-[#F4FBF7] hover:border-[#008069]/40 active:scale-[0.97] p-3 flex flex-col items-center justify-center gap-2 min-h-[118px] transition-all cursor-pointer"
-              >
-                <div className="w-12 h-12 rounded-2xl bg-amber-600/15 text-amber-800 group-hover:bg-amber-700 group-hover:text-white flex items-center justify-center transition-colors shadow-2xs">
-                  <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
-                    <circle cx="9" cy="11" r="5" fill="currentColor" />
-                    <circle cx="15" cy="13" r="5" fill="#FFFFFF" stroke="currentColor" strokeWidth="1.6" />
-                  </svg>
-                </div>
-                <div className="text-center space-y-0.5 w-full">
-                  <p className="font-display text-xs font-bold text-[#111B21] leading-tight line-clamp-2">
-                    Go / Weiqi
-                  </p>
-                  <p className="text-[10px] text-[#54656F] truncate">
-                    {isEn ? 'Territory' : 'Wilayah'}
-                  </p>
-                </div>
-              </button>
             </div>
           </div>
         )}
@@ -2766,7 +1967,6 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
       <div
         className={`relative z-10 w-full ${
           isSnakesModeActive ||
-          goActive ||
           (memoryActive && !activeGame && !soloActive && memoryCols >= 5)
             ? 'max-w-lg'
             : 'max-w-md'
@@ -2785,21 +1985,17 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                   : t.gameArenaHeaderTemplate.replace('{name}', t.tabTicTacToe)
                 : snakesSoloActive
                   ? t.gameSnakesSoloTitle
-                  : goActive
-                    ? 'Go / Weiqi'
-                    : soloActive
-                      ? t.gameSoloModeTemplate.replace('{name}', t.tabTicTacToe)
-                      : memoryActive
-                        ? t.gameSoloModeTemplate.replace('{name}', t.tabMemory)
-                        : selectedGame === 'snakesladders'
-                          ? t.tabSnakesLadders
-                          : selectedGame === 'tictactoe'
-                            ? t.tabTicTacToe
-                            : selectedGame === 'go'
-                              ? 'Go / Weiqi'
-                              : selectedGame === 'memory'
-                                ? t.tabMemory
-                                : t.gameArenaTitle}
+                  : soloActive
+                    ? t.gameSoloModeTemplate.replace('{name}', t.tabTicTacToe)
+                    : memoryActive
+                      ? t.gameSoloModeTemplate.replace('{name}', t.tabMemory)
+                      : selectedGame === 'snakesladders'
+                        ? t.tabSnakesLadders
+                        : selectedGame === 'tictactoe'
+                          ? t.tabTicTacToe
+                          : selectedGame === 'memory'
+                            ? t.tabMemory
+                            : t.gameArenaTitle}
             </h2>
           </div>
 
@@ -2843,7 +2039,6 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                 setSelectedGame(null);
                 setSoloActive(false);
                 setSnakesSoloActive(false);
-                setGoActive(false);
                 setMemoryActive(false);
                 onClose();
               }}
@@ -2881,8 +2076,6 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
             onExitToLobby={() => setSnakesSoloActive(false)}
             onAwardCoins={awardPetCoins}
           />
-        ) : goActive ? (
-          renderGoArena()
         ) : soloActive ? (
           renderSoloArena()
         ) : memoryActive ? (

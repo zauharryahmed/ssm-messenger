@@ -33,6 +33,8 @@ import {
 import { db, isFirebaseConfigured } from '../firebase.js';
 import { useTranslation } from '../i18n/LanguageContext';
 import type {
+  BattlePetSnapshot,
+  BattlePetSpecies,
   DailyBossRaid,
   FriendEntry,
   GameInvite,
@@ -59,7 +61,7 @@ import {
 import { isContactEffectivelyOnline } from '../utils/presenceUtils';
 import {
   DAILY_MISSIONS,
-  DAILY_BONUS_MISSION,
+  DAILY_MISSION_BONUS_XP,
   DAILY_MONSTER_LIMIT,
   DAILY_TEAM_BATTLE_LIMIT,
   DAILY_TRAINING_LIMIT,
@@ -115,6 +117,7 @@ import {
   unlockGameAudio,
 } from '../utils/ticTacToeUtils';
 import {
+  BOSS_RAID_MAX_PARTICIPANTS,
   canClaimBossRaidReward,
   formatDurationHhMmSs,
   getBossDisplayName,
@@ -267,7 +270,7 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
 }) => {
   const { t, language } = useTranslation();
   const [petState, setPetState] = useState<UserPet>(() =>
-    currentUser.pet ? normalizePet(currentUser.pet) : createDefaultPet('Mochi', 'cat')
+    currentUser.pet ? normalizePet(currentUser.pet) : createDefaultPet()
   );
   const petStateRef = useRef<UserPet>(petState);
   petStateRef.current = petState;
@@ -619,17 +622,16 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
 
     const now = Date.now();
     const hasExisting = Boolean(currentUser.pet);
-    const todayStr = getTodayLocalDateStr(now);
+    const todayStr = getTodayLocalDateStr(new Date(now));
     const rawDateChanged =
       Boolean(currentUser.pet?.dailyMonsterDate && currentUser.pet.dailyMonsterDate !== todayStr) ||
       Boolean(currentUser.pet?.teamBattleDate && currentUser.pet.teamBattleDate !== todayStr) ||
       Boolean(currentUser.pet?.missionDate && currentUser.pet.missionDate !== todayStr) ||
-      Boolean(currentUser.pet?.missionGameArenaDate && currentUser.pet.missionGameArenaDate !== todayStr) ||
       Boolean(currentUser.pet?.trainingDate && currentUser.pet.trainingDate !== todayStr) ||
       Boolean(currentUser.pet?.visitedFriendsDate && currentUser.pet.visitedFriendsDate !== todayStr);
     const basePet = currentUser.pet
       ? normalizePet(currentUser.pet, now)
-      : createDefaultPet('Mochi', 'cat', now);
+      : createDefaultPet(now, { randomStarter: true });
     const decayed = applyPetDecay(basePet, now);
 
     petStateRef.current = decayed.pet;
@@ -903,6 +905,7 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
   const feedBlockedByCoins = petState.coins < 10 || saving;
   const playBlockedByCoins = petState.coins < 5 || saving;
 
+  const ownedAccessoriesSet = new Set<PetAccessoryId>(petState.ownedAccessories ?? []);
   const equippedAccessory = petState.equippedAccessory ?? null;
   const petRoster = petState.pets ?? [];
   const ownedEggs = petState.ownedEggs ?? 0;
@@ -973,15 +976,14 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
     if (id === 'feed') return petState.missionFeedCount ?? 0;
     if (id === 'play') return petState.missionPlayCount ?? 0;
     if (id === 'train') return petState.missionTrainCount ?? 0;
-    if (id === 'game_arena') return petState.missionGameArenaCount ?? 0;
     return petState.missionMonsterWinCount ?? 0;
   };
   const claimedSet = new Set(petState.missionClaimed ?? []);
-  const allMissionsClaimed = DAILY_MISSIONS.every((m) => claimedSet.has(m.id));
+  const allFourMissionsClaimed = DAILY_MISSIONS.every((m) => claimedSet.has(m.id));
   const bonusMissionClaimed = claimedSet.has('bonus');
   const hasReadyMissionToClaim =
     DAILY_MISSIONS.some((m) => getMissionProgress(m.id) >= m.target && !claimedSet.has(m.id)) ||
-    (allMissionsClaimed && !bonusMissionClaimed);
+    (allFourMissionsClaimed && !bonusMissionClaimed);
 
   const handleFeed = () => {
     if (petStateRef.current.hunger >= 100) {
@@ -1292,7 +1294,7 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
   };
 
   const handleClaimBonusMission = () => {
-    if (!allMissionsClaimed || bonusMissionClaimed) return;
+    if (!allFourMissionsClaimed || bonusMissionClaimed) return;
     unlockGameAudio();
     if (isSoundEnabled) playGameTone('win');
 
@@ -1301,8 +1303,8 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
       const nextClaimed = Array.from(new Set([...(prev.missionClaimed ?? []), 'bonus']));
       const res = applyPetXpAndCoins(
         { ...prev, missionClaimed: nextClaimed },
-        DAILY_BONUS_MISSION.xpReward,
-        DAILY_BONUS_MISSION.coinReward,
+        DAILY_MISSION_BONUS_XP,
+        0,
         now
       );
       leveledUp = res.leveledUp;
@@ -1323,7 +1325,7 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
       return;
     }
 
-    const todayStr = getTodayLocalDateStr(Date.now());
+    const todayStr = getTodayLocalDateStr(new Date());
     const alreadyVisited =
       petStateRef.current.visitedFriendsDate === todayStr &&
       (petStateRef.current.visitedFriendsToday ?? []).includes(friend.uid);
@@ -1348,7 +1350,7 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
 
     let leveledUp = false;
     const updated = commitPetUpdate((prev, now) => {
-      const curTodayStr = getTodayLocalDateStr(now);
+      const curTodayStr = getTodayLocalDateStr(new Date(now));
       const prevVisited =
         prev.visitedFriendsDate === curTodayStr ? (prev.visitedFriendsToday ?? []) : [];
       const nextVisited = Array.from(new Set([...prevVisited, friend.uid]));
@@ -1422,7 +1424,7 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
     unlockGameAudio();
     const nextNow = Math.max(Date.now(), petStateRef.current.lastUpdated + 1);
     const latestPet = getLatestNormalizedPet(nextNow);
-    const todayStr = getTodayLocalDateStr(nextNow);
+    const todayStr = getTodayLocalDateStr(new Date(nextNow));
     const currentUsed = getEffectiveDailyMonsterCount(latestPet, todayStr);
 
     if (currentUsed >= DAILY_MONSTER_LIMIT) {
@@ -1549,7 +1551,7 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
     unlockGameAudio();
     const nextNow = Math.max(Date.now(), petStateRef.current.lastUpdated + 1);
     const latestPet = getLatestNormalizedPet(nextNow);
-    const todayStr = getTodayLocalDateStr(nextNow);
+    const todayStr = getTodayLocalDateStr(new Date(nextNow));
     const currentTeamUsed = getEffectiveDailyTeamBattleCount(latestPet, todayStr);
 
     if (currentTeamUsed >= DAILY_TEAM_BATTLE_LIMIT) {
@@ -2540,12 +2542,12 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
 
         <button
           type="button"
-          disabled={!allMissionsClaimed || bonusMissionClaimed}
+          disabled={!allFourMissionsClaimed || bonusMissionClaimed}
           onClick={handleClaimBonusMission}
           className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
             bonusMissionClaimed
               ? 'bg-[#D9FDD3] text-[#005C4B] border border-[#008069]/25 cursor-default'
-              : allMissionsClaimed
+              : allFourMissionsClaimed
                 ? 'bg-[#008069] hover:bg-[#006B57] text-white cursor-pointer'
                 : 'bg-[#E6ECE9] text-[#667781] cursor-not-allowed'
           }`}
@@ -3056,7 +3058,7 @@ export const MyPetModal: React.FC<MyPetModalProps> = ({
   // TAB 4: PET TEMAN
   const renderFriendPetsTab = () => {
     const friends = currentUser.friends || [];
-    const todayStr = getTodayLocalDateStr(nowMs);
+    const todayStr = getTodayLocalDateStr(new Date(nowMs));
     const visitedTodayList =
       petState.visitedFriendsDate === todayStr ? (petState.visitedFriendsToday ?? []) : [];
 

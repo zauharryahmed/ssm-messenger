@@ -957,46 +957,119 @@ export function getPetEvolutionStage(
     case 'panda':
       if (tier === 1) return { tier, emoji: '🐼', stageTitle: isEn ? 'Panda Cub' : 'Bayi Panda' };
       if (tier === 2) return { tier, emoji: '🐼', stageTitle: isEn ? 'Bamboo Panda' : 'Panda Bambu' };
-      return { tier, emoji: '🐼', stageTitle: isEn ? 'Zen Master Panda' : 'Panda Master Zen' };
+      return { tier, emoji: '🐼', stageTitle: isEn ? 'Zen Master Panda' : 'Master Panda' };
     case 'owl':
       if (tier === 1) return { tier, emoji: '🦉', stageTitle: isEn ? 'Owlet' : 'Bayi Burung Hantu' };
       if (tier === 2) return { tier, emoji: '🦉', stageTitle: isEn ? 'Night Owl' : 'Burung Hantu Malam' };
-      return { tier, emoji: '🦉', stageTitle: isEn ? 'Astral Owl' : 'Burung Hantu Bintang' };
+      return { tier, emoji: '🦉', stageTitle: isEn ? 'Astral Sage Owl' : 'Sage Burung Hantu' };
     case 'bunny':
       if (tier === 1) return { tier, emoji: '🐰', stageTitle: isEn ? 'Baby Bunny' : 'Bayi Kelinci' };
-      if (tier === 2) return { tier, emoji: '🐰', stageTitle: isEn ? 'Cloud Hopper' : 'Kelinci Awan' };
-      return { tier, emoji: '🐇', stageTitle: isEn ? 'Moonlight Hare' : 'Kelinci Rembulan' };
+      if (tier === 2) return { tier, emoji: '🐰', stageTitle: isEn ? 'Spring Hare' : 'Kelinci Lincah' };
+      return { tier, emoji: '🐰', stageTitle: isEn ? 'Moon Guardian Hare' : 'Kelinci Rembulan' };
     case 'penguin':
       if (tier === 1) return { tier, emoji: '🐧', stageTitle: isEn ? 'Penguin Chick' : 'Bayi Penguin' };
-      if (tier === 2) return { tier, emoji: '🐧', stageTitle: isEn ? 'Frost Penguin' : 'Penguin Es' };
-      return { tier, emoji: '🐧', stageTitle: isEn ? 'Glacier Emperor' : 'Kaisar Gletser' };
+      if (tier === 2) return { tier, emoji: '🐧', stageTitle: isEn ? 'Frost Penguin' : 'Penguin Salju' };
+      return { tier, emoji: '🐧', stageTitle: isEn ? 'Emperor Penguin' : 'Kaisar Penguin' };
     case 'koala':
       if (tier === 1) return { tier, emoji: '🐨', stageTitle: isEn ? 'Koala Joey' : 'Bayi Koala' };
-      if (tier === 2) return { tier, emoji: '🐨', stageTitle: isEn ? 'Forest Koala' : 'Koala Hutan' };
-      return { tier, emoji: '🐨', stageTitle: isEn ? 'Ancient Eucalyptus' : 'Koala Rimba' };
+      if (tier === 2) return { tier, emoji: '🐨', stageTitle: isEn ? 'Leaf Koala' : 'Koala Hutan' };
+      return { tier, emoji: '🐨', stageTitle: isEn ? 'Emerald Elder Koala' : 'Koala Agung' };
     case 'lion':
       if (tier === 1) return { tier, emoji: '🦁', stageTitle: isEn ? 'Lion Cub' : 'Anak Singa' };
-      if (tier === 2) return { tier, emoji: '🦁', stageTitle: isEn ? 'Golden Lion' : 'Singa Emas' };
-      return { tier, emoji: '🦁', stageTitle: isEn ? 'Solar Sovereign' : 'Raja Matahari' };
+      if (tier === 2) return { tier, emoji: '🦁', stageTitle: isEn ? 'Savanna Lion' : 'Singa Muda' };
+      return { tier, emoji: '🦁', stageTitle: isEn ? 'Solar King Lion' : 'Raja Singa Emas' };
     case 'unicorn':
-      if (tier === 1) return { tier, emoji: '🦄', stageTitle: isEn ? 'Baby Unicorn' : 'Bayi Unicorn' };
-      if (tier === 2) return { tier, emoji: '🦄', stageTitle: isEn ? 'Star Unicorn' : 'Unicorn Bintang' };
-      return { tier, emoji: '🦄', stageTitle: isEn ? 'Celestial Pegasus' : 'Unicorn Langit' };
+      if (tier === 1) return { tier, emoji: '🦄', stageTitle: isEn ? 'Star Foal' : 'Bayi Unicorn' };
+      if (tier === 2) return { tier, emoji: '🦄', stageTitle: isEn ? 'Prism Unicorn' : 'Unicorn Pelangi' };
+      return { tier, emoji: '🦄', stageTitle: isEn ? 'Celestial Alicorn' : 'Unicorn Kahyangan' };
     case 'turtle':
       if (tier === 1) return { tier, emoji: '🐢', stageTitle: isEn ? 'Hatchling Turtle' : 'Tukik Penyu' };
-      if (tier === 2) return { tier, emoji: '🐢', stageTitle: isEn ? 'Ocean Turtle' : 'Penyu Samudra' };
-      return { tier, emoji: '🐢', stageTitle: isEn ? 'Abyssal Leviathan' : 'Penyu Samudra Agung' };
+      if (tier === 2) return { tier, emoji: '🐢', stageTitle: isEn ? 'Reef Guardian' : 'Penyu Karang' };
+      return { tier, emoji: '🐢', stageTitle: isEn ? 'Abyssal Titan' : 'Penyu Samudra' };
     case 'phoenix':
-      if (tier === 1) return { tier, emoji: '🔥', stageTitle: isEn ? 'Ember Spark' : 'Percik Api Phoenix' };
-      if (tier === 2) return { tier, emoji: '🔥', stageTitle: isEn ? 'Solar Phoenix' : 'Burung Phoenix' };
-      return { tier, emoji: '🔥', stageTitle: isEn ? 'Eternal Rebirth' : 'Phoenix Abadi' };
-    default: {
-      const meta = getPetSpeciesMeta(species);
-      return {
-        tier,
-        emoji: meta.baseEmoji,
-        stageTitle: isEn ? meta.labelEn : meta.label,
-      };
+      if (tier === 1) return { tier, emoji: '🔥', stageTitle: isEn ? 'Ember Chick' : 'Anak Phoenix' };
+      if (tier === 2) return { tier, emoji: '🔥', stageTitle: isEn ? 'Flame Phoenix' : 'Phoenix Bara' };
+      return { tier, emoji: '🔥', stageTitle: isEn ? 'Immortal Sunbird' : 'Phoenix Abadi' };
+  }
+}
+
+export type PetTimeOfDay = 'morning' | 'day' | 'sunset' | 'night';
+
+export interface PetTimeOfDayInfo {
+  id: PetTimeOfDay;
+  label: string;
+  badgeText: string;
+}
+
+export function getPetTimeOfDayInfo(
+  date: Date = new Date(),
+  lang: AppLanguage = 'id'
+): PetTimeOfDayInfo {
+  const hour = date.getHours();
+  const isEn = lang === 'en';
+  if (hour >= 5 && hour <= 10) {
+    return {
+      id: 'morning',
+      label: isEn ? 'Morning' : 'Pagi',
+      badgeText: isEn ? '☀️ Morning' : '☀️ Pagi',
+    };
+  }
+  if (hour >= 11 && hour <= 14) {
+    return {
+      id: 'day',
+      label: isEn ? 'Day' : 'Siang',
+      badgeText: isEn ? '🌤️ Day' : '🌤️ Siang',
+    };
+  }
+  if (hour >= 15 && hour <= 17) {
+    return {
+      id: 'sunset',
+      label: isEn ? 'Sunset' : 'Sore',
+      badgeText: isEn ? '🌅 Sunset' : '🌅 Sore',
+    };
+  }
+  return {
+    id: 'night',
+    label: isEn ? 'Night' : 'Malam',
+    badgeText: isEn ? '🌙 Night' : '🌙 Malam',
+  };
+}
+
+export type PetSceneId = 'indoor' | 'yard' | 'picnic';
+
+export const PET_SCENE_STORAGE_KEY = 'ssm_pet_scene';
+
+export const PET_SCENE_OPTIONS: readonly {
+  id: PetSceneId;
+  shortLabel: string;
+  shortLabelEn: string;
+  fullLabel: string;
+  fullLabelEn: string;
+  emoji: string;
+}[] = [
+  { id: 'indoor', shortLabel: 'Rumah', shortLabelEn: 'Home', fullLabel: 'Dalam Rumah', fullLabelEn: 'Inside Home', emoji: '🏠' },
+  { id: 'yard', shortLabel: 'Halaman', shortLabelEn: 'Yard', fullLabel: 'Halaman Rumah', fullLabelEn: 'Front Yard', emoji: '🌳' },
+  { id: 'picnic', shortLabel: 'Pantai', shortLabelEn: 'Beach', fullLabel: 'Taman Piknik / Pantai', fullLabelEn: 'Picnic Park / Beach', emoji: '🏖️' },
+];
+
+export function loadSavedPetScene(): PetSceneId {
+  if (typeof window === 'undefined') return 'indoor';
+  try {
+    const raw = window.localStorage.getItem(PET_SCENE_STORAGE_KEY);
+    if (raw === 'indoor' || raw === 'yard' || raw === 'picnic') {
+      return raw;
     }
+  } catch {
+    // Ignore storage errors
+  }
+  return 'indoor';
+}
+
+export function savePetScene(scene: PetSceneId): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(PET_SCENE_STORAGE_KEY, scene);
+  } catch {
+    // Ignore storage errors
   }
 }

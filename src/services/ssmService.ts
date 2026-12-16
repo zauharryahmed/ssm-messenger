@@ -61,50 +61,6 @@ import {
   pickAvatarColor,
 } from '../utils/pinUtils';
 
-export async function recordGameArenaPlay(
-  uid: string,
-  currentPet: UserPet,
-  gameId: import('../types/chat').ArenaGameId,
-  now: number = Date.now()
-): Promise<UserPet> {
-  const year = new Date(now).getFullYear();
-  const month = String(new Date(now).getMonth() + 1).padStart(2, '0');
-  const day = String(new Date(now).getDate()).padStart(2, '0');
-  const todayStr = `${year}-${month}-${day}`;
-
-  const decayed = applyPetDecay(normalizePet(currentPet, now), now).pet;
-  const isSameDay = decayed.missionGameArenaDate === todayStr;
-  const prevGames = isSameDay ? (decayed.missionGameArenaGamesToday ?? []) : [];
-
-  if (prevGames.includes(gameId) || prevGames.length >= 3) {
-    const synced = normalizePet(
-      {
-        ...decayed,
-        missionGameArenaDate: todayStr,
-        missionGameArenaGamesToday: prevGames,
-        missionGameArenaCount: prevGames.length,
-      },
-      now
-    );
-    return synced;
-  }
-
-  const nextGames = [...prevGames, gameId].slice(0, 3);
-  const nextPet = normalizePet(
-    {
-      ...decayed,
-      missionGameArenaDate: todayStr,
-      missionGameArenaGamesToday: nextGames,
-      missionGameArenaCount: nextGames.length,
-      lastUpdated: now,
-    },
-    now
-  );
-
-  await saveUserPet(uid, nextPet);
-  return nextPet;
-}
-
 export async function fetchUserProfile(uid: string): Promise<UserProfile | null> {
   const path = `users/${uid}`;
   try {

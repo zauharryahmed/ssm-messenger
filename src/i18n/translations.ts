@@ -564,6 +564,8 @@ export interface Translations {
   slDiceAriaReady: string;
   slCellLabel: string;
   slStartHint: string;
+  slSoloPassLog: string;
+  slMultiPassLog: string;
   slMultiStartHint: string;
   slMultiYouWon: string;
   slYourTurnRoll: string;
@@ -1461,6 +1463,8 @@ const id: Translations = {
   slDiceAriaReady: 'Dadu siap dilempar',
   slCellLabel: 'Kotak {n} / 100',
   slStartHint: 'Giliran kamu! Tekan "Lempar Dadu" untuk mulai.',
+  slSoloPassLog: 'Waktu habis ({sec}d)! Giliran langsung lanjut ke Bot untuk melempar dadu.',
+  slMultiPassLog: '{actor} melewati giliran karena batas waktu {sec}d habis.',
   slMultiStartHint: 'Pertandingan dimulai! Capai kotak 100 lebih dulu.',
   slMultiYouWon: '🎉 Kamu Menang Mencapai Kotak 100!',
   slYourTurnRoll: 'Giliran Kamu Lempar Dadu!',
@@ -2358,6 +2362,8 @@ const en: Translations = {
   slDiceAriaReady: 'Dice ready to roll',
   slCellLabel: 'Cell {n} / 100',
   slStartHint: 'Your turn! Press "Roll Dice" to start.',
+  slSoloPassLog: 'Time up ({sec}s)! Turn passed straight to Bot to roll the dice.',
+  slMultiPassLog: '{actor} passed the turn after {sec}s timeout.',
   slMultiStartHint: 'Match started! Reach cell 100 first.',
   slMultiYouWon: '🎉 You Reached Cell 100 First!',
   slYourTurnRoll: 'Your Turn to Roll the Dice!',

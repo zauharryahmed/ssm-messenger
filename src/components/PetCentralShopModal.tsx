@@ -8,6 +8,7 @@ import {
   PET_EGG_PRICE,
   formatCountdownHhMmSs,
   getPetEvolutionStage,
+  isStarterPetSpecies,
 } from '../utils/petUtils';
 import { MysteryEggVector, PetVectorCharacter } from './PetVectorArt';
 
@@ -42,7 +43,12 @@ export const PetCentralShopModal: React.FC<PetCentralShopModalProps> = ({
   const stage = getPetEvolutionStage(petState.species, petState.level, language);
   const ownedAccessoriesSet = new Set<PetAccessoryId>(petState.ownedAccessories ?? []);
   const equippedAccessory = petState.equippedAccessory ?? null;
-  const isActivePetFromEgg = petState.obtainedFrom === 'egg';
+  const activePetCompanion =
+    (petState.pets ?? []).find((p) => p.id === petState.activePetId) ??
+    (petState.pets ?? [])[0] ??
+    null;
+  const isActivePetFromEgg =
+    activePetCompanion?.obtainedFrom === 'egg' || !isStarterPetSpecies(petState.species);
   const ownedEggs = petState.ownedEggs ?? 0;
   const isIncubating =
     typeof petState.incubatingEggEndsAt === 'number' && petState.incubatingEggEndsAt > 0;

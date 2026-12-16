@@ -654,6 +654,8 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
   isSoundEnabledRef.current = isSoundEnabled;
   const onAwardCoinsRef = useRef(onAwardCoins);
   onAwardCoinsRef.current = onAwardCoins;
+  const multiGameRef = useRef(multiGame);
+  multiGameRef.current = multiGame;
 
   // Clean timer tracking & cancellation session
   const animSessionRef = useRef(0);
@@ -842,7 +844,12 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
       return t.slStartHint;
     }
     if (soloLogState.kind === 'pass') {
-      return t.slSoloPassLog.replace('{sec}', String(TURN_PASS_SECONDS));
+      const passTemplate =
+        t.slSoloPassLog ??
+        (language === 'id'
+          ? 'Waktu habis ({sec}d)! Giliran langsung lanjut ke Bot untuk melempar dadu.'
+          : 'Time up ({sec}s)! Turn passed straight to Bot to roll the dice.');
+      return passTemplate.replace('{sec}', String(TURN_PASS_SECONDS));
     }
     const actorName = soloLogState.actor === 'player' ? t.youLabel : 'Bot';
     const victimName = soloLogState.bumpedVictim === 'bot' ? 'Bot' : t.youLabel;
@@ -871,7 +878,7 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
       desc += t.slBumpedOther.replace('{victim}', victimName);
     }
     return desc;
-  }, [soloLogState, t]);
+  }, [soloLogState, t, language]);
 
   // Reset solo state for rematch (respects 10x/day limit & 10-coin entry fee)
   const resetSoloMatch = () => {
@@ -1060,11 +1067,12 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
   };
 
   const handleMultiPassTurn = async () => {
-    if (!multiGame || multiGame.gameType !== 'snakesladders') return;
+    const activeGame = multiGameRef.current;
+    if (!activeGame || activeGame.gameType !== 'snakesladders') return;
     if (
-      multiGame.status !== 'playing' ||
-      multiGame.winner !== null ||
-      multiGame.turn !== currentUser.uid ||
+      activeGame.status !== 'playing' ||
+      activeGame.winner !== null ||
+      activeGame.turn !== currentUser.uid ||
       isRolling ||
       isAnimatingMove ||
       diceLandedHold ||
@@ -1074,24 +1082,29 @@ export const SnakesAndLaddersArena: React.FC<SnakesAndLaddersArenaProps> = ({
       return;
     }
 
-    const isPlayer1 = multiGame.fromUid === currentUser.uid;
-    const currentPos = isPlayer1 ? multiGame.slPos1 ?? 1 : multiGame.slPos2 ?? 1;
-    const otherPos = isPlayer1 ? multiGame.slPos2 ?? 1 : multiGame.slPos1 ?? 1;
-    const opponentUid = isPlayer1 ? multiGame.toUid : multiGame.fromUid;
-    const myName = isPlayer1 ? multiGame.fromName : multiGame.toName;
-    const nextSeq = (multiGame.slMoveSeq ?? 0) + 1;
+    const isPlayer1 = activeGame.fromUid === currentUser.uid;
+    const currentPos = isPlayer1 ? activeGame.slPos1 ?? 1 : activeGame.slPos2 ?? 1;
+    const otherPos = isPlayer1 ? activeGame.slPos2 ?? 1 : activeGame.slPos1 ?? 1;
+    const opponentUid = isPlayer1 ? activeGame.toUid : activeGame.fromUid;
+    const myName = isPlayer1 ? activeGame.fromName : activeGame.toName;
+    const nextSeq = (activeGame.slMoveSeq ?? 0) + 1;
+    const multiPassTemplate =
+      t.slMultiPassLog ??
+      (language === 'id'
+        ? '{actor} melewati giliran karena batas waktu {sec}d habis.'
+        : '{actor} passed the turn after {sec}s timeout.');
 
     passingMultiRef.current = true;
     localAnimatedSeqRef.current = nextSeq;
     setSubmittingMulti(true);
     try {
-      await submitSnakesAndLaddersMove(multiGame.id, {
+      await submitSnakesAndLaddersMove(activeGame.id, {
         slPos1: currentPos,
         slPos2: otherPos,
-        slLastDice: multiGame.slLastDice ?? 1,
+        slLastDice: activeGame.slLastDice ?? 1,
         slLastRollerUid: currentUser.uid,
         slMoveSeq: nextSeq,
-        slLog: t.slMultiPassLog
+        slLog: multiPassTemplate
           .replace('{actor}', myName)
           .replace('{sec}', String(TURN_PASS_SECONDS)),
         turn: opponentUid,

@@ -18,6 +18,7 @@ import {
   MoreVertical,
   QrCode,
   Send,
+  Smile,
   ShieldOff,
   UserPlus,
   X,
@@ -28,6 +29,7 @@ import type {
   ChatThread,
   FriendRequest,
   MessageReplyTo,
+  PetSpecies,
   PinDirectoryEntry,
   UserProfile,
 } from '../types/chat';
@@ -50,6 +52,7 @@ import {
 import { useTranslation } from '../i18n/LanguageContext';
 import { Avatar } from './Avatar';
 import { MessageBubble } from './MessageBubble';
+import { PetVectorCharacter } from './PetVectorArt';
 import { SsmLogo } from './SsmLogo';
 
 export interface ChatSelectInteraction {
@@ -104,6 +107,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
   const [textInput, setTextInput] = useState('');
   const [replyTo, setReplyTo] = useState<MessageReplyTo | null>(null);
   const [sending, setSending] = useState(false);
+  const [isPetPickerOpen, setIsPetPickerOpen] = useState(false);
   const [sharingLocation, setSharingLocation] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [isInputFocused, setIsInputFocused] = useState(false);
@@ -189,10 +193,11 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
     return unsubscribe;
   }, [activeChat?.id]);
 
-  // Clear reply/focus state if contact gets blocked
+  // Clear reply/picker/focus state if contact gets blocked
   useEffect(() => {
     if (isContactBlocked) {
       setReplyTo(null);
+      setIsPetPickerOpen(false);
       setIsInputFocused(false);
       setNeedsKeyboardPadding(false);
       isInputFocusedRef.current = false;
@@ -500,6 +505,52 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
       setActionError(err instanceof Error ? err.message : t.errBlockActionFailed);
     } finally {
       setTogglingBlock(false);
+    }
+  };
+
+  const activePetSpecies: PetSpecies = (currentUser.pet?.species as PetSpecies) || 'cat';
+  const activePetLevel = Math.max(1, Number(currentUser.pet?.level) || 1);
+  const activePetAccessory = currentUser.pet?.equippedAccessory ?? null;
+
+  const petStickerPresets: Array<{
+    id: 'happy' | 'sad' | 'explorer' | 'chill';
+    label: string;
+    isHappy?: boolean;
+    isSad?: boolean;
+    isExplorer?: boolean;
+  }> = [
+    { id: 'happy', label: language === 'en' ? 'Happy' : 'Senang', isHappy: true },
+    { id: 'sad', label: language === 'en' ? 'Sad' : 'Sedih', isSad: true },
+    { id: 'explorer', label: language === 'en' ? 'Explore' : 'Jelajah', isExplorer: true },
+    { id: 'chill', label: language === 'en' ? 'Chill' : 'Santai' },
+  ];
+
+  const handleSendPetSticker = async (mood: 'happy' | 'sad' | 'explorer' | 'chill') => {
+    if (isContactBlocked || sending) return;
+    setIsPetPickerOpen(false);
+    setActionError(null);
+    setSending(true);
+    const activeReply = replyTo;
+    setReplyTo(null);
+
+    const accPart = activePetAccessory || 'none';
+    const stickerToken = `[[PET_STICKER:${mood}:${activePetSpecies}:${activePetLevel}:${accPart}]]`;
+
+    try {
+      await sendChatMessage({
+        chatId: activeChat.id,
+        sender: currentUser,
+        recipientUid: otherUid,
+        recipientDetails,
+        type: 'text',
+        text: stickerToken,
+        replyTo: activeReply,
+      });
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : t.errSendFailed);
+      setReplyTo(activeReply);
+    } finally {
+      setSending(false);
     }
   };
 
@@ -1023,10 +1074,78 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
           </button>
         </div>
       ) : (
+        <div className="relative bg-[#F0F2F5] border-t border-[#E2E6E9] shrink-0">
+          {isPetPickerOpen && (
+            <>
+              <div
+                className="fixed inset-0 z-20"
+                onClick={() => setIsPetPickerOpen(false)}
+                aria-hidden="true"
+              />
+              <div className="absolute bottom-full left-2.5 sm:left-4 mb-2 z-30 w-[276px] sm:w-[300px] bg-white rounded-2xl shadow-xl border border-black/10 p-3">
+                <div className="flex items-center justify-between mb-2 px-1">
+                  <span className="text-xs font-bold text-[#111B21]">
+                    {currentUser.pet?.name
+                      ? `${currentUser.pet.name} (Lv.${activePetLevel})`
+                      : language === 'en'
+                        ? 'Pet Stickers'
+                        : 'Stiker Pet'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setIsPetPickerOpen(false)}
+                    className="w-6 h-6 rounded-full flex items-center justify-center text-[#667781] hover:bg-[#F0F2F5] cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {petStickerPresets.map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      disabled={sending}
+                      onClick={() => handleSendPetSticker(preset.id)}
+                      className="flex flex-col items-center justify-center p-1.5 rounded-xl hover:bg-[#F0F2F5] active:scale-95 transition-all cursor-pointer group"
+                    >
+                      <PetVectorCharacter
+                        species={activePetSpecies}
+                        level={activePetLevel}
+                        isHappy={preset.isHappy}
+                        isSad={preset.isSad}
+                        isExplorer={preset.isExplorer}
+                        equippedAccessory={preset.isExplorer ? null : activePetAccessory}
+                        size={48}
+                      />
+                      <span className="text-[10.5px] font-medium text-[#3B4A54] mt-0.5 truncate max-w-full">
+                        {preset.label}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
+
         <form
           onSubmit={handleSendText}
-          className="bg-[#F0F2F5] px-2.5 sm:px-4 py-2.5 border-t border-[#E2E6E9] flex items-center gap-1.5 sm:gap-2 shrink-0"
+          className="px-2.5 sm:px-4 py-2.5 flex items-center gap-1.5 sm:gap-2"
         >
+          <button
+            type="button"
+            onClick={() => setIsPetPickerOpen((prev) => !prev)}
+            disabled={sending}
+            title={language === 'en' ? 'Pet stickers' : 'Stiker Pet'}
+            aria-label={language === 'en' ? 'Pet stickers' : 'Stiker Pet'}
+            className={`w-11 h-11 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+              isPetPickerOpen
+                ? 'bg-[#008069]/15 text-[#008069]'
+                : 'text-[#54656F] hover:text-[#008069] hover:bg-black/5'
+            }`}
+          >
+            <Smile className="w-5 h-5" />
+          </button>
+
           <button
             type="button"
             onClick={handleShareLocation}
@@ -1065,6 +1184,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
             <Send className="w-4 h-4" />
           </button>
         </form>
+        </div>
       )}
 
       {/* Lightbox Modal for Photos */}

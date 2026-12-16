@@ -10,7 +10,8 @@ import {
   Reply,
   Trash2,
 } from 'lucide-react';
-import type { ChatMessage } from '../types/chat';
+import type { ChatMessage, PetAccessoryId, PetSpecies } from '../types/chat';
+import { PetVectorCharacter } from './PetVectorArt';
 import { useTranslation } from '../i18n/LanguageContext';
 
 interface MessageBubbleProps {
@@ -35,6 +36,22 @@ function formatMessageTime(timestamp: ChatMessage['timestamp'], locale: string):
   } catch {
     return '';
   }
+}
+
+function parsePetSticker(text?: string | null): {
+  mood: 'happy' | 'sad' | 'explorer' | 'chill';
+  species: PetSpecies;
+  level: number;
+  accessory: PetAccessoryId | null;
+} | null {
+  if (!text) return null;
+  const match = text.match(/^\[\[PET_STICKER:(happy|sad|explorer|chill):([a-z]+):(\d+)(?::([a-z0-9_]+))?\]\]$/i);
+  if (!match) return null;
+  const mood = match[1].toLowerCase() as 'happy' | 'sad' | 'explorer' | 'chill';
+  const species = match[2].toLowerCase() as PetSpecies;
+  const level = Math.max(1, parseInt(match[3], 10) || 1);
+  const accRaw = match[4] && match[4] !== 'none' ? (match[4] as PetAccessoryId) : null;
+  return { mood, species, level, accessory: accRaw };
 }
 
 export const MessageBubble: React.FC<MessageBubbleProps> = ({
@@ -323,11 +340,29 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
                 </div>
               </div>
             ) : (
-              message.text && message.type !== 'location' && (
-                <p className="text-[14.5px] leading-relaxed whitespace-pre-wrap break-words pr-4">
-                  {message.text}
-                </p>
-              )
+              message.text && message.type !== 'location' && (() => {
+                const sticker = parsePetSticker(message.text);
+                if (sticker) {
+                  return (
+                    <div className="py-1 px-2 flex flex-col items-center">
+                      <PetVectorCharacter
+                        species={sticker.species}
+                        level={sticker.level}
+                        isHappy={sticker.mood === 'happy'}
+                        isSad={sticker.mood === 'sad'}
+                        isExplorer={sticker.mood === 'explorer'}
+                        equippedAccessory={sticker.mood === 'explorer' ? null : sticker.accessory}
+                        size={92}
+                      />
+                    </div>
+                  );
+                }
+                return (
+                  <p className="text-[14.5px] leading-relaxed whitespace-pre-wrap break-words pr-4">
+                    {message.text}
+                  </p>
+                );
+              })()
             )}
           </div>
         )}

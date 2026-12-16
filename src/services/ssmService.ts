@@ -811,6 +811,34 @@ export async function deleteOwnMessage(
   }
 }
 
+export async function editOwnMessage(
+  chatId: string,
+  messageId: string,
+  newText: string,
+  isLastMessage: boolean
+): Promise<void> {
+  const trimmed = newText.trim().slice(0, 4000);
+  if (!trimmed) return;
+
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'chats', chatId, 'messages', messageId), {
+    text: trimmed,
+  });
+
+  if (isLastMessage) {
+    batch.update(doc(db, 'chats', chatId), {
+      lastMessage: trimmed.slice(0, 500),
+      lastMessageTimestamp: serverTimestamp(),
+    });
+  }
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `chats/${chatId}/messages/${messageId}`);
+  }
+}
+
 export async function sendFriendRequest(
   currentUser: UserProfile,
   targetUser: {

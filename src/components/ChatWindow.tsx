@@ -35,6 +35,7 @@ import {
   acceptFriendRequest,
   blockUser,
   deleteOwnMessage,
+  editOwnMessage,
   markMessagesAsRead,
   removeFriend,
   sendChatMessage,
@@ -608,6 +609,18 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
     }
   };
 
+  const handleEdit = async (message: ChatMessage, newText: string) => {
+    if (message.senderId !== currentUser.uid || message.isDeleted || message.type !== 'text') return;
+    const trimmed = newText.trim();
+    if (!trimmed) return;
+    const isLast = messages[messages.length - 1]?.id === message.id;
+    try {
+      await editOwnMessage(activeChat.id, message.id, trimmed, isLast);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : t.errSendFailed);
+    }
+  };
+
   const handleInputTouchOrClick = () => {
     lastInputInteractionAtRef.current = Date.now();
     attemptMarkMessagesAsRead('input_interaction');
@@ -797,6 +810,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
                   : displayContactName
               }
               onReply={handleReply}
+              onEdit={handleEdit}
               onDelete={handleDelete}
               onImageClick={onOpenLightbox}
             />

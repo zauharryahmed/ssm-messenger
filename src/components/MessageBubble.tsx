@@ -3,8 +3,10 @@ import {
   Check,
   CheckCheck,
   ChevronDown,
+  Copy,
   ExternalLink,
   MapPin,
+  Pencil,
   Reply,
   Trash2,
 } from 'lucide-react';
@@ -16,6 +18,7 @@ interface MessageBubbleProps {
   isOwn: boolean;
   senderName: string;
   onReply: (message: ChatMessage) => void;
+  onEdit?: (message: ChatMessage, newText: string) => Promise<void> | void;
   onDelete: (message: ChatMessage) => void;
   onImageClick: (imageSrc: string) => void;
 }
@@ -39,11 +42,15 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
   isOwn,
   senderName,
   onReply,
+  onEdit,
   onDelete,
   onImageClick,
 }) => {
   const { t, language } = useTranslation();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
+  const [draftText, setDraftText] = useState(message.text || '');
+  const [savingEdit, setSavingEdit] = useState(false);
 
   const locale = language === 'id' ? 'id-ID' : 'en-US';
 
@@ -55,6 +62,88 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
   const handleDeleteClick = () => {
     setMenuOpen(false);
     onDelete(message);
+  };
+
+  const getCopyContent = (): string | null => {
+    if (message.type === 'location' && message.location) {
+      return `${message.location.lat.toFixed(5)}, ${message.location.lng.toFixed(5)} (https://www.google.com/maps?q=${message.location.lat},${message.location.lng})`;
+    }
+    if (message.text && message.text.trim()) {
+      return message.text;
+    }
+    return null;
+  };
+
+  const copyTextToClipboard = async (value: string): Promise<boolean> => {
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(value);
+        return true;
+      }
+    } catch {
+      // Fallback below
+    }
+    try {
+      if (typeof document !== 'undefined') {
+        const ta = document.createElement('textarea');
+        ta.value = value;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        return ok;
+      }
+    } catch {
+      // Ignore fallback errors
+    }
+    return false;
+  };
+
+  const handleCopyClick = async () => {
+    const value = getCopyContent();
+    setMenuOpen(false);
+    if (!value) return;
+    await copyTextToClipboard(value);
+  };
+
+  const canCopy = Boolean(getCopyContent());
+
+  const canEdit = Boolean(
+    isOwn &&
+      onEdit &&
+      !message.isDeleted &&
+      message.type === 'text'
+  );
+
+  const handleOpenEdit = () => {
+    setMenuOpen(false);
+    setDraftText(message.text || '');
+    setIsEditing(true);
+  };
+
+  const handleCancelEdit = () => {
+    setIsEditing(false);
+    setDraftText(message.text || '');
+  };
+
+  const handleSaveEdit = async () => {
+    if (!onEdit) return;
+    const trimmed = draftText.trim();
+    if (!trimmed) return;
+    if (trimmed === (message.text || '').trim()) {
+      setIsEditing(false);
+      return;
+    }
+    setSavingEdit(true);
+    try {
+      await onEdit(message, trimmed);
+      setIsEditing(false);
+    } finally {
+      setSavingEdit(false);
+    }
   };
 
   return (
@@ -111,6 +200,26 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
                 <Reply className="w-4 h-4 text-[#008069]" />
                 <span>{t.reply}</span>
               </button>
+              {canCopy && (
+                <button
+                  type="button"
+                  onClick={handleCopyClick}
+                  className="w-full px-3.5 py-2 text-left text-sm text-[#111B21] hover:bg-[#F0F2F5] flex items-center gap-2.5 cursor-pointer min-h-[40px]"
+                >
+                  <Copy className="w-4 h-4 text-[#008069]" />
+                  <span>{language === 'en' ? 'Copy' : 'Salin'}</span>
+                </button>
+              )}
+              {canEdit && (
+                <button
+                  type="button"
+                  onClick={handleOpenEdit}
+                  className="w-full px-3.5 py-2 text-left text-sm text-[#111B21] hover:bg-[#F0F2F5] flex items-center gap-2.5 cursor-pointer min-h-[40px]"
+                >
+                  <Pencil className="w-4 h-4 text-[#008069]" />
+                  <span>{language === 'en' ? 'Edit' : 'Edit'}</span>
+                </button>
+              )}
               {isOwn && (
                 <button
                   type="button"
@@ -185,10 +294,40 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
               </div>
             )}
 
-            {message.text && message.type !== 'location' && (
-              <p className="text-[14.5px] leading-relaxed whitespace-pre-wrap break-words pr-4">
-                {message.text}
-              </p>
+            {isEditing ? (
+              <div className="space-y-2 pt-0.5 pr-2">
+                <textarea
+                  value={draftText}
+                  onChange={(e) => setDraftText(e.target.value)}
+                  rows={2}
+                  disabled={savingEdit}
+                  className="w-full rounded-xl bg-white/95 border border-black/15 px-2.5 py-1.5 text-[14px] text-[#111B21] focus:outline-none focus:ring-2 focus:ring-[#008069] resize-y"
+                />
+                <div className="flex items-center justify-end gap-1.5">
+                  <button
+                    type="button"
+                    disabled={savingEdit}
+                    onClick={handleCancelEdit}
+                    className="px-2.5 py-1 rounded-lg text-xs font-semibold text-[#54656F] hover:bg-black/5 cursor-pointer"
+                  >
+                    {t.cancel}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={savingEdit || !draftText.trim()}
+                    onClick={handleSaveEdit}
+                    className="px-3 py-1 rounded-lg text-xs font-bold bg-[#008069] hover:bg-[#006B57] disabled:opacity-50 text-white cursor-pointer"
+                  >
+                    {savingEdit ? t.saving : t.save}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              message.text && message.type !== 'location' && (
+                <p className="text-[14.5px] leading-relaxed whitespace-pre-wrap break-words pr-4">
+                  {message.text}
+                </p>
+              )
             )}
           </div>
         )}

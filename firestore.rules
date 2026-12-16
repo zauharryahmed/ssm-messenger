@@ -340,6 +340,15 @@ service cloud.firestore {
               incoming().isDeleted == true &&
               incoming().text == '🚫 Pesan ini telah dihapus' &&
               incoming().diff(existing()).affectedKeys().hasOnly(['isDeleted', 'text', 'imageData', 'location'])
+            ) ||
+            (
+              existing().senderId == request.auth.uid &&
+              existing().isDeleted == false &&
+              incoming().isDeleted == false &&
+              existing().type == 'text' &&
+              incoming().text.size() > 0 &&
+              incoming().text.size() <= 4000 &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['text'])
             )
           );
         allow delete: if false;

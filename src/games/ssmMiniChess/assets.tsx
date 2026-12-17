@@ -540,6 +540,44 @@ function HeroIllustration({ heroId }: { heroId: HeroId }) {
           <path d="M21 44L14 50M43 44L50 50" stroke="#DB2777" strokeWidth="2.8" strokeLinecap="round" />
         </g>
       );
+    case 'kodiak':
+      return (
+        <g>
+          {/* Broad forest bear torso & bark armor */}
+          <path d="M13 48C13 31 20 24 32 24C44 24 51 31 51 48H13Z" fill="#78350F" stroke="#451A03" strokeWidth="2" />
+          <path d="M23 32L32 28L41 32L39 46H25L23 32Z" fill="#15803D" stroke="#052E16" strokeWidth="1.6" />
+          {/* Round bear ears */}
+          <circle cx="21" cy="14" r="4" fill="#92400E" stroke="#451A03" strokeWidth="1.8" />
+          <circle cx="43" cy="14" r="4" fill="#92400E" stroke="#451A03" strokeWidth="1.8" />
+          {/* Bear head & muzzle */}
+          <circle cx="32" cy="21" r="10.5" fill="#92400E" stroke="#451A03" strokeWidth="2" />
+          <ellipse cx="32" cy="24" rx="5.8" ry="4.5" fill="#FDE68A" />
+          <polygon points="30,22.5 34,22.5 32,24.8" fill="#1E293B" />
+          <circle cx="28" cy="19" r="1.5" fill="#FEF08A" />
+          <circle cx="36" cy="19" r="1.5" fill="#FEF08A" />
+          {/* Bruiser gauntlet (left) & Defender oak-steel shield (right) */}
+          <rect x="9" y="38" width="10" height="10" rx="3" fill="#B45309" stroke="#451A03" strokeWidth="1.8" />
+          <path d="M41 30L54 34V42C54 47.5 47.5 51.5 47.5 51.5C47.5 51.5 41 47.5 41 42V30Z" fill="#1D4ED8" stroke="#1E3A8A" strokeWidth="1.8" />
+          <path d="M47.5 34V47M44 39.5H51" stroke="#BFDBFE" strokeWidth="1.6" strokeLinecap="round" />
+        </g>
+      );
+    case 'drake':
+      return (
+        <g>
+          {/* Twin sky-flame wings */}
+          <path d="M7 28L23 30L18 43L7 28Z" fill="#0284C7" stroke="#0C4A6E" strokeWidth="1.8" strokeLinejoin="round" />
+          <path d="M57 28L41 30L46 43L57 28Z" fill="#EA580C" stroke="#7C2D12" strokeWidth="1.8" strokeLinejoin="round" />
+          {/* Swept horns & drake head */}
+          <path d="M24 17L18 8L28 14M40 17L46 8L36 14" fill="#F59E0B" stroke="#7C2D12" strokeWidth="1.6" strokeLinejoin="round" />
+          <path d="M22 47L26 27H38L42 47H22Z" fill="#6D28D9" stroke="#4C1D95" strokeWidth="2" />
+          <ellipse cx="32" cy="21" rx="9" ry="8" fill="#DC2626" stroke="#7F1D1D" strokeWidth="2" />
+          <circle cx="28.5" cy="20" r="1.6" fill="#7DD3FC" />
+          <circle cx="35.5" cy="20" r="1.6" fill="#FDE047" />
+          {/* Sky-flame arcane orb */}
+          <circle cx="50" cy="42" r="5.5" fill="#38BDF8" stroke="#C2410C" strokeWidth="2" />
+          <circle cx="50" cy="42" r="2.3" fill="#FEF08A" />
+        </g>
+      );
   }
 }
 
@@ -551,6 +589,7 @@ export const MiniChessHeroVector: React.FC<{
 }> = ({ heroId, team = 'neutral', size = 44, className = '' }) => {
   const hero = HERO_BY_ID[heroId];
   const faction = FACTIONS[hero.faction];
+  const extraFaction = hero.extraFaction ? FACTIONS[hero.extraFaction] : null;
 
   const ringStroke =
     team === 'player' ? '#008069' : team === 'bot' ? '#DC2626' : faction.colorHex;
@@ -567,6 +606,14 @@ export const MiniChessHeroVector: React.FC<{
     >
       {/* Team / Faction Base Pedestal */}
       <ellipse cx="32" cy="51.5" rx="22" ry="6.5" fill={pedestalFill} stroke={ringStroke} strokeWidth="2.4" />
+      {extraFaction && team === 'neutral' && (
+        <path
+          d="M32 45A22 6.5 0 0 1 54 51.5A22 6.5 0 0 1 32 58"
+          fill="none"
+          stroke={extraFaction.colorHex}
+          strokeWidth="2.4"
+        />
+      )}
       <HeroIllustration heroId={heroId} />
     </svg>
   );

@@ -2039,7 +2039,9 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      className={`fixed inset-0 z-50 flex items-center justify-center ${
+        miniChessActive ? 'p-1 sm:p-2.5 lg:p-4' : 'p-4'
+      }`}
       role="dialog"
       aria-modal="true"
       aria-labelledby="ssm-game-hub-title"
@@ -2052,14 +2054,19 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
 
       <div
         className={`relative z-10 w-full ${
-          isSnakesModeActive ||
-          miniChessActive ||
-          (memoryActive && !activeGame && !soloActive && memoryCols >= 5)
-            ? 'max-w-lg'
-            : 'max-w-md'
+          miniChessActive
+            ? 'max-w-6xl'
+            : isSnakesModeActive ||
+                (memoryActive && !activeGame && !soloActive && memoryCols >= 5)
+              ? 'max-w-lg'
+              : 'max-w-md'
         } bg-white rounded-2xl shadow-2xl border border-black/5 overflow-hidden`}
       >
-        <header className="bg-[#008069] text-white px-5 py-4 flex items-center justify-between gap-3">
+        <header
+          className={`bg-[#008069] text-white flex items-center justify-between gap-3 ${
+            miniChessActive ? 'px-4 py-2 sm:px-5 sm:py-2.5' : 'px-5 py-4'
+          }`}
+        >
           <div className="flex items-center gap-2.5 min-w-0">
             <Gamepad2 className="w-5 h-5 shrink-0" />
             <h2

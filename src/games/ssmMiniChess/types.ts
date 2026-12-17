@@ -35,7 +35,9 @@ export type HeroId =
   | 'axolotl'
   | 'mantis'
   | 'kitsune'
-  | 'griffin';
+  | 'griffin'
+  | 'kodiak'
+  | 'drake';
 
 export type StarLevel = 1 | 2 | 3;
 
@@ -72,7 +74,9 @@ export interface HeroDef {
   id: HeroId;
   name: string;
   faction: FactionId;
+  extraFaction?: FactionId;
   role: RoleId;
+  extraRole?: RoleId;
   cost: 2 | 3;
   baseHp: number;
   baseAtk: number;

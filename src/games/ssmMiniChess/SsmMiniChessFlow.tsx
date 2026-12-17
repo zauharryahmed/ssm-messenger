@@ -472,7 +472,8 @@ export const SsmMiniChessFlow: React.FC<SsmMiniChessFlowProps> = ({
 
   if (screenMode === 'mode_select') {
     return (
-      <div className="p-4 sm:p-5 space-y-4 bg-[#F8FAFB]">
+      <div className="p-4 sm:p-6 bg-[#F8FAFB] max-h-[calc(100vh-4.5rem)] overflow-y-auto ssm-scroll">
+        <div className="w-full max-w-2xl mx-auto space-y-4">
         <div className="flex items-center justify-between gap-2">
           <button
             type="button"
@@ -570,6 +571,7 @@ export const SsmMiniChessFlow: React.FC<SsmMiniChessFlowProps> = ({
         >
           {mc.modeBackLobby}
         </button>
+        </div>
       </div>
     );
   }
@@ -579,7 +581,8 @@ export const SsmMiniChessFlow: React.FC<SsmMiniChessFlowProps> = ({
   const joinedCount = joinedPlayers.length;
 
   return (
-    <div className="p-3.5 sm:p-4 space-y-3 max-h-[82vh] overflow-y-auto ssm-scroll bg-[#F8FAFB]">
+    <div className="p-3.5 sm:p-5 max-h-[calc(100vh-4.5rem)] overflow-y-auto ssm-scroll bg-[#F8FAFB]">
+      <div className="w-full max-w-2xl mx-auto space-y-3">
       <div className="flex items-center justify-between gap-2 bg-white border border-[#E6ECE9] rounded-xl px-3 py-2">
         <button
           type="button"
@@ -803,6 +806,7 @@ export const SsmMiniChessFlow: React.FC<SsmMiniChessFlowProps> = ({
           )}
         </>
       )}
+      </div>
     </div>
   );
 };

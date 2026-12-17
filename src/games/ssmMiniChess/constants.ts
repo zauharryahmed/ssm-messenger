@@ -409,6 +409,32 @@ export const HERO_ROSTER: HeroDef[] = [
     attackCooldownTicks: 2,
     range: 1,
   },
+
+  // 8. Hybrid Heroes (Multi-Role / Multi-Faction)
+  {
+    id: 'kodiak',
+    name: 'Kodiak',
+    faction: 'rim_rimba',
+    role: 'bruiser',
+    extraRole: 'defender',
+    cost: 3,
+    baseHp: 515,
+    baseAtk: 50,
+    attackCooldownTicks: 3,
+    range: 1,
+  },
+  {
+    id: 'drake',
+    name: 'Drake',
+    faction: 'bara_senja',
+    extraFaction: 'bayu_angin',
+    role: 'mage',
+    cost: 3,
+    baseHp: 360,
+    baseAtk: 64,
+    attackCooldownTicks: 3,
+    range: 3,
+  },
 ];
 
 export const HERO_BY_ID: Record<HeroId, HeroDef> = Object.fromEntries(

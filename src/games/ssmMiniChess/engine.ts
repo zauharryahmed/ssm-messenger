@@ -16,6 +16,7 @@ import type {
   FloatingCombatPopup,
   GoGoCardDef,
   GoGoCardId,
+  HeroDef,
   HeroId,
   MiniChessSfxKind,
   OwnedUnit,
@@ -26,6 +27,26 @@ import type {
   SynergyEntry,
   UnitTeam,
 } from './types';
+
+export function getHeroFactions(def: HeroDef): FactionId[] {
+  return def.extraFaction && def.extraFaction !== def.faction
+    ? [def.faction, def.extraFaction]
+    : [def.faction];
+}
+
+export function getHeroRoles(def: HeroDef): RoleId[] {
+  return def.extraRole && def.extraRole !== def.role
+    ? [def.role, def.extraRole]
+    : [def.role];
+}
+
+export function heroHasFaction(def: HeroDef, factionId: FactionId): boolean {
+  return def.faction === factionId || def.extraFaction === factionId;
+}
+
+export function heroHasRole(def: HeroDef, roleId: RoleId): boolean {
+  return def.role === roleId || def.extraRole === roleId;
+}
 
 let uidSeq = 0;
 let audioCtx: AudioContext | null = null;
@@ -322,8 +343,12 @@ export function getActiveCountsForUnits(
   }
   for (const heroId of uniqueHeroes) {
     const def = HERO_BY_ID[heroId];
-    factions[def.faction] += 1;
-    roles[def.role] += 1;
+    for (const fid of getHeroFactions(def)) {
+      factions[fid] += 1;
+    }
+    for (const rid of getHeroRoles(def)) {
+      roles[rid] += 1;
+    }
   }
 
   return { factions, roles };
@@ -586,40 +611,43 @@ export function previewUnitCombatStats(
   let atkMult = 1 + buffs.atkPct;
   let shield = buffs.flatShield;
 
-  const factionCount = factions[def.faction] ?? 0;
-  const roleCount = roles[def.role] ?? 0;
+  // Check all factions possessed by this hero (supports Hybrid 2-Faction heroes)
+  for (const fid of getHeroFactions(def)) {
+    const factionCount = factions[fid] ?? 0;
+    if (fid === 'rim_rimba') {
+      if (factionCount >= 3) hpMult += 0.24;
+      else if (factionCount >= 2) hpMult += 0.135;
+    }
+    if (fid === 'bara_senja') {
+      if (factionCount >= 3) atkMult += 0.225;
+      else if (factionCount >= 2) atkMult += 0.135;
+    }
+    if (fid === 'karang_batu') {
+      if (factionCount >= 3) shield += 195;
+      else if (factionCount >= 2) shield += 90;
+    }
+    if (fid === 'kilau_fajar' && factionCount >= 2) {
+      atkMult += 0.18;
+      shield += 100;
+    }
+  }
 
-  // 3/4 of previous Faction bonuses
-  if (def.faction === 'rim_rimba') {
-    if (factionCount >= 3) hpMult += 0.24;
-    else if (factionCount >= 2) hpMult += 0.135;
-  }
-  if (def.faction === 'bara_senja') {
-    if (factionCount >= 3) atkMult += 0.225;
-    else if (factionCount >= 2) atkMult += 0.135;
-  }
-  if (def.faction === 'karang_batu') {
-    if (factionCount >= 3) shield += 195;
-    else if (factionCount >= 2) shield += 90;
-  }
-  if (def.faction === 'kilau_fajar' && factionCount >= 2) {
-    atkMult += 0.18;
-    shield += 100;
-  }
-
-  // 3/4 of previous Role bonuses
-  if (def.role === 'bruiser') {
-    if (roleCount >= 3) hpMult += 0.1875;
-    else if (roleCount >= 2) hpMult += 0.1125;
-  }
-  if (def.role === 'defender' && roleCount >= 3) {
-    shield += 75;
-  }
-  if (def.role === 'marksman' && roleCount >= 2) {
-    atkMult += 0.15;
-  }
-  if (def.role === 'mage' && roleCount >= 2) {
-    atkMult += 0.15;
+  // Check all roles possessed by this hero (supports Hybrid 2-Role heroes)
+  for (const rid of getHeroRoles(def)) {
+    const roleCount = roles[rid] ?? 0;
+    if (rid === 'bruiser') {
+      if (roleCount >= 3) hpMult += 0.1875;
+      else if (roleCount >= 2) hpMult += 0.1125;
+    }
+    if (rid === 'defender' && roleCount >= 3) {
+      shield += 75;
+    }
+    if (rid === 'marksman' && roleCount >= 2) {
+      atkMult += 0.15;
+    }
+    if (rid === 'mage' && roleCount >= 2) {
+      atkMult += 0.15;
+    }
   }
 
   return {
@@ -642,7 +670,7 @@ export function createBattleUnitsFromTeam(
     const stats = previewUnitCombatStats(u, factions, roles, buffs);
     const windTier = factions.bayu_angin ?? 0;
     const speedReduction =
-      def.faction === 'bayu_angin' && windTier >= 2 ? 1 : 0;
+      heroHasFaction(def, 'bayu_angin') && windTier >= 2 ? 1 : 0;
     const cd = Math.max(1, def.attackCooldownTicks - speedReduction);
 
     return {
@@ -760,7 +788,7 @@ function applyDamageToUnit(
   const windCount = defender.activeFactions.bayu_angin ?? 0;
 
   // Bayu Angin 3/3: 15% dodge (3/4 of 20%)
-  if (defHero.faction === 'bayu_angin' && windCount >= 3 && Math.random() < 0.15) {
+  if (heroHasFaction(defHero, 'bayu_angin') && windCount >= 3 && Math.random() < 0.15) {
     appendPopup(popups, defender.row, defender.col, 'DODGE', 'dodge');
     return 0;
   }
@@ -770,13 +798,13 @@ function applyDamageToUnit(
   // Defender Role damage reduction (3/4 of previous values)
   if (defRoleCount >= 3) {
     dmg *= 0.775;
-  } else if (defRoleCount >= 2 && defHero.role === 'defender') {
+  } else if (defRoleCount >= 2 && heroHasRole(defHero, 'defender')) {
     dmg *= 0.8875;
   }
 
   // Bruiser Role stack ATK on hit (3/4 of previous values)
   const bruiserCount = defender.activeRoles.bruiser ?? 0;
-  if (defHero.role === 'bruiser' && bruiserCount >= 2) {
+  if (heroHasRole(defHero, 'bruiser') && bruiserCount >= 2) {
     const maxStacks = bruiserCount >= 3 ? 6 : 4;
     if (defender.bruiserStacks < maxStacks) {
       defender.bruiserStacks += 1;
@@ -809,7 +837,7 @@ function applyDamageToUnit(
     options.isMelee &&
     options.attacker &&
     options.attacker.currentHp > 0 &&
-    defHero.faction === 'karang_batu' &&
+    heroHasFaction(defHero, 'karang_batu') &&
     (defender.activeFactions.karang_batu ?? 0) >= 3
   ) {
     const reflectDmg = Math.max(3, Math.round(finalDmg * 0.1875));
@@ -861,7 +889,7 @@ export function stepBattleTick(
     const def = HERO_BY_ID[unit.heroId];
 
     // Rim Rimba 3/3: +3% Max HP/tick regen (3/4 of 4%)
-    if (def.faction === 'rim_rimba' && (unit.activeFactions.rim_rimba ?? 0) >= 3) {
+    if (heroHasFaction(def, 'rim_rimba') && (unit.activeFactions.rim_rimba ?? 0) >= 3) {
       if (unit.currentHp < unit.maxHp) {
         const healAmt = Math.max(4, Math.round(unit.maxHp * 0.03));
         unit.currentHp = Math.min(unit.maxHp, unit.currentHp + healAmt);
@@ -905,7 +933,7 @@ export function stepBattleTick(
     for (const actor of units) {
       if (actor.currentHp <= 0) continue;
       const actorDef = HERO_BY_ID[actor.heroId];
-      if (actorDef.role !== 'assassin' || (actor.activeRoles.assassin ?? 0) < 2) {
+      if (!heroHasRole(actorDef, 'assassin') || (actor.activeRoles.assassin ?? 0) < 2) {
         continue;
       }
       const occupied = new Set(
@@ -943,8 +971,8 @@ export function stepBattleTick(
 
     let target = enemies[0];
     if (
-      (actorDef.role === 'marksman' && marksmanCount >= 3) ||
-      (actorDef.role === 'assassin' && assassinCount >= 2)
+      (heroHasRole(actorDef, 'marksman') && marksmanCount >= 3) ||
+      (heroHasRole(actorDef, 'assassin') && assassinCount >= 2)
     ) {
       target = [...enemies].sort((a, b) => a.currentHp - b.currentHp)[0];
     } else {
@@ -1007,7 +1035,7 @@ export function stepBattleTick(
 
       // Bara Senja 3/3: First strike +37.5% burst (3/4 of 50%)
       if (
-        actorDef.faction === 'bara_senja' &&
+        heroHasFaction(actorDef, 'bara_senja') &&
         (actor.activeFactions.bara_senja ?? 0) >= 3 &&
         !actor.firstStrikeUsed
       ) {
@@ -1018,7 +1046,7 @@ export function stepBattleTick(
 
       // Marksman 3/3: +26.25% focus dmg vs lowest HP + bypass shield (3/4 of 35%)
       const bypassShield =
-        actorDef.role === 'marksman' && marksmanCount >= 3;
+        heroHasRole(actorDef, 'marksman') && marksmanCount >= 3;
       if (bypassShield) {
         dmg *= 1.2625;
       }
@@ -1026,9 +1054,9 @@ export function stepBattleTick(
       // Taring Liar + Assassin 2/2 crit chance & crit damage
       const taringCount = actor.activeFactions.taring_liar ?? 0;
       const assassinBonusCrit =
-        actorDef.role === 'assassin' && assassinCount >= 2 ? 0.2 : 0;
+        heroHasRole(actorDef, 'assassin') && assassinCount >= 2 ? 0.2 : 0;
       const baseCritChance =
-        actorDef.faction === 'taring_liar'
+        heroHasFaction(actorDef, 'taring_liar')
           ? taringCount >= 3
             ? 0.225
             : taringCount >= 2
@@ -1038,10 +1066,10 @@ export function stepBattleTick(
       const critChance = baseCritChance + assassinBonusCrit;
       if (Math.random() < critChance) {
         const critMult =
-          actorDef.role === 'assassin' && assassinCount >= 2 ? 1.6625 : 1.4125;
+          heroHasRole(actorDef, 'assassin') && assassinCount >= 2 ? 1.6625 : 1.4125;
         dmg *= critMult;
         isCrit = true;
-        if (actorDef.faction === 'taring_liar' && taringCount >= 3) {
+        if (heroHasFaction(actorDef, 'taring_liar') && taringCount >= 3) {
           target.bleedTicks = 2;
           target.bleedDamage = Math.max(5, Math.round(actor.atk * 0.165));
         }
@@ -1064,7 +1092,7 @@ export function stepBattleTick(
       // Embunnusa: Lifesteal (3/4 of 25% / 18%) + 3/3 overheal -> Shield
       const embunCount = actor.activeFactions.embunnusa ?? 0;
       if (
-        actorDef.faction === 'embunnusa' &&
+        heroHasFaction(actorDef, 'embunnusa') &&
         embunCount >= 2 &&
         dealt > 0 &&
         actor.currentHp > 0
@@ -1090,7 +1118,7 @@ export function stepBattleTick(
       // Mage 3/3: Arcane AoE explosion every 3rd attack (3/4 of 45% ATK)
       const mageCount = actor.activeRoles.mage ?? 0;
       if (
-        actorDef.role === 'mage' &&
+        heroHasRole(actorDef, 'mage') &&
         mageCount >= 3 &&
         actor.attackCount % 3 === 0
       ) {
@@ -1123,7 +1151,7 @@ export function stepBattleTick(
     if (
       actor.currentHp > 0 &&
       target.currentHp > 0 &&
-      actorDef.role === 'swordsman' &&
+      heroHasRole(actorDef, 'swordsman') &&
       swordsmanCount >= 2
     ) {
       const doubleChance = swordsmanCount >= 3 ? 0.2625 : 0.1125;
@@ -1135,7 +1163,7 @@ export function stepBattleTick(
     // Bayu Angin 3/3 occasional quick follow-up recovery (3/4 of 28%)
     const windTier = actor.activeFactions.bayu_angin ?? 0;
     const bonusReady =
-      actorDef.faction === 'bayu_angin' && windTier >= 3 && Math.random() < 0.21
+      heroHasFaction(actorDef, 'bayu_angin') && windTier >= 3 && Math.random() < 0.21
         ? 1
         : 0;
     actor.ticksUntilAction = Math.max(0, actor.attackCooldownTicks - 1 - bonusReady);

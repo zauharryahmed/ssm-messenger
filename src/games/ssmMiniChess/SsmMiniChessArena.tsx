@@ -52,8 +52,10 @@ import {
   getUnitSellValue,
   heroHasFaction,
   heroHasRole,
+  normalizeBenchSlots,
   playMiniChessSfx,
   previewUnitCombatStats,
+  resolveAutoMerges,
   resolveBotMirrorPairing,
   rollGoGoCardOptions,
   rollShopSlots,
@@ -613,6 +615,35 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
   }, [rankedParticipants]);
 
   const isLocked = phase !== 'PREP';
+  const canInteractBenchAndShop = phase === 'PREP' || phase === 'BATTLE';
+
+  const activeOpponentName = useMemo(() => {
+    if (creepKind === 'boss') return mc.creepBossName;
+    if (creepKind === 'tower') return mc.creepTowerName;
+    if (creepKind === 'mid_gold_hp') return mc.creepMidName;
+    if (creepKind === 'normal') return mc.creepNormalName;
+    return nextOpponentBot?.name ?? 'Bot';
+  }, [
+    creepKind,
+    mc.creepBossName,
+    mc.creepMidName,
+    mc.creepNormalName,
+    mc.creepTowerName,
+    nextOpponentBot,
+  ]);
+
+  const playerDisplayName = useMemo(
+    () => participants.find((p) => p.isPlayer)?.name || playerName || mc.you,
+    [participants, playerName, mc.you]
+  );
+
+  const activeMatchupText = useMemo(
+    () =>
+      mc.battleMatchupLabel
+        .replace('{player}', playerDisplayName)
+        .replace('{opponent}', activeOpponentName),
+    [mc.battleMatchupLabel, playerDisplayName, activeOpponentName]
+  );
 
   // ==========================================
   // Prep Actions (Buy, Reroll, Upgrade, Move/Swap, Sell)
@@ -672,13 +703,15 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
     );
   };
   const handleBuyFromShop = (slot: ShopSlot) => {
-    if (isLocked || slot.sold) return;
+    if (!canInteractBenchAndShop || slot.sold) return;
     unlockMiniChessAudio();
 
+    const isBattleBuy = phase === 'BATTLE';
     const result = tryBuyHeroFromShop({
       ownedUnits,
       heroId: slot.heroId,
       gold,
+      deferMerge: isBattleBuy,
     });
 
     if (!result.ok) {
@@ -692,6 +725,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
       return;
     }
 
+    ownedUnitsRef.current = result.units;
     setOwnedUnits(result.units);
     setGold(result.gold);
     setShopSlots((prev) =>
@@ -712,16 +746,30 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
     } else {
       playMiniChessSfx('buy', soundEnabled);
       setSelectedUid(result.boughtUid);
+      if (isBattleBuy) {
+        const heroName = HERO_BY_ID[slot.heroId].name;
+        showNotice(
+          result.pendingMergeReady
+            ? mc.noticeBoughtPendingMerge.replace('{hero}', heroName)
+            : mc.noticeBoughtBench.replace('{hero}', heroName)
+        );
+      }
     }
   };
 
   const handleSellSelected = () => {
-    if (isLocked || !selectedUnit) return;
+    const canSellSelected = Boolean(
+      selectedUnit &&
+        (phase === 'PREP' || (phase === 'BATTLE' && selectedUnit.location === 'bench'))
+    );
+    if (!canSellSelected || !selectedUnit) return;
     unlockMiniChessAudio();
 
     const sellVal = getUnitSellValue(selectedUnit);
     const heroName = HERO_BY_ID[selectedUnit.heroId].name;
-    setOwnedUnits((prev) => prev.filter((u) => u.uid !== selectedUnit.uid));
+    const nextOwned = ownedUnits.filter((u) => u.uid !== selectedUnit.uid);
+    ownedUnitsRef.current = nextOwned;
+    setOwnedUnits(nextOwned);
     setGold((prev) => prev + sellVal);
     setSelectedUid(null);
     playMiniChessSfx('sell', soundEnabled);
@@ -1008,9 +1056,10 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
     showNotice,
   ]);
 
-  // Plain clicks/taps ONLY inspect or deselect (never move/swap heroes accidentally)
+  // Plain clicks/taps ONLY inspect or deselect (never move/swap heroes accidentally).
+  // Bench slots remain inspectable during BATTLE without deploying/moving units.
   const handleBenchSlotClick = (benchIdx: number) => {
-    if (isLocked || suppressClickRef.current) return;
+    if (!canInteractBenchAndShop || suppressClickRef.current) return;
     unlockMiniChessAudio();
 
     const unitInSlot = benchUnits.find((u) => u.benchIndex === benchIdx) ?? null;
@@ -1158,6 +1207,28 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
       if (aliveBots.length > 0) {
         setActiveOpponentBotId(aliveBots[nextRound % aliveBots.length].id);
       }
+
+      // Execute any deferred auto-merges from battle-phase bench purchases right as the new round starts
+      const deferredMerge = resolveAutoMerges(ownedUnitsRef.current);
+      if (deferredMerge.highestMergedStar) {
+        const normalizedMerged = normalizeBenchSlots(deferredMerge.units);
+        ownedUnitsRef.current = normalizedMerged;
+        setOwnedUnits(normalizedMerged);
+        playMiniChessSfx('merge', soundEnabledRef.current);
+        triggerMergeHighlight(deferredMerge.mergedUnitUids);
+        const mergedHero = normalizedMerged.find((u) =>
+          deferredMerge.mergedUnitUids.includes(u.uid)
+        );
+        if (mergedHero) {
+          showNotice(
+            mc.noticeAutoMerge
+              .replace('{hero}', HERO_BY_ID[mergedHero.heroId].name)
+              .replace('{stars}', renderStarsText(deferredMerge.highestMergedStar))
+          );
+        }
+      }
+
+      setSelectedUid(null);
       setRound(nextRound);
       setShopSlots(rollShopSlots(nextRound));
       setBattleUnits([]);
@@ -1180,7 +1251,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
         setPhase('PREP');
       }
     },
-    [offeredGoGoRounds]
+    [mc.noticeAutoMerge, offeredGoGoRounds, showNotice, triggerMergeHighlight]
   );
 
   const handlePickNormalCreepBuff = (buff: CreepBuffDef) => {
@@ -1467,6 +1538,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
           isTopTwo ? 'victory' : 'defeat',
           soundEnabledRef.current
         );
+        setSelectedUid(null);
         setPhase('GAME_OVER');
 
         // Reward ONLY for Rank 1 and Rank 2 (Zero reward for Rank 3, 4, or forfeited players)
@@ -1485,6 +1557,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
         playerWon ? 'roundWin' : 'roundLose',
         soundEnabledRef.current
       );
+      setSelectedUid(null);
       setPhase('ROUND_RESULT');
 
       if (roundAdvanceTimeoutRef.current !== null) {
@@ -1903,45 +1976,56 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
         <div className="landscape:col-span-7 md:col-span-7 flex flex-col justify-between gap-1 min-w-0 min-h-0">
           {/* Compact Status + Synergies Strip */}
           <div className="shrink-0 bg-white border border-[#E6ECE9] rounded-xl px-2 py-1 md:px-2.5 md:py-1.5 space-y-1">
-            <div className="flex items-center justify-between text-[9.5px] md:text-[11px] leading-tight text-[#54656F]">
-              <span
-                className={`truncate font-medium ${
-                  noticeText
-                    ? 'text-[#008069] font-semibold'
-                    : creepKind
-                      ? 'text-amber-700 font-bold'
-                      : ''
-                }`}
-              >
-                {noticeText ??
-                  (phase === 'BATTLE'
-                    ? mc.battleProgressPrefix.replace(
-                        '{name}',
-                        creepKind === 'boss'
-                          ? mc.creepBossName
-                          : creepKind === 'tower'
-                            ? mc.creepTowerName
-                            : creepKind === 'mid_gold_hp'
-                              ? mc.creepMidName
-                              : creepKind === 'normal'
-                                ? mc.creepNormalName
-                                : nextOpponentBot?.name ?? 'Bot'
-                      )
-                    : creepKind === 'boss'
-                      ? mc.creepBossPrepBanner.replace('{round}', String(round))
-                      : creepKind === 'tower'
-                        ? mc.creepTowerPrepBanner.replace('{round}', String(round))
-                        : creepKind === 'mid_gold_hp'
-                          ? mc.creepMidPrepBanner.replace('{round}', String(round))
-                          : creepKind === 'normal'
-                            ? mc.creepNormalPrepBanner.replace('{round}', String(round))
-                            : mc.top2Banner
-                                .replace('{alive}', String(aliveParticipantsCount))
-                                .replace('{name}', nextOpponentBot?.name ?? '-'))}
-              </span>
-              <span className="sm:hidden shrink-0 ml-1.5 font-semibold text-[#008069] tabular-nums">
-                GoGo: {goGoScheduleLabel}
-              </span>
+            <div className="flex items-center justify-between gap-2 text-[9.5px] md:text-[11px] leading-tight text-[#54656F]">
+              {phase === 'BATTLE' || phase === 'ROUND_RESULT' ? (
+                <>
+                  <span
+                    className={`truncate font-bold flex items-center gap-1 ${
+                      creepKind ? 'text-amber-700' : 'text-[#008069]'
+                    }`}
+                  >
+                    <SwordVectorIcon className="w-3 h-3 shrink-0" />
+                    <span className="truncate">{activeMatchupText}</span>
+                  </span>
+                  {noticeText ? (
+                    <span className="truncate text-right font-semibold text-[#008069] max-w-[48%]">
+                      {noticeText}
+                    </span>
+                  ) : (
+                    <span className="sm:hidden shrink-0 font-semibold text-[#008069] tabular-nums">
+                      GoGo: {goGoScheduleLabel}
+                    </span>
+                  )}
+                </>
+              ) : (
+                <>
+                  <span
+                    className={`truncate font-medium ${
+                      noticeText
+                        ? 'text-[#008069] font-semibold'
+                        : creepKind
+                          ? 'text-amber-700 font-bold'
+                          : ''
+                    }`}
+                  >
+                    {noticeText ??
+                      (creepKind === 'boss'
+                        ? mc.creepBossPrepBanner.replace('{round}', String(round))
+                        : creepKind === 'tower'
+                          ? mc.creepTowerPrepBanner.replace('{round}', String(round))
+                          : creepKind === 'mid_gold_hp'
+                            ? mc.creepMidPrepBanner.replace('{round}', String(round))
+                            : creepKind === 'normal'
+                              ? mc.creepNormalPrepBanner.replace('{round}', String(round))
+                              : mc.top2Banner
+                                  .replace('{alive}', String(aliveParticipantsCount))
+                                  .replace('{name}', nextOpponentBot?.name ?? '-'))}
+                  </span>
+                  <span className="sm:hidden shrink-0 ml-1.5 font-semibold text-[#008069] tabular-nums">
+                    GoGo: {goGoScheduleLabel}
+                  </span>
+                </>
+              )}
             </div>
 
             {synergies.length === 0 ? (
@@ -2497,12 +2581,14 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                 dragState?.active && dragState.kind === 'hero' && !isLocked
               );
               const def = unit ? HERO_BY_ID[unit.heroId] : null;
+              const isBenchSlotDisabled =
+                phase !== 'PREP' && !(phase === 'BATTLE' && Boolean(unit));
 
               return (
                 <button
                   key={bIdx}
                   type="button"
-                  disabled={isLocked}
+                  disabled={isBenchSlotDisabled}
                   data-mc-drop-bench="1"
                   data-bench-index={bIdx}
                   style={!isLocked ? { touchAction: 'none' } : undefined}
@@ -2663,8 +2749,10 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
               </div>
             )}
 
-            {/* Selected Unit Inspector */}
-            {phase === 'PREP' && selectedUnit && (
+            {/* Selected Unit Inspector (PREP: all owned units · BATTLE: bench units only with Sell option) */}
+            {selectedUnit &&
+              (phase === 'PREP' ||
+                (phase === 'BATTLE' && selectedUnit.location === 'bench')) && (
               <div className="bg-white border border-[#008069]/35 rounded-xl px-2 py-1 md:px-2.5 md:py-1.5 flex items-center justify-between gap-1.5">
                 {(() => {
                   const def = HERO_BY_ID[selectedUnit.heroId];
@@ -2678,6 +2766,27 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                     teamCreepBuffs
                   );
                   const sellVal = getUnitSellValue(selectedUnit);
+                  const windCount = boardActiveCounts.factions.bayu_angin ?? 0;
+                  const windReduction =
+                    heroHasFaction(def, 'bayu_angin') && windCount >= 2 ? 1 : 0;
+                  const effCd = Math.max(1, def.attackCooldownTicks - windReduction);
+                  const atkPerSec = (
+                    (1000 / (effCd * BATTLE_TICK_MS)) *
+                    (1 + teamCreepBuffs.atkSpeedPct)
+                  ).toFixed(1);
+                  const defenderCount = boardActiveCounts.roles.defender ?? 0;
+                  const dmgRedPct =
+                    defenderCount >= 3
+                      ? 23
+                      : defenderCount >= 2 && heroHasRole(def, 'defender')
+                        ? 11
+                        : 0;
+                  const defLabel =
+                    dmgRedPct > 0
+                      ? stats.shield > 0
+                        ? `${stats.shield}/-${dmgRedPct}%`
+                        : `-${dmgRedPct}%`
+                      : String(stats.shield);
 
                   return (
                     <>
@@ -2693,6 +2802,9 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                             <p className="text-[10px] md:text-xs font-bold text-[#111B21] truncate leading-tight">
                               {def.name} {renderStarsText(selectedUnit.star)}
                             </p>
+                            <span className="text-[9px] font-extrabold text-amber-700 bg-amber-50 border border-amber-200 rounded px-1 leading-tight">
+                              {def.cost}G
+                            </span>
                             <div className="flex items-center gap-0.5">
                               {heroFactions.map((fid) => (
                                 <FactionVectorIcon
@@ -2712,19 +2824,21 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                               ))}
                             </div>
                           </div>
-                          <p className="text-[9px] md:text-[10.5px] font-bold text-[#008069] tabular-nums leading-tight">
-                            HP {stats.maxHp} · ATK {stats.atk} · RNG {stats.range}
+                          <p className="text-[8.5px] md:text-[10px] font-bold text-[#008069] tabular-nums leading-tight truncate">
+                            HP {stats.maxHp} · ATK {stats.atk} · DEF {defLabel} · SPD {atkPerSec}/s
                           </p>
                         </div>
                       </div>
                       <div className="flex items-center gap-1 shrink-0">
-                        <button
-                          type="button"
-                          onClick={handleToggleDeploySelected}
-                          className="px-1.5 py-1 rounded-lg border border-[#D1D7DB] bg-[#F8FAFB] hover:bg-[#E7F8F2] text-[9.5px] md:text-[11px] font-bold text-[#111B21] cursor-pointer whitespace-nowrap"
-                        >
-                          {selectedUnit.location === 'board' ? mc.toBench : mc.toBoard}
-                        </button>
+                        {phase === 'PREP' && (
+                          <button
+                            type="button"
+                            onClick={handleToggleDeploySelected}
+                            className="px-1.5 py-1 rounded-lg border border-[#D1D7DB] bg-[#F8FAFB] hover:bg-[#E7F8F2] text-[9.5px] md:text-[11px] font-bold text-[#111B21] cursor-pointer whitespace-nowrap"
+                          >
+                            {selectedUnit.location === 'board' ? mc.toBench : mc.toBoard}
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={handleSellSelected}
@@ -2823,12 +2937,12 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                   <button
                     key={slot.slotId}
                     type="button"
-                    disabled={isLocked || slot.sold}
+                    disabled={!canInteractBenchAndShop || slot.sold}
                     onClick={() => handleBuyFromShop(slot)}
                     className={`rounded-xl border px-1.5 py-1 md:px-2.5 md:py-2 text-left flex items-center gap-1.5 transition-all min-h-[50px] md:min-h-[72px] lg:min-h-[82px] ${
                       slot.sold
                         ? 'bg-slate-100 border-slate-200 opacity-45 cursor-not-allowed'
-                        : isLocked
+                        : !canInteractBenchAndShop
                           ? 'bg-white border-[#E6ECE9] opacity-60 cursor-not-allowed'
                           : gold < hero.cost
                             ? 'bg-white border-[#E6ECE9] opacity-75 cursor-pointer hover:border-amber-300'

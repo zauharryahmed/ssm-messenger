@@ -639,10 +639,44 @@ export function resolveAutoMerges(initialUnits: OwnedUnit[]): {
   return { units: current, highestMergedStar, mergedUnitUids };
 }
 
+export function normalizeBenchSlots(units: OwnedUnit[]): OwnedUnit[] {
+  const usedBench = new Set<number>();
+  const assignedUids = new Set<string>();
+  const normalized = units.map((u) => ({ ...u }));
+
+  for (const u of normalized) {
+    if (
+      u.location === 'bench' &&
+      u.benchIndex >= 0 &&
+      u.benchIndex < BENCH_CAPACITY &&
+      !usedBench.has(u.benchIndex)
+    ) {
+      usedBench.add(u.benchIndex);
+      assignedUids.add(u.uid);
+    }
+  }
+
+  for (const u of normalized) {
+    if (u.location === 'bench' && !assignedUids.has(u.uid)) {
+      for (let i = 0; i < BENCH_CAPACITY; i++) {
+        if (!usedBench.has(i)) {
+          u.benchIndex = i;
+          usedBench.add(i);
+          assignedUids.add(u.uid);
+          break;
+        }
+      }
+    }
+  }
+
+  return normalized;
+}
+
 export function tryBuyHeroFromShop(params: {
   ownedUnits: OwnedUnit[];
   heroId: HeroId;
   gold: number;
+  deferMerge?: boolean;
 }):
   | {
       ok: true;
@@ -651,12 +685,13 @@ export function tryBuyHeroFromShop(params: {
       mergedStar: StarLevel | null;
       mergedUnitUids: string[];
       boughtUid: string;
+      pendingMergeReady: boolean;
     }
   | {
       ok: false;
       reason: 'no_gold' | 'bench_full';
     } {
-  const { ownedUnits, heroId, gold } = params;
+  const { ownedUnits, heroId, gold, deferMerge = false } = params;
   const hero = HERO_BY_ID[heroId];
   if (gold < hero.cost) {
     return { ok: false, reason: 'no_gold' };
@@ -674,38 +709,30 @@ export function tryBuyHeroFromShop(params: {
     benchIndex: freeBench >= 0 ? freeBench : BENCH_CAPACITY,
   };
 
+  if (deferMerge) {
+    if (freeBench < 0) {
+      return { ok: false, reason: 'bench_full' };
+    }
+    const nextUnits = normalizeBenchSlots([...ownedUnits, candidateUnit]);
+    const deferredCheck = resolveAutoMerges(nextUnits);
+    return {
+      ok: true,
+      units: nextUnits,
+      gold: gold - hero.cost,
+      mergedStar: null,
+      mergedUnitUids: [],
+      boughtUid,
+      pendingMergeReady: deferredCheck.mergedUnitUids.length > 0,
+    };
+  }
+
   const mergeAttempt = resolveAutoMerges([...ownedUnits, candidateUnit]);
 
   if (mergeAttempt.mergedUnitUids.length === 0 && freeBench < 0) {
     return { ok: false, reason: 'bench_full' };
   }
 
-  const usedBench = new Set<number>();
-  const normalized = mergeAttempt.units.map((u) => ({ ...u }));
-  for (const u of normalized) {
-    if (
-      u.location === 'bench' &&
-      u.benchIndex >= 0 &&
-      u.benchIndex < BENCH_CAPACITY &&
-      !usedBench.has(u.benchIndex)
-    ) {
-      usedBench.add(u.benchIndex);
-    }
-  }
-  for (const u of normalized) {
-    if (
-      u.location === 'bench' &&
-      (u.benchIndex < 0 || u.benchIndex >= BENCH_CAPACITY || !usedBench.has(u.benchIndex))
-    ) {
-      for (let i = 0; i < BENCH_CAPACITY; i++) {
-        if (!usedBench.has(i)) {
-          u.benchIndex = i;
-          usedBench.add(i);
-          break;
-        }
-      }
-    }
-  }
+  const normalized = normalizeBenchSlots(mergeAttempt.units);
 
   return {
     ok: true,
@@ -714,6 +741,7 @@ export function tryBuyHeroFromShop(params: {
     mergedStar: mergeAttempt.highestMergedStar,
     mergedUnitUids: mergeAttempt.mergedUnitUids,
     boughtUid,
+    pendingMergeReady: false,
   };
 }
 

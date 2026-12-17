@@ -541,7 +541,6 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
     playMiniChessSfx('place', soundEnabled);
     showNotice(mc.noticeCapUp.replace('{cap}', String(deployCap + 1)));
   };
-
   const handleBuyFromShop = (slot: ShopSlot) => {
     if (isLocked || slot.sold) return;
     unlockMiniChessAudio();

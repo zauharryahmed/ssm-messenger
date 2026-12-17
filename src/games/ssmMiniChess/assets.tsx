@@ -156,6 +156,14 @@ export const FactionVectorIcon: React.FC<{
           fill={color}
         />
       )}
+      {factionId === 'kilau_fajar' && (
+        <g fill={color}>
+          <circle cx="8" cy="8" r="3.4" />
+          <path
+            d="M8 1.2L9.1 4.2L8 3.6L6.9 4.2L8 1.2ZM8 14.8L6.9 11.8L8 12.4L9.1 11.8L8 14.8ZM1.2 8L4.2 6.9L3.6 8L4.2 9.1L1.2 8ZM14.8 8L11.8 9.1L12.4 8L11.8 6.9L14.8 8ZM3.2 3.2L5.8 4.6L4.6 5.8L3.2 3.2ZM12.8 12.8L10.2 11.4L11.4 10.2L12.8 12.8ZM12.8 3.2L11.4 5.8L10.2 4.6L12.8 3.2ZM3.2 12.8L4.6 10.2L5.8 11.4L3.2 12.8Z"
+          />
+        </g>
+      )}
     </svg>
   );
 };
@@ -206,6 +214,12 @@ export const RoleVectorIcon: React.FC<{
       {roleId === 'mage' && (
         <path
           d="M8 1.5L9.7 6.3L14.5 8L9.7 9.7L8 14.5L6.3 9.7L1.5 8L6.3 6.3L8 1.5Z"
+          fill={color}
+        />
+      )}
+      {roleId === 'assassin' && (
+        <path
+          d="M13.5 2.5L8.2 5.2L4.8 11.2L10.8 7.8L13.5 2.5ZM3.8 10.2L2.2 13.8L5.8 12.2L3.8 10.2ZM2.5 2.5L6.2 6.2L5.1 7.3L2.5 2.5ZM13.5 13.5L9.8 9.8L10.9 8.7L13.5 13.5Z"
           fill={color}
         />
       )}
@@ -487,6 +501,43 @@ function HeroIllustration({ heroId }: { heroId: HeroId }) {
           {/* Twin scythe blades */}
           <path d="M21 31L10 23L14 39Z" fill="#CCFBF1" stroke="#0F766E" strokeWidth="1.8" strokeLinejoin="round" />
           <path d="M43 31L54 23L50 39Z" fill="#CCFBF1" stroke="#0F766E" strokeWidth="1.8" strokeLinejoin="round" />
+        </g>
+      );
+    case 'kitsune':
+      return (
+        <g>
+          {/* Radiant golden fox tails */}
+          <path d="M18 44C10 38 10 27 17 24C19 29 21 36 22 44Z" fill="#FDE047" stroke="#B45309" strokeWidth="1.6" strokeLinejoin="round" />
+          <path d="M46 44C54 38 54 27 47 24C45 29 43 36 42 44Z" fill="#FDE047" stroke="#B45309" strokeWidth="1.6" strokeLinejoin="round" />
+          {/* Fox ears */}
+          <polygon points="21,21 20,8 29,16" fill="#F59E0B" stroke="#92400E" strokeWidth="1.8" strokeLinejoin="round" />
+          <polygon points="43,21 44,8 35,16" fill="#F59E0B" stroke="#92400E" strokeWidth="1.8" strokeLinejoin="round" />
+          {/* Cloak & head */}
+          <path d="M21 47L26 28H38L43 47H21Z" fill="#DB2777" stroke="#831843" strokeWidth="2" />
+          <ellipse cx="32" cy="22" rx="9" ry="8" fill="#FEF3C7" stroke="#B45309" strokeWidth="2" />
+          <circle cx="28.5" cy="21" r="1.5" fill="#DB2777" />
+          <circle cx="35.5" cy="21" r="1.5" fill="#DB2777" />
+          <polygon points="30.5,24 33.5,24 32,26" fill="#92400E" />
+          {/* Twin dawn daggers */}
+          <path d="M13 31L23 37L16 42Z" fill="#FCE7F3" stroke="#9D174D" strokeWidth="1.5" />
+          <path d="M51 31L41 37L48 42Z" fill="#FCE7F3" stroke="#9D174D" strokeWidth="1.5" />
+        </g>
+      );
+    case 'griffin':
+      return (
+        <g>
+          {/* Radiant golden wings */}
+          <path d="M8 26L24 31L19 44L8 26Z" fill="#F59E0B" stroke="#92400E" strokeWidth="1.8" strokeLinejoin="round" />
+          <path d="M56 26L40 31L45 44L56 26Z" fill="#F59E0B" stroke="#92400E" strokeWidth="1.8" strokeLinejoin="round" />
+          {/* Armored torso & crest */}
+          <path d="M22 47L25 27H39L42 47H22Z" fill="#FBBF24" stroke="#92400E" strokeWidth="2" />
+          <path d="M26 13L32 7L38 13L35 18H29L26 13Z" fill="#FDE047" stroke="#B45309" strokeWidth="1.5" />
+          <circle cx="32" cy="22" r="8.5" fill="#FEF3C7" stroke="#92400E" strokeWidth="2" />
+          {/* Sharp golden beak & assassin visor */}
+          <path d="M30 22L36 24L30 26Z" fill="#D97706" stroke="#78350F" strokeWidth="1.2" />
+          <circle cx="28.5" cy="20" r="1.5" fill="#BE185D" />
+          {/* Crimson dawn talons */}
+          <path d="M21 44L14 50M43 44L50 50" stroke="#DB2777" strokeWidth="2.8" strokeLinecap="round" />
         </g>
       );
   }

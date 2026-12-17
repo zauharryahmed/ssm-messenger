@@ -15,6 +15,7 @@ import type {
   FactionId,
   FloatingCombatPopup,
   GoGoCardDef,
+  GoGoCardId,
   HeroId,
   MiniChessSfxKind,
   OwnedUnit,
@@ -28,6 +29,10 @@ import type {
 
 let uidSeq = 0;
 let audioCtx: AudioContext | null = null;
+let bgmTimer: number | null = null;
+let bgmGainNode: GainNode | null = null;
+let bgmStep = 0;
+let bgmBattleMode: boolean | null = null;
 
 export function createUnitUid(prefix = 'mc'): string {
   uidSeq += 1;
@@ -99,6 +104,94 @@ function scheduleTone(
     osc.stop(startAt + durationSec + 0.02);
   } catch {
     // Ignore oscillator scheduling failures
+  }
+}
+
+export function stopMiniChessBgm(): void {
+  if (bgmTimer !== null) {
+    window.clearInterval(bgmTimer);
+    bgmTimer = null;
+  }
+  bgmBattleMode = null;
+  if (bgmGainNode && audioCtx) {
+    try {
+      const now = audioCtx.currentTime;
+      bgmGainNode.gain.cancelScheduledValues(now);
+      bgmGainNode.gain.setTargetAtTime(0.0001, now, 0.03);
+    } catch {
+      // Ignore gain cleanup error
+    }
+  }
+}
+
+export function startMiniChessBgm(enabled: boolean, isBattlePhase: boolean): void {
+  if (!enabled) {
+    stopMiniChessBgm();
+    return;
+  }
+
+  if (bgmTimer !== null && bgmBattleMode === isBattlePhase) {
+    return;
+  }
+
+  stopMiniChessBgm();
+  bgmBattleMode = isBattlePhase;
+
+  try {
+    const ctx = getOrCreateAudioContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') {
+      void ctx.resume().catch(() => {});
+    }
+
+    if (!bgmGainNode || bgmGainNode.context !== ctx) {
+      bgmGainNode = ctx.createGain();
+      bgmGainNode.gain.setValueAtTime(1, ctx.currentTime);
+      bgmGainNode.connect(ctx.destination);
+    } else {
+      bgmGainNode.gain.cancelScheduledValues(ctx.currentTime);
+      bgmGainNode.gain.setValueAtTime(1, ctx.currentTime);
+    }
+
+    // Soft strategic fantasy arpeggio loop (low gain so SFX remains clear)
+    const intervalMs = isBattlePhase ? 720 : 1280;
+    const notes = isBattlePhase
+      ? [220, 261.63, 329.63, 392, 440, 392, 329.63, 293.66]
+      : [196, 246.94, 293.66, 392, 329.63, 293.66, 246.94, 220];
+
+    const playTick = () => {
+      try {
+        const c = getOrCreateAudioContext();
+        if (!c || c.state !== 'running' || !bgmGainNode) return;
+        const freq = notes[bgmStep % notes.length];
+        bgmStep += 1;
+
+        const now = c.currentTime;
+        const osc = c.createOscillator();
+        const env = c.createGain();
+        osc.type = isBattlePhase ? 'triangle' : 'sine';
+        osc.frequency.setValueAtTime(freq, now);
+
+        const peak = isBattlePhase ? 0.015 : 0.011;
+        const dur = isBattlePhase ? 0.52 : 0.92;
+        env.gain.setValueAtTime(0.0001, now);
+        env.gain.exponentialRampToValueAtTime(peak, now + 0.035);
+        env.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+        osc.connect(env);
+        env.connect(bgmGainNode);
+        osc.start(now);
+        osc.stop(now + dur + 0.04);
+      } catch {
+        // Ignore BGM tick errors
+      }
+    };
+
+    bgmStep = 0;
+    playTick();
+    bgmTimer = window.setInterval(playTick, intervalMs);
+  } catch {
+    // Ignore BGM initialization errors
   }
 }
 
@@ -182,8 +275,9 @@ export function rollShopSlots(): ShopSlot[] {
   return slots;
 }
 
-export function rollGoGoCardOptions(): GoGoCardDef[] {
-  const pool = [...GO_GO_CARDS];
+export function rollGoGoCardOptions(excludeIds: GoGoCardId[] = []): GoGoCardDef[] {
+  const excluded = new Set(excludeIds);
+  const pool = GO_GO_CARDS.filter((c) => !excluded.has(c.id));
   for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [pool[i], pool[j]] = [pool[j], pool[i]];
@@ -211,6 +305,7 @@ export function getActiveCountsForUnits(
     karang_batu: 0,
     taring_liar: 0,
     embunnusa: 0,
+    kilau_fajar: 0,
   };
   const roles: Record<RoleId, number> = {
     defender: 0,
@@ -218,6 +313,7 @@ export function getActiveCountsForUnits(
     swordsman: 0,
     marksman: 0,
     mage: 0,
+    assassin: 0,
   };
 
   const uniqueHeroes = new Set<HeroId>();
@@ -244,13 +340,23 @@ export function computeSynergies(
     const count = factions[fid];
     if (count <= 0) return;
     const def = FACTIONS[fid];
-    const tier: 0 | 2 | 3 = count >= 3 ? 3 : count >= 2 ? 2 : 0;
+    const maxCount = def.maxThreshold ?? 3;
+    const tier: 0 | 2 | 3 =
+      maxCount === 2
+        ? count >= 2
+          ? 2
+          : 0
+        : count >= 3
+          ? 3
+          : count >= 2
+            ? 2
+            : 0;
     entries.push({
       id: `f_${fid}`,
       kind: 'faction',
       name: def.name,
-      count: Math.min(3, count),
-      maxCount: 3,
+      count: Math.min(maxCount, count),
+      maxCount,
       tier,
       colorHex: def.colorHex,
       activeText:
@@ -268,13 +374,23 @@ export function computeSynergies(
     const count = roles[rid];
     if (count <= 0) return;
     const def = ROLES[rid];
-    const tier: 0 | 2 | 3 = count >= 3 ? 3 : count >= 2 ? 2 : 0;
+    const maxCount = def.maxThreshold ?? 3;
+    const tier: 0 | 2 | 3 =
+      maxCount === 2
+        ? count >= 2
+          ? 2
+          : 0
+        : count >= 3
+          ? 3
+          : count >= 2
+            ? 2
+            : 0;
     entries.push({
       id: `r_${rid}`,
       kind: 'role',
       name: def.name,
-      count: Math.min(3, count),
-      maxCount: 3,
+      count: Math.min(maxCount, count),
+      maxCount,
       tier,
       colorHex: def.colorHex,
       activeText:
@@ -485,6 +601,10 @@ export function previewUnitCombatStats(
   if (def.faction === 'karang_batu') {
     if (factionCount >= 3) shield += 195;
     else if (factionCount >= 2) shield += 90;
+  }
+  if (def.faction === 'kilau_fajar' && factionCount >= 2) {
+    atkMult += 0.18;
+    shield += 100;
   }
 
   // 3/4 of previous Role bonuses
@@ -780,6 +900,36 @@ export function stepBattleTick(
     return { units, popups, logs, sfxEvents, winner: earlyWinner };
   }
 
+  // Assassin 2/2 opening backline leap on tick 1
+  if (tickIndex === 1) {
+    for (const actor of units) {
+      if (actor.currentHp <= 0) continue;
+      const actorDef = HERO_BY_ID[actor.heroId];
+      if (actorDef.role !== 'assassin' || (actor.activeRoles.assassin ?? 0) < 2) {
+        continue;
+      }
+      const occupied = new Set(
+        units
+          .filter((u) => u.currentHp > 0 && u.uid !== actor.uid)
+          .map((u) => `${u.row},${u.col}`)
+      );
+      const targetRows = actor.team === 'player' ? [0, 1] : [4, 3];
+      let leaped = false;
+      for (const r of targetRows) {
+        const cols = [actor.col, 0, 1, 2, 3, 4];
+        for (const c of cols) {
+          if (!occupied.has(`${r},${c}`)) {
+            actor.row = r;
+            actor.col = c;
+            leaped = true;
+            break;
+          }
+        }
+        if (leaped) break;
+      }
+    }
+  }
+
   // 2. Unit movement & combat actions
   for (const actor of units) {
     if (actor.currentHp <= 0) continue;
@@ -789,9 +939,13 @@ export function stepBattleTick(
 
     const actorDef = HERO_BY_ID[actor.heroId];
     const marksmanCount = actor.activeRoles.marksman ?? 0;
+    const assassinCount = actor.activeRoles.assassin ?? 0;
 
     let target = enemies[0];
-    if (actorDef.role === 'marksman' && marksmanCount >= 3) {
+    if (
+      (actorDef.role === 'marksman' && marksmanCount >= 3) ||
+      (actorDef.role === 'assassin' && assassinCount >= 2)
+    ) {
       target = [...enemies].sort((a, b) => a.currentHp - b.currentHp)[0];
     } else {
       target = [...enemies].sort(
@@ -869,9 +1023,11 @@ export function stepBattleTick(
         dmg *= 1.2625;
       }
 
-      // Taring Liar crit chance (3/4 of previous values)
+      // Taring Liar + Assassin 2/2 crit chance & crit damage
       const taringCount = actor.activeFactions.taring_liar ?? 0;
-      const critChance =
+      const assassinBonusCrit =
+        actorDef.role === 'assassin' && assassinCount >= 2 ? 0.2 : 0;
+      const baseCritChance =
         actorDef.faction === 'taring_liar'
           ? taringCount >= 3
             ? 0.225
@@ -879,8 +1035,11 @@ export function stepBattleTick(
               ? 0.15
               : 0.06
           : 0.06;
+      const critChance = baseCritChance + assassinBonusCrit;
       if (Math.random() < critChance) {
-        dmg *= 1.4125;
+        const critMult =
+          actorDef.role === 'assassin' && assassinCount >= 2 ? 1.6625 : 1.4125;
+        dmg *= critMult;
         isCrit = true;
         if (actorDef.faction === 'taring_liar' && taringCount >= 3) {
           target.bleedTicks = 2;

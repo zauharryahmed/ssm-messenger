@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, ArrowLeft, RefreshCw, Sparkles, Volume2, VolumeX } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Grid3x3, Music, RefreshCw, Sparkles, Volume2, VolumeX, X } from 'lucide-react';
 import { useTranslation } from '../../i18n/LanguageContext';
 import {
   CoinVectorIcon,
@@ -44,7 +44,9 @@ import {
   resolveBotMirrorPairing,
   rollGoGoCardOptions,
   rollShopSlots,
+  startMiniChessBgm,
   stepBattleTick,
+  stopMiniChessBgm,
   tryBuyHeroFromShop,
   unlockMiniChessAudio,
   type TeamPermanentBuffs,
@@ -218,8 +220,13 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
   const languageRef = useRef(language);
   languageRef.current = language;
 
-  const [localSoundEnabled, setLocalSoundEnabled] = useState(true);
-  const soundEnabled = externalSoundEnabled ?? localSoundEnabled;
+  // Separate SFX & BGM toggles so players can mute/unmute music and SFX independently
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(
+    externalSoundEnabled ?? true
+  );
+  const [bgmEnabled, setBgmEnabled] = useState<boolean>(
+    externalSoundEnabled ?? true
+  );
   const soundEnabledRef = useRef(soundEnabled);
   soundEnabledRef.current = soundEnabled;
 
@@ -228,6 +235,8 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
   const [phase, setPhase] = useState<GamePhase>('PREP');
   const [gold, setGold] = useState<number>(INITIAL_GOLD);
   const [deployCap, setDeployCap] = useState<number>(INITIAL_DEPLOY_CAP);
+  const [extraSlotCardAppeared, setExtraSlotCardAppeared] = useState<boolean>(false);
+  const [extraSlotCardUsed, setExtraSlotCardUsed] = useState<boolean>(false);
   const [freeRerolls, setFreeRerolls] = useState<number>(0);
   const [buffs, setBuffs] = useState<TeamPermanentBuffs>({
     hpPct: 0,
@@ -249,10 +258,11 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
   const [inspectedSynergyId, setInspectedSynergyId] = useState<string | null>(null);
   const [noticeText, setNoticeText] = useState<string | null>(null);
 
-  // Preparation Countdown & Forfeit Confirmation Modal State
+  // Preparation Countdown, Hero Matrix & Forfeit Confirmation Modal State
   const prepSecondsDefault = 25;
   const [prepSecondsLeft, setPrepSecondsLeft] = useState<number>(prepSecondsDefault);
   const [showForfeitConfirm, setShowForfeitConfirm] = useState<boolean>(false);
+  const [showHeroMatrix, setShowHeroMatrix] = useState<boolean>(false);
 
   // Live Battle State
   const [battleUnits, setBattleUnits] = useState<BattleUnit[]>([]);
@@ -278,6 +288,8 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
   const tickCountRef = useRef<number>(0);
   const roundRef = useRef<number>(round);
   roundRef.current = round;
+  const extraSlotCardAppearedRef = useRef<boolean>(extraSlotCardAppeared);
+  extraSlotCardAppearedRef.current = extraSlotCardAppeared;
   const participantsRef = useRef<ParticipantState[]>(participants);
   participantsRef.current = participants;
   const activeOpponentRef = useRef<ParticipantState | null>(null);
@@ -371,8 +383,17 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
   }, [room, currentUserUid]);
 
   useEffect(() => {
+    if (phase === 'GAME_OVER') {
+      stopMiniChessBgm();
+      return;
+    }
+    startMiniChessBgm(bgmEnabled, phase === 'BATTLE');
+  }, [bgmEnabled, phase]);
+
+  useEffect(() => {
     return () => {
       clearAllTimers();
+      stopMiniChessBgm();
     };
   }, [clearAllTimers]);
 
@@ -399,13 +420,14 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
     }, 650);
   }, []);
 
-  const handleToggleMute = () => {
+  const handleToggleSfx = () => {
     unlockMiniChessAudio();
-    if (onToggleSound) {
-      onToggleSound();
-    } else {
-      setLocalSoundEnabled((prev) => !prev);
-    }
+    setSoundEnabled((prev) => !prev);
+  };
+
+  const handleToggleBgm = () => {
+    unlockMiniChessAudio();
+    setBgmEnabled((prev) => !prev);
   };
 
   // Derived collections
@@ -523,23 +545,38 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
     playMiniChessSfx('buy', soundEnabled);
   };
 
+  const effectiveMaxDeployCap = MAX_DEPLOY_CAP + (extraSlotCardUsed ? 1 : 0);
+
   const handleUpgradeCapacity = () => {
     if (isLocked) return;
     unlockMiniChessAudio();
 
-    if (deployCap >= MAX_DEPLOY_CAP) {
-      showNotice(mc.noticeCapMax);
+    if (deployCap >= effectiveMaxDeployCap) {
+      showNotice(
+        mc.noticeCapMax.replace(
+          '{max}',
+          effectiveMaxDeployCap > MAX_DEPLOY_CAP
+            ? `${MAX_DEPLOY_CAP}+1`
+            : String(effectiveMaxDeployCap)
+        )
+      );
       return;
     }
-    const cost = DEPLOY_UPGRADE_COSTS[deployCap] ?? 8;
+    const cost = DEPLOY_UPGRADE_COSTS[deployCap] ?? 10;
     if (gold < cost) {
       showNotice(mc.noticeNeedGoldCap.replace('{cost}', String(cost)));
       return;
     }
+    const nextCap = Math.min(effectiveMaxDeployCap, deployCap + 1);
     setGold((prev) => prev - cost);
-    setDeployCap((prev) => Math.min(MAX_DEPLOY_CAP, prev + 1));
+    setDeployCap(nextCap);
     playMiniChessSfx('place', soundEnabled);
-    showNotice(mc.noticeCapUp.replace('{cap}', String(deployCap + 1)));
+    showNotice(
+      mc.noticeCapUp.replace(
+        '{cap}',
+        nextCap > MAX_DEPLOY_CAP ? `${MAX_DEPLOY_CAP}+1` : String(nextCap)
+      )
+    );
   };
   const handleBuyFromShop = (slot: ShopSlot) => {
     if (isLocked || slot.sold) return;
@@ -799,7 +836,9 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
         showNotice(mc.cardGoldSurge);
         break;
       case 'extra_slot':
-        setDeployCap((prev) => Math.min(MAX_DEPLOY_CAP, prev + 1));
+        setExtraSlotCardAppeared(true);
+        setExtraSlotCardUsed(true);
+        setDeployCap((prev) => Math.min(MAX_DEPLOY_CAP + 1, prev + 1));
         setGold((prev) => prev + 2);
         showNotice(mc.cardExtraSlot);
         break;
@@ -1014,7 +1053,13 @@ const finalizeBattleRound = useCallback(
           (GO_GO_CARD_ROUNDS as readonly number[]).includes(nextRound) &&
           !offeredGoGoRounds.includes(nextRound)
         ) {
-          setGoGoChoices(rollGoGoCardOptions());
+          const rolledCards = rollGoGoCardOptions(
+            extraSlotCardAppearedRef.current ? ['extra_slot'] : []
+          );
+          if (rolledCards.some((c) => c.id === 'extra_slot')) {
+            setExtraSlotCardAppeared(true);
+          }
+          setGoGoChoices(rolledCards);
           setPhase('GO_GO_CARD');
         } else {
           setPhase('PREP');
@@ -1060,6 +1105,7 @@ const finalizeBattleRound = useCallback(
 
   const handleForfeitConfirm = () => {
     clearAllTimers();
+    stopMiniChessBgm();
     const nextParticipants = participants.map((p) => {
       if (p.isPlayer) {
         return {
@@ -1252,6 +1298,8 @@ const finalizeBattleRound = useCallback(
     setPhase('PREP');
     setGold(INITIAL_GOLD);
     setDeployCap(INITIAL_DEPLOY_CAP);
+    setExtraSlotCardAppeared(false);
+    setExtraSlotCardUsed(false);
     setFreeRerolls(0);
     setBuffs({ hpPct: 0, atkPct: 0, flatShield: 0 });
     setParticipants(freshParticipants);
@@ -1272,12 +1320,15 @@ const finalizeBattleRound = useCallback(
 
   const handleExit = () => {
     clearAllTimers();
+    stopMiniChessBgm();
     onExitToLobby();
   };
 
   const aliveParticipantsCount = participants.filter((p) => !p.eliminated && p.hp > 0).length;
-  const upgradeCost = DEPLOY_UPGRADE_COSTS[deployCap] ?? 8;
-  const isBoardFull = deployCap >= MAX_DEPLOY_CAP;
+  const upgradeCost = DEPLOY_UPGRADE_COSTS[deployCap] ?? 10;
+  const isBoardFull = deployCap >= effectiveMaxDeployCap;
+  const deployCapDisplay =
+    deployCap > MAX_DEPLOY_CAP ? `${MAX_DEPLOY_CAP}+1` : String(deployCap);
   const phaseLabel =
     phase === 'PREP'
       ? `${mc.phasePrep} (${prepSecondsLeft}s)`
@@ -1290,7 +1341,10 @@ const finalizeBattleRound = useCallback(
             : mc.phaseOver;
 
   return (
-    <div className="p-2 sm:p-2.5 space-y-1.5 max-h-[85vh] overflow-y-auto ssm-scroll bg-[#F8FAFB]">
+    <div
+      onPointerDownCapture={() => unlockMiniChessAudio()}
+      className="p-2 sm:p-2.5 space-y-1.5 max-h-[85vh] overflow-y-auto ssm-scroll bg-[#F8FAFB]"
+    >
       {/* Combined Compact Header Strip (No ✕ button inside arena, replaced with Menu / Keluar option) */}
       <div className="flex items-center justify-between gap-1.5 bg-white border border-[#E6ECE9] rounded-xl px-2.5 py-1.5">
         <div className="flex items-center gap-2 min-w-0">
@@ -1310,18 +1364,51 @@ const finalizeBattleRound = useCallback(
           <span className="truncate">{phaseLabel}</span>
           <span className="text-[#CBD5E1]" aria-hidden="true">·</span>
           <span className="text-[#008069] font-bold shrink-0">
-            {mc.teamLabel} {boardUnits.length}/{deployCap}
+            {mc.teamLabel} {boardUnits.length}/{deployCapDisplay}
           </span>
         </div>
 
-        <button
-          type="button"
-          onClick={handleToggleMute}
-          aria-label={soundEnabled ? mc.muteAria : mc.unmuteAria}
-          className="w-7 h-7 rounded-lg flex items-center justify-center text-[#54656F] hover:bg-[#F0F2F5] hover:text-[#111B21] transition-colors cursor-pointer shrink-0"
-        >
-          {soundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
-        </button>
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={() => setShowHeroMatrix(true)}
+            className="inline-flex items-center gap-1 h-7 px-2 rounded-lg border border-[#D8E3DF] bg-[#F4FBF7] hover:bg-[#E7F8F2] text-[#008069] text-[10.5px] font-bold transition-colors cursor-pointer whitespace-nowrap"
+            title={mc.heroTableTitle}
+          >
+            <Grid3x3 className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">{mc.heroTableBtn}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleToggleBgm}
+            aria-label={bgmEnabled ? mc.bgmMuteAria : mc.bgmUnmuteAria}
+            title={bgmEnabled ? mc.bgmMuteAria : mc.bgmUnmuteAria}
+            className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors cursor-pointer shrink-0 relative ${
+              bgmEnabled
+                ? 'text-[#008069] bg-[#E7F8F2] hover:bg-[#D1FAE5]'
+                : 'text-slate-400 bg-slate-100 hover:bg-slate-200'
+            }`}
+          >
+            <Music className="w-3.5 h-3.5" />
+            {!bgmEnabled && (
+              <span
+                aria-hidden="true"
+                className="absolute w-4 h-[1.5px] bg-slate-500 rotate-45 rounded-full"
+              />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleToggleSfx}
+            aria-label={soundEnabled ? mc.muteAria : mc.unmuteAria}
+            title={soundEnabled ? mc.muteAria : mc.unmuteAria}
+            className="w-7 h-7 rounded-lg flex items-center justify-center text-[#54656F] hover:bg-[#F0F2F5] hover:text-[#111B21] transition-colors cursor-pointer shrink-0"
+          >
+            {soundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+          </button>
+        </div>
       </div>
 
       {/* Tight 4-Participant Standings */}
@@ -1406,7 +1493,7 @@ const finalizeBattleRound = useCallback(
                   setInspectedSynergyId((prev) => (prev === syn.id ? null : syn.id))
                 }
                 className={`shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[9.5px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
-                  syn.tier === 3
+                  syn.tier >= syn.maxCount
                     ? 'bg-amber-50 border-amber-300 text-amber-900'
                     : syn.tier === 2
                       ? 'bg-[#E7F8F2] border-[#008069]/35 text-[#005C4B]'
@@ -1428,7 +1515,7 @@ const finalizeBattleRound = useCallback(
                 <span className="tabular-nums">
                   {syn.count}/{syn.maxCount}
                 </span>
-                {syn.tier === 3 && <span aria-hidden="true">★</span>}
+                {syn.tier >= syn.maxCount && <span aria-hidden="true">★</span>}
               </button>
             ))}
           </div>
@@ -1436,10 +1523,10 @@ const finalizeBattleRound = useCallback(
 
         {inspectedSynergy && (
           <p className="text-[9.5px] font-semibold text-[#005C4B] bg-[#F4FBF7] rounded px-1.5 py-0.5 leading-snug">
-            {inspectedSynergy.kind === 'faction' ? 'Faction' : 'Role'} {inspectedSynergy.name} ({inspectedSynergy.count}/3):{' '}
+            {inspectedSynergy.kind === 'faction' ? 'Faction' : 'Role'} {inspectedSynergy.name} ({inspectedSynergy.count}/{inspectedSynergy.maxCount}):{' '}
             {inspectedSynergy.tier === 0
               ? mc.synergyNeedMore
-                  .replace('{n}', String(2 - inspectedSynergy.count))
+                  .replace('{n}', String(Math.max(1, 2 - inspectedSynergy.count)))
                   .replace('{desc}', inspectedSynergy.activeText)
               : inspectedSynergy.activeText}
           </p>
@@ -1726,7 +1813,7 @@ const finalizeBattleRound = useCallback(
                       <RoleVectorIcon roleId={def.role} size={9} />
                     </div>
                     <p className="text-[9.5px] font-semibold text-[#54656F] truncate leading-tight">
-                      {fac.name} ({facCnt}/3) · {rol.name} ({rolCnt}/3)
+                      {fac.name} ({facCnt}/{fac.maxThreshold ?? 3}) · {rol.name} ({rolCnt}/{rol.maxThreshold ?? 3})
                     </p>
                     <p className="text-[9.5px] font-bold text-[#008069] tabular-nums leading-tight">
                       HP {stats.maxHp} · ATK {stats.atk} · RNG {stats.range}
@@ -1762,8 +1849,8 @@ const finalizeBattleRound = useCallback(
         </div>
       )}
 
-      {/* Compact 4-Slot Bench with Faction & Role Icons Below Hero */}
-      <div className="grid grid-cols-4 gap-1">
+      {/* Compact 6-Slot Responsive Bench with Faction & Role Icons Below Hero */}
+      <div className="grid grid-cols-3 sm:grid-cols-6 gap-1">
         {Array.from({ length: BENCH_CAPACITY }).map((_, bIdx) => {
           const unit = benchUnits.find((u) => u.benchIndex === bIdx) ?? null;
           const isSelected = Boolean(unit && unit.uid === selectedUid);
@@ -1844,7 +1931,9 @@ const finalizeBattleRound = useCallback(
         >
           <span>
             {isBoardFull
-              ? mc.teamMax
+              ? deployCap > MAX_DEPLOY_CAP
+                ? mc.teamMaxPlus
+                : mc.teamMax
               : mc.addSlot.replace('{cost}', String(upgradeCost))}
           </span>
         </button>
@@ -2005,6 +2094,140 @@ const finalizeBattleRound = useCallback(
               >
                 Batal
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Hero Synergy Matrix Modal (Faction × Role) */}
+      {showHeroMatrix && (
+        <div
+          className="fixed inset-0 z-[85] flex items-center justify-center p-2.5 sm:p-4 bg-black/60 backdrop-blur-[1px]"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setShowHeroMatrix(false)}
+        >
+          <div
+            className="w-full max-w-2xl max-h-[85vh] bg-white rounded-2xl shadow-2xl border border-[#E6ECE9] flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-[#E6ECE9] bg-[#F8FAFB]">
+              <div className="min-w-0">
+                <h3 className="font-display text-sm font-extrabold text-[#111B21] flex items-center gap-1.5">
+                  <Grid3x3 className="w-4 h-4 text-[#008069]" />
+                  <span>{mc.heroTableTitle}</span>
+                </h3>
+                <p className="text-[10.5px] text-[#54656F]">{mc.heroTableSub}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowHeroMatrix(false)}
+                className="w-8 h-8 rounded-lg flex items-center justify-center text-[#54656F] hover:bg-[#E6ECE9] hover:text-[#111B21] cursor-pointer shrink-0"
+                aria-label={mc.heroTableClose}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="overflow-auto p-2.5 ssm-scroll">
+              <table className="w-full border-collapse text-[10px] min-w-[520px]">
+                <thead>
+                  <tr>
+                    <th className="sticky left-0 z-10 bg-white border border-[#E6ECE9] px-1.5 py-1.5 text-left text-[9.5px] font-bold text-[#54656F]">
+                      Faction \ Role
+                    </th>
+                    {(Object.keys(ROLES) as RoleId[]).map((roleId) => {
+                      const roleDef = ROLES[roleId];
+                      return (
+                        <th
+                          key={roleId}
+                          className="border border-[#E6ECE9] bg-[#F8FAFB] px-1 py-1.5 text-center"
+                        >
+                          <div className="flex flex-col items-center gap-0.5">
+                            <RoleVectorIcon roleId={roleId} size={13} />
+                            <span
+                              className="font-extrabold text-[9.5px] leading-tight"
+                              style={{ color: roleDef.colorHex }}
+                            >
+                              {roleDef.name}
+                            </span>
+                            <span className="text-[8px] font-semibold text-[#667781]">
+                              ({roleDef.maxThreshold ?? 3})
+                            </span>
+                          </div>
+                        </th>
+                      );
+                    })}
+                  </tr>
+                </thead>
+                <tbody>
+                  {(Object.keys(FACTIONS) as FactionId[]).map((factionId) => {
+                    const facDef = FACTIONS[factionId];
+                    return (
+                      <tr key={factionId}>
+                        <td className="sticky left-0 z-10 bg-[#F8FAFB] border border-[#E6ECE9] px-1.5 py-1.5">
+                          <div className="flex items-center gap-1">
+                            <FactionVectorIcon factionId={factionId} size={12} />
+                            <div className="min-w-0">
+                              <span className="font-extrabold text-[#111B21] text-[9.5px] leading-tight whitespace-nowrap block">
+                                {facDef.name}
+                              </span>
+                              <span className="text-[8px] font-semibold text-[#667781]">
+                                ({facDef.maxThreshold ?? 3})
+                              </span>
+                            </div>
+                          </div>
+                        </td>
+                        {(Object.keys(ROLES) as RoleId[]).map((roleId) => {
+                          const matches = HERO_ROSTER.filter(
+                            (h) => h.faction === factionId && h.role === roleId
+                          );
+                          return (
+                            <td
+                              key={`${factionId}-${roleId}`}
+                              className="border border-[#E6ECE9] p-1 align-middle text-center bg-white"
+                            >
+                              {matches.length === 0 ? (
+                                <span className="text-slate-300 text-[10px]">—</span>
+                              ) : (
+                                <div className="flex flex-col items-center gap-1">
+                                  {matches.map((hero) => {
+                                    const ownedCount = copyCountByHero[hero.id] ?? 0;
+                                    const isOwned = ownedCount > 0;
+                                    return (
+                                      <div
+                                        key={hero.id}
+                                        className={`w-full rounded-lg border px-1 py-1 flex flex-col items-center gap-0.5 ${
+                                          isOwned
+                                            ? 'bg-[#E7F8F2] border-[#008069]'
+                                            : 'bg-[#F8FAFB] border-[#E6ECE9]'
+                                        }`}
+                                      >
+                                        <MiniChessHeroVector
+                                          heroId={hero.id}
+                                          team={isOwned ? 'player' : 'neutral'}
+                                          size={24}
+                                        />
+                                        <span className="font-bold text-[9px] text-[#111B21] leading-none truncate max-w-[68px]">
+                                          {hero.name}
+                                        </span>
+                                        <span className="inline-flex items-center gap-0.5 text-[8.5px] font-bold text-amber-700 leading-none">
+                                          {hero.cost}
+                                          <CoinVectorIcon className="w-2.5 h-2.5" />
+                                        </span>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              )}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           </div>
         </div>

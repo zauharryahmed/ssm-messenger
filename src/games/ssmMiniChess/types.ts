@@ -4,9 +4,16 @@ export type FactionId =
   | 'bayu_angin'
   | 'karang_batu'
   | 'taring_liar'
-  | 'embunnusa';
+  | 'embunnusa'
+  | 'kilau_fajar';
 
-export type RoleId = 'defender' | 'bruiser' | 'swordsman' | 'marksman' | 'mage';
+export type RoleId =
+  | 'defender'
+  | 'bruiser'
+  | 'swordsman'
+  | 'marksman'
+  | 'mage'
+  | 'assassin';
 
 export type HeroId =
   | 'gorilla'
@@ -26,7 +33,9 @@ export type HeroId =
   | 'badger'
   | 'owl'
   | 'axolotl'
-  | 'mantis';
+  | 'mantis'
+  | 'kitsune'
+  | 'griffin';
 
 export type StarLevel = 1 | 2 | 3;
 
@@ -40,6 +49,7 @@ export interface FactionDef {
   colorHex: string;
   bgTint: string;
   borderTint: string;
+  maxThreshold?: 2 | 3;
   bonus2Desc: string;
   bonus3Desc: string;
   bonus2DescEn: string;
@@ -51,6 +61,7 @@ export interface RoleDef {
   name: string;
   range: number;
   colorHex: string;
+  maxThreshold?: 2 | 3;
   bonus2Desc: string;
   bonus3Desc: string;
   bonus2DescEn: string;
@@ -76,7 +87,7 @@ export interface OwnedUnit {
   location: 'board' | 'bench';
   row: number; // 3..4 when on board, -1 on bench
   col: number; // 0..4 when on board, -1 on bench
-  benchIndex: number; // 0..3 when on bench, -1 on board
+  benchIndex: number; // 0..5 when on bench, -1 on board
 }
 
 export interface BattleUnit {

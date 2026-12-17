@@ -2045,7 +2045,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                     className={`shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 lg:px-2 lg:py-0.5 rounded border text-[9px] lg:text-[10.5px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
                       syn.tier >= syn.maxCount
                         ? 'bg-amber-50 border-amber-300 text-amber-900'
-                        : syn.tier === 2
+                        : syn.tier > 0
                           ? 'bg-[#E7F8F2] border-[#008069]/35 text-[#005C4B]'
                           : 'bg-slate-50 border-slate-200 text-[#54656F]'
                     }`}
@@ -2075,10 +2075,13 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
 
             {inspectedSynergy && (
               <p className="text-[9px] lg:text-[10.5px] font-semibold text-[#005C4B] bg-[#F4FBF7] rounded px-2 py-0.5 leading-snug">
-                {inspectedSynergy.kind === 'faction' ? 'Faction' : 'Role'} {inspectedSynergy.name} ({inspectedSynergy.count}/{inspectedSynergy.maxCount}):{' '}
+                {inspectedSynergy.kind === 'faction' ? 'Faction' : 'Role'} {inspectedSynergy.name} ({inspectedSynergy.count}/{inspectedSynergy.maxCount} · [{inspectedSynergy.thresholds.join('/')}]):{' '}
                 {inspectedSynergy.tier === 0
                   ? mc.synergyNeedMore
-                      .replace('{n}', String(Math.max(1, 2 - inspectedSynergy.count)))
+                      .replace(
+                        '{n}',
+                        String(Math.max(1, (inspectedSynergy.nextThreshold ?? 2) - inspectedSynergy.count))
+                      )
                       .replace('{desc}', inspectedSynergy.activeText)
                   : inspectedSynergy.activeText}
               </p>
@@ -2777,10 +2780,10 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                   ).toFixed(1);
                   const defenderCount = boardActiveCounts.roles.defender ?? 0;
                   const dmgRedPct =
-                    defenderCount >= 3
-                      ? 23
+                    defenderCount >= 4
+                      ? 25
                       : defenderCount >= 2 && heroHasRole(def, 'defender')
-                        ? 11
+                        ? 12
                         : 0;
                   const defLabel =
                     dmgRedPct > 0
@@ -3308,41 +3311,43 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
         </div>
       )}
 
-      {/* Hero Synergy Matrix Modal (Faction × Role, supports Hybrid heroes across multiple cells) */}
+      {/* Hero Synergy Matrix Modal (Compact Faction × Role table, sized to fit cleanly without scrolling) */}
       {showHeroMatrix && (
         <div
-          className="fixed inset-0 z-[85] flex items-center justify-center p-2.5 sm:p-4 bg-black/60 backdrop-blur-[1px]"
+          className="fixed inset-0 z-[85] flex items-center justify-center p-1 sm:p-2 bg-black/60 backdrop-blur-[1px]"
           role="dialog"
           aria-modal="true"
           onClick={() => setShowHeroMatrix(false)}
         >
           <div
-            className="w-full max-w-3xl lg:max-w-5xl max-h-[88vh] bg-white rounded-2xl shadow-2xl border border-[#E6ECE9] flex flex-col overflow-hidden"
+            className="w-fit max-w-[97vw] max-h-[95dvh] bg-white rounded-xl sm:rounded-2xl shadow-2xl border border-[#E6ECE9] flex flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between px-3.5 py-2.5 md:px-5 md:py-3 border-b border-[#E6ECE9] bg-[#F8FAFB]">
-              <div className="min-w-0">
-                <h3 className="font-display text-sm md:text-base font-extrabold text-[#111B21] flex items-center gap-1.5">
-                  <Grid3x3 className="w-4 h-4 md:w-5 md:h-5 text-[#008069]" />
+            <div className="shrink-0 flex items-center justify-between gap-2 px-2.5 py-1 sm:px-3.5 sm:py-1.5 border-b border-[#E6ECE9] bg-[#F8FAFB]">
+              <div className="flex items-center gap-2 min-w-0">
+                <h3 className="font-display text-[11px] sm:text-xs lg:text-sm font-extrabold text-[#111B21] flex items-center gap-1 whitespace-nowrap">
+                  <Grid3x3 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#008069] shrink-0" />
                   <span>{mc.heroTableTitle}</span>
                 </h3>
-                <p className="text-[10.5px] md:text-xs text-[#54656F]">{mc.heroTableSub}</p>
+                <p className="hidden md:inline text-[10px] text-[#54656F] truncate">
+                  {mc.heroTableSub}
+                </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowHeroMatrix(false)}
-                className="w-8 h-8 rounded-lg flex items-center justify-center text-[#54656F] hover:bg-[#E6ECE9] hover:text-[#111B21] cursor-pointer shrink-0"
+                className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg flex items-center justify-center text-[#54656F] hover:bg-[#E6ECE9] hover:text-[#111B21] cursor-pointer shrink-0"
                 aria-label={mc.heroTableClose}
               >
-                <X className="w-4 h-4 md:w-5 md:h-5" />
+                <X className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               </button>
             </div>
 
-            <div className="overflow-auto p-2.5 md:p-4 ssm-scroll">
-              <table className="w-full border-collapse text-[10px] md:text-xs min-w-[540px]">
+            <div className="overflow-auto p-1 sm:p-2 ssm-scroll">
+              <table className="w-full border-collapse text-[8.5px] sm:text-[9.5px] lg:text-[10.5px] leading-none">
                 <thead>
                   <tr>
-                    <th className="sticky left-0 z-10 bg-white border border-[#E6ECE9] px-2 py-2 text-left text-[9.5px] md:text-[11px] font-bold text-[#54656F]">
+                    <th className="sticky left-0 z-10 bg-white border border-[#E6ECE9] px-1.5 py-1 text-left text-[8px] sm:text-[9.5px] font-bold text-[#54656F] whitespace-nowrap">
                       Faction \ Role
                     </th>
                     {(Object.keys(ROLES) as RoleId[]).map((roleId) => {
@@ -3350,22 +3355,24 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                       return (
                         <th
                           key={roleId}
-                          className="border border-[#E6ECE9] bg-[#F8FAFB] px-1.5 py-2 text-center"
+                          className="border border-[#E6ECE9] bg-[#F8FAFB] px-1 py-0.5 sm:px-1.5 sm:py-1 text-center"
                         >
-                          <div className="flex flex-col items-center gap-0.5">
-                            <RoleVectorIcon
-                              roleId={roleId}
-                              size={16}
-                              className="w-3.5 h-3.5 md:w-4 md:h-4 lg:w-5 lg:h-5"
-                            />
-                            <span
-                              className="font-extrabold text-[9.5px] md:text-[11px] leading-tight"
-                              style={{ color: roleDef.colorHex }}
-                            >
-                              {roleDef.name}
-                            </span>
-                            <span className="text-[8px] md:text-[9.5px] font-semibold text-[#667781]">
-                              ({roleDef.maxThreshold ?? 3})
+                          <div className="flex flex-col items-center gap-[2px]">
+                            <div className="flex items-center justify-center gap-0.5">
+                              <RoleVectorIcon
+                                roleId={roleId}
+                                size={12}
+                                className="w-2.5 h-2.5 sm:w-3 sm:h-3 lg:w-3.5 lg:h-3.5 shrink-0"
+                              />
+                              <span
+                                className="font-extrabold text-[8px] sm:text-[9.5px] lg:text-[10.5px] whitespace-nowrap"
+                                style={{ color: roleDef.colorHex }}
+                              >
+                                {roleDef.name}
+                              </span>
+                            </div>
+                            <span className="text-[7px] sm:text-[8.5px] font-semibold text-[#667781] tabular-nums">
+                              ({roleDef.thresholds.join('/')})
                             </span>
                           </div>
                         </th>
@@ -3376,21 +3383,22 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                 <tbody>
                   {(Object.keys(FACTIONS) as FactionId[]).map((factionId) => {
                     const facDef = FACTIONS[factionId];
+                    const facThreshLabel = facDef.maxThreshold === 2 ? '2' : '2/3';
                     return (
                       <tr key={factionId}>
-                        <td className="sticky left-0 z-10 bg-[#F8FAFB] border border-[#E6ECE9] px-2 py-2">
-                          <div className="flex items-center gap-1.5">
+                        <td className="sticky left-0 z-10 bg-[#F8FAFB] border border-[#E6ECE9] px-1.5 py-0.5 sm:px-2 sm:py-1">
+                          <div className="flex items-center gap-1">
                             <FactionVectorIcon
                               factionId={factionId}
-                              size={15}
-                              className="w-3.5 h-3.5 md:w-4 md:h-4 lg:w-5 lg:h-5"
+                              size={12}
+                              className="w-2.5 h-2.5 sm:w-3 sm:h-3 lg:w-3.5 lg:h-3.5 shrink-0"
                             />
-                            <div className="min-w-0">
-                              <span className="font-extrabold text-[#111B21] text-[9.5px] md:text-[11px] leading-tight whitespace-nowrap block">
+                            <div className="min-w-0 leading-tight">
+                              <span className="font-extrabold text-[#111B21] text-[8px] sm:text-[9.5px] lg:text-[10.5px] whitespace-nowrap block">
                                 {facDef.name}
                               </span>
-                              <span className="text-[8px] md:text-[9.5px] font-semibold text-[#667781]">
-                                ({facDef.maxThreshold ?? 3})
+                              <span className="text-[7px] sm:text-[8px] font-semibold text-[#667781] tabular-nums block">
+                                ({facThreshLabel})
                               </span>
                             </div>
                           </div>
@@ -3402,12 +3410,12 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                           return (
                             <td
                               key={`${factionId}-${roleId}`}
-                              className="border border-[#E6ECE9] p-1 md:p-1.5 align-middle text-center bg-white"
+                              className="border border-[#E6ECE9] p-[2px] sm:p-0.5 lg:p-1 align-middle text-center bg-white"
                             >
                               {matches.length === 0 ? (
-                                <span className="text-slate-300 text-[10px]">—</span>
+                                <span className="text-slate-300 text-[8.5px]">—</span>
                               ) : (
-                                <div className="flex flex-col items-center gap-1">
+                                <div className="flex flex-col items-stretch gap-[2px]">
                                   {matches.map((hero) => {
                                     const ownedCount = copyCountByHero[hero.id] ?? 0;
                                     const isOwned = ownedCount > 0;
@@ -3416,7 +3424,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                                     return (
                                       <div
                                         key={hero.id}
-                                        className={`w-full rounded-lg border px-1.5 py-1.5 flex flex-col items-center gap-0.5 ${
+                                        className={`w-full rounded border px-1 py-[2px] sm:px-1.5 sm:py-[3px] flex items-center gap-1 min-w-[66px] sm:min-w-[82px] lg:min-w-[96px] ${
                                           isOwned
                                             ? 'bg-[#E7F8F2] border-[#008069]'
                                             : 'bg-[#F8FAFB] border-[#E6ECE9]'
@@ -3425,34 +3433,38 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                                         <MiniChessHeroVector
                                           heroId={hero.id}
                                           team={isOwned ? 'player' : 'neutral'}
-                                          size={30}
-                                          className="w-7 h-7 md:w-10 md:h-10 lg:w-11 lg:h-11"
+                                          size={22}
+                                          className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6 shrink-0"
                                         />
-                                        <div className="flex items-center justify-center gap-0.5">
-                                          {hFactions.map((fid) => (
-                                            <FactionVectorIcon
-                                              key={fid}
-                                              factionId={fid}
-                                              size={9}
-                                              className="w-2 h-2 md:w-2.5 md:h-2.5"
-                                            />
-                                          ))}
-                                          {hRoles.map((rid) => (
-                                            <RoleVectorIcon
-                                              key={rid}
-                                              roleId={rid}
-                                              size={9}
-                                              className="w-2 h-2 md:w-2.5 md:h-2.5"
-                                            />
-                                          ))}
+                                        <div className="min-w-0 flex-1 text-left">
+                                          <div className="flex items-center justify-between gap-0.5 leading-none">
+                                            <span className="font-bold text-[7.5px] sm:text-[9px] lg:text-[10px] text-[#111B21] truncate max-w-[56px] sm:max-w-[70px]">
+                                              {hero.name}
+                                            </span>
+                                            <span className="inline-flex items-center gap-[1px] text-[7px] sm:text-[8.5px] font-extrabold text-amber-700 leading-none shrink-0 tabular-nums">
+                                              {hero.cost}
+                                              <CoinVectorIcon className="w-2 h-2 sm:w-2.5 sm:h-2.5" />
+                                            </span>
+                                          </div>
+                                          <div className="flex items-center gap-[2px] mt-[2px]">
+                                            {hFactions.map((fid) => (
+                                              <FactionVectorIcon
+                                                key={fid}
+                                                factionId={fid}
+                                                size={8}
+                                                className="w-2 h-2 sm:w-2.5 sm:h-2.5"
+                                              />
+                                            ))}
+                                            {hRoles.map((rid) => (
+                                              <RoleVectorIcon
+                                                key={rid}
+                                                roleId={rid}
+                                                size={8}
+                                                className="w-2 h-2 sm:w-2.5 sm:h-2.5"
+                                              />
+                                            ))}
+                                          </div>
                                         </div>
-                                        <span className="font-bold text-[9px] md:text-[10.5px] text-[#111B21] leading-none truncate max-w-[78px]">
-                                          {hero.name}
-                                        </span>
-                                        <span className="inline-flex items-center gap-0.5 text-[8.5px] md:text-[10px] font-bold text-amber-700 leading-none">
-                                          {hero.cost}
-                                          <CoinVectorIcon className="w-2.5 h-2.5 md:w-3 md:h-3" />
-                                        </span>
                                       </div>
                                     );
                                   })}

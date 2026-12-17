@@ -496,7 +496,8 @@ export function computeSynergies(
     if (count <= 0) return;
     const def = FACTIONS[fid];
     const maxCount = def.maxThreshold ?? 3;
-    const tier: 0 | 2 | 3 =
+    const thresholds = maxCount === 2 ? [2] : [2, 3];
+    const tier =
       maxCount === 2
         ? count >= 2
           ? 2
@@ -506,6 +507,7 @@ export function computeSynergies(
           : count >= 2
             ? 2
             : 0;
+    const nextThreshold = thresholds.find((t) => count < t) ?? null;
     entries.push({
       id: `f_${fid}`,
       kind: 'faction',
@@ -513,6 +515,8 @@ export function computeSynergies(
       count: Math.min(maxCount, count),
       maxCount,
       tier,
+      nextThreshold,
+      thresholds,
       colorHex: def.colorHex,
       activeText:
         tier === 3
@@ -529,37 +533,34 @@ export function computeSynergies(
     const count = roles[rid];
     if (count <= 0) return;
     const def = ROLES[rid];
-    const maxCount = def.maxThreshold ?? 3;
-    const tier: 0 | 2 | 3 =
-      maxCount === 2
-        ? count >= 2
-          ? 2
-          : 0
-        : count >= 3
-          ? 3
-          : count >= 2
-            ? 2
-            : 0;
+    const maxCount = def.maxThreshold;
+    const sortedThresholds = [...def.thresholds].sort((a, b) => a - b);
+    let activeTier = 0;
+    for (const th of sortedThresholds) {
+      if (count >= th) activeTier = th;
+    }
+    const nextThreshold = sortedThresholds.find((t) => count < t) ?? null;
+    const matchedTierDef =
+      def.tierDescs.find((td) => td.threshold === activeTier) ?? def.tierDescs[0];
+
     entries.push({
       id: `r_${rid}`,
       kind: 'role',
       name: def.name,
       count: Math.min(maxCount, count),
       maxCount,
-      tier,
+      tier: activeTier,
+      nextThreshold,
+      thresholds: sortedThresholds,
       colorHex: def.colorHex,
-      activeText:
-        tier === 3
-          ? lang === 'en'
-            ? def.bonus3DescEn
-            : def.bonus3Desc
-          : lang === 'en'
-            ? def.bonus2DescEn
-            : def.bonus2Desc,
+      activeText: lang === 'en' ? matchedTierDef.descEn : matchedTierDef.desc,
     });
   });
 
   entries.sort((a, b) => {
+    const aActive = a.tier > 0 ? 1 : 0;
+    const bActive = b.tier > 0 ? 1 : 0;
+    if (bActive !== aActive) return bActive - aActive;
     if (b.tier !== a.tier) return b.tier - a.tier;
     if (b.count !== a.count) return b.count - a.count;
     return a.name.localeCompare(b.name);
@@ -795,18 +796,21 @@ export function previewUnitCombatStats(
   for (const rid of getHeroRoles(def)) {
     const roleCount = roles[rid] ?? 0;
     if (rid === 'bruiser') {
-      if (roleCount >= 3) hpMult += 0.1875;
-      else if (roleCount >= 2) hpMult += 0.1125;
+      if (roleCount >= 5) hpMult += 0.3;
+      else if (roleCount >= 3) hpMult += 0.18;
+      else if (roleCount >= 2) hpMult += 0.1;
     }
-    if (rid === 'defender' && roleCount >= 3) {
-      shield += 75;
+    if (rid === 'marksman' && roleCount >= 3) {
+      atkMult += 0.2;
     }
-    if (rid === 'marksman' && roleCount >= 2) {
-      atkMult += 0.15;
+    if (rid === 'mage') {
+      if (roleCount >= 6) atkMult += 0.38;
+      else if (roleCount >= 4) atkMult += 0.24;
+      else if (roleCount >= 2) atkMult += 0.14;
     }
-    if (rid === 'mage' && roleCount >= 2) {
-      atkMult += 0.15;
-    }
+  }
+  if ((roles.defender ?? 0) >= 4) {
+    shield += 90;
   }
 
   return {
@@ -891,13 +895,16 @@ export function createBattleUnitsFromTeam(
         tShield += 100;
       }
       if (tower.role === 'bruiser') {
-        tHpMult += rCnt >= 3 ? 0.1875 : rCnt >= 2 ? 0.1125 : 0;
+        tHpMult += rCnt >= 5 ? 0.3 : rCnt >= 3 ? 0.18 : rCnt >= 2 ? 0.1 : 0;
       }
-      if (tower.role === 'defender' && rCnt >= 3) {
-        tShield += 75;
+      if ((roles.defender ?? 0) >= 4) {
+        tShield += 90;
       }
-      if ((tower.role === 'marksman' || tower.role === 'mage') && rCnt >= 2) {
-        tAtkMult += 0.15;
+      if (tower.role === 'marksman' && rCnt >= 3) {
+        tAtkMult += 0.2;
+      }
+      if (tower.role === 'mage') {
+        tAtkMult += rCnt >= 6 ? 0.38 : rCnt >= 4 ? 0.24 : rCnt >= 2 ? 0.14 : 0;
       }
 
       const windTier = factions.bayu_angin ?? 0;
@@ -1416,21 +1423,25 @@ function applyDamageToUnit(
 
   let dmg = rawDamage;
 
-  // Defender Role damage reduction (3/4 of previous values)
-  if (defRoleCount >= 3) {
-    dmg *= 0.775;
+  // Defender Role damage reduction (2/4 Defenders -12%, 4/4 Team-wide -25%)
+  if (defRoleCount >= 4) {
+    dmg *= 0.75;
   } else if (defRoleCount >= 2 && defenderRoles.includes('defender')) {
-    dmg *= 0.8875;
+    dmg *= 0.88;
   }
 
-  // Bruiser Role stack ATK on hit (3/4 of previous values)
+  // Bruiser Role stack ATK & sustain on hit (2/5, 3/5, 5/5)
   const bruiserCount = defender.activeRoles.bruiser ?? 0;
   if (defenderRoles.includes('bruiser') && bruiserCount >= 2) {
-    const maxStacks = bruiserCount >= 3 ? 6 : 4;
+    const maxStacks = bruiserCount >= 5 ? 6 : bruiserCount >= 3 ? 5 : 4;
     if (defender.bruiserStacks < maxStacks) {
       defender.bruiserStacks += 1;
       defender.atk +=
-        bruiserCount >= 3 ? Math.max(3, Math.round(defender.atk * 0.075)) : 4;
+        bruiserCount >= 5
+          ? Math.max(4, Math.round(defender.atk * 0.12))
+          : bruiserCount >= 3
+            ? Math.max(3, Math.round(defender.atk * 0.07))
+            : 4;
     }
   }
 
@@ -1452,6 +1463,18 @@ function applyDamageToUnit(
     tone === 'crit' ? `CRIT -${finalDmg}` : `-${finalDmg}`,
     tone
   );
+
+  // Bruiser 5/5 sustain: heal +2% Max HP when surviving a hit
+  if (
+    defender.currentHp > 0 &&
+    defenderRoles.includes('bruiser') &&
+    bruiserCount >= 5 &&
+    defender.currentHp < defender.maxHp
+  ) {
+    const healAmt = Math.max(3, Math.round(defender.maxHp * 0.02));
+    defender.currentHp = Math.min(defender.maxHp, defender.currentHp + healAmt);
+    appendPopup(popups, defender.row, defender.col, `+${healAmt}`, 'heal');
+  }
 
   // Karang Batu 3/3: 18.75% melee damage reflection (3/4 of 25%)
   if (
@@ -1670,11 +1693,11 @@ export function stepBattleTick(
         isCrit = true;
       }
 
-      // Marksman 3/3: +26.25% focus dmg vs lowest HP + bypass shield (3/4 of 35%)
+      // Marksman 3/3: +25% focus dmg vs lowest HP + bypass shield
       const bypassShield =
         actorRoles.includes('marksman') && marksmanCount >= 3;
       if (bypassShield) {
-        dmg *= 1.2625;
+        dmg *= 1.25;
       }
 
       // Taring Liar + Assassin 2/2 crit chance & crit damage
@@ -1741,14 +1764,16 @@ export function stepBattleTick(
         }
       }
 
-      // Mage 3/3: Arcane AoE explosion every 3rd attack (3/4 of 45% ATK)
+      // Mage 4/6 & 6/6: Arcane AoE explosion (4/6 every 3rd hit 34%, 6/6 every 2nd hit 52%)
       const mageCount = actor.activeRoles.mage ?? 0;
+      const mageProcInterval = mageCount >= 6 ? 2 : mageCount >= 4 ? 3 : 0;
       if (
         actorRoles.includes('mage') &&
-        mageCount >= 3 &&
-        actor.attackCount % 3 === 0
+        mageProcInterval > 0 &&
+        actor.attackCount % mageProcInterval === 0
       ) {
-        const splashDmg = Math.max(9, Math.round(actor.atk * 0.3375));
+        const splashScale = mageCount >= 6 ? 0.52 : 0.34;
+        const splashDmg = Math.max(9, Math.round(actor.atk * splashScale));
         for (const splashTarget of enemies) {
           if (splashTarget.currentHp <= 0) continue;
           if (chebyshevDist(target, splashTarget) <= 1) {
@@ -1772,7 +1797,7 @@ export function stepBattleTick(
 
     performSingleHit(1);
 
-    // Swordsman: Double Strike chance (3/4 of 35% / 15%) & extra dmg scale (3/4 of 0.75)
+    // Swordsman: Double Strike (2/4: 14% w/ 55% dmg · 4/4: 32% w/ 75% dmg)
     const swordsmanCount = actor.activeRoles.swordsman ?? 0;
     if (
       actor.currentHp > 0 &&
@@ -1780,9 +1805,10 @@ export function stepBattleTick(
       actorRoles.includes('swordsman') &&
       swordsmanCount >= 2
     ) {
-      const doubleChance = swordsmanCount >= 3 ? 0.2625 : 0.1125;
+      const doubleChance = swordsmanCount >= 4 ? 0.32 : 0.14;
+      const doubleScale = swordsmanCount >= 4 ? 0.75 : 0.55;
       if (Math.random() < doubleChance) {
-        performSingleHit(0.5625);
+        performSingleHit(doubleScale);
       }
     }
 

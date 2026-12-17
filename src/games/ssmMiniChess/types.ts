@@ -70,16 +70,20 @@ export interface FactionDef {
   bonus3DescEn: string;
 }
 
+export interface RoleTierDesc {
+  threshold: number;
+  desc: string;
+  descEn: string;
+}
+
 export interface RoleDef {
   id: RoleId;
   name: string;
   range: number;
   colorHex: string;
-  maxThreshold?: 2 | 3;
-  bonus2Desc: string;
-  bonus3Desc: string;
-  bonus2DescEn: string;
-  bonus3DescEn: string;
+  thresholds: number[];
+  maxThreshold: number;
+  tierDescs: RoleTierDesc[];
 }
 
 export interface HeroDef {
@@ -197,7 +201,9 @@ export interface SynergyEntry {
   name: string;
   count: number;
   maxCount: number;
-  tier: 0 | 2 | 3;
+  tier: number;
+  nextThreshold: number | null;
+  thresholds: number[];
   colorHex: string;
   activeText: string;
 }

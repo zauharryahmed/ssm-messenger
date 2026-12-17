@@ -307,10 +307,6 @@ export function findFreeBenchIndex(units: OwnedUnit[]): number {
   return -1;
 }
 
-/**
- * Menjalankan cascade auto-merge (3x ★1 -> ★2, 3x ★2 -> ★3).
- * Mengutamakan survivor yang sudah berada di papan (board).
- */
 export function resolveAutoMerges(initialUnits: OwnedUnit[]): {
   units: OwnedUnit[];
   highestMergedStar: StarLevel | null;
@@ -334,7 +330,6 @@ export function resolveAutoMerges(initialUnits: OwnedUnit[]): {
 
       for (const [, group] of grouped.entries()) {
         if (group.length >= 3) {
-          // Prefer keeping a board unit as survivor, otherwise lowest benchIndex
           const sorted = [...group].sort((a, b) => {
             if (a.location !== b.location) {
               return a.location === 'board' ? -1 : 1;
@@ -373,10 +368,6 @@ export function resolveAutoMerges(initialUnits: OwnedUnit[]): {
   return { units: current, highestMergedStar, mergedUnitUids };
 }
 
-/**
- * Membeli hero dari toko.
- * PENTING: Menjalankan cek auto-merge SEBELUM menolak karena bench penuh!
- */
 export function tryBuyHeroFromShop(params: {
   ownedUnits: OwnedUnit[];
   heroId: HeroId;
@@ -409,26 +400,32 @@ export function tryBuyHeroFromShop(params: {
     location: 'bench',
     row: -1,
     col: -1,
-    benchIndex: freeBench >= 0 ? freeBench : BENCH_CAPACITY, // temporary slot for merge check
+    benchIndex: freeBench >= 0 ? freeBench : BENCH_CAPACITY,
   };
 
   const mergeAttempt = resolveAutoMerges([...ownedUnits, candidateUnit]);
 
-  // If no merge occurred and bench was full, reject cleanly
   if (mergeAttempt.mergedUnitUids.length === 0 && freeBench < 0) {
     return { ok: false, reason: 'bench_full' };
   }
 
-  // Normalize bench indices so all bench units sit cleanly in 0..3
   const usedBench = new Set<number>();
   const normalized = mergeAttempt.units.map((u) => ({ ...u }));
   for (const u of normalized) {
-    if (u.location === 'bench' && u.benchIndex >= 0 && u.benchIndex < BENCH_CAPACITY && !usedBench.has(u.benchIndex)) {
+    if (
+      u.location === 'bench' &&
+      u.benchIndex >= 0 &&
+      u.benchIndex < BENCH_CAPACITY &&
+      !usedBench.has(u.benchIndex)
+    ) {
       usedBench.add(u.benchIndex);
     }
   }
   for (const u of normalized) {
-    if (u.location === 'bench' && (u.benchIndex < 0 || u.benchIndex >= BENCH_CAPACITY || !usedBench.has(u.benchIndex))) {
+    if (
+      u.location === 'bench' &&
+      (u.benchIndex < 0 || u.benchIndex >= BENCH_CAPACITY || !usedBench.has(u.benchIndex))
+    ) {
       for (let i = 0; i < BENCH_CAPACITY; i++) {
         if (!usedBench.has(i)) {
           u.benchIndex = i;
@@ -476,31 +473,33 @@ export function previewUnitCombatStats(
   const factionCount = factions[def.faction] ?? 0;
   const roleCount = roles[def.role] ?? 0;
 
+  // 3/4 of previous Faction bonuses
   if (def.faction === 'rim_rimba') {
-    if (factionCount >= 3) hpMult += 0.32;
-    else if (factionCount >= 2) hpMult += 0.18;
+    if (factionCount >= 3) hpMult += 0.24;
+    else if (factionCount >= 2) hpMult += 0.135;
   }
   if (def.faction === 'bara_senja') {
-    if (factionCount >= 3) atkMult += 0.3;
-    else if (factionCount >= 2) atkMult += 0.18;
+    if (factionCount >= 3) atkMult += 0.225;
+    else if (factionCount >= 2) atkMult += 0.135;
   }
   if (def.faction === 'karang_batu') {
-    if (factionCount >= 3) shield += 260;
-    else if (factionCount >= 2) shield += 120;
+    if (factionCount >= 3) shield += 195;
+    else if (factionCount >= 2) shield += 90;
   }
 
+  // 3/4 of previous Role bonuses
   if (def.role === 'bruiser') {
-    if (roleCount >= 3) hpMult += 0.25;
-    else if (roleCount >= 2) hpMult += 0.15;
+    if (roleCount >= 3) hpMult += 0.1875;
+    else if (roleCount >= 2) hpMult += 0.1125;
   }
   if (def.role === 'defender' && roleCount >= 3) {
-    shield += 100;
+    shield += 75;
   }
   if (def.role === 'marksman' && roleCount >= 2) {
-    atkMult += 0.2;
+    atkMult += 0.15;
   }
   if (def.role === 'mage' && roleCount >= 2) {
-    atkMult += 0.2;
+    atkMult += 0.15;
   }
 
   return {
@@ -559,11 +558,9 @@ export function generateBotArmy(
 ): Array<{ uid: string; heroId: HeroId; star: StarLevel; row: number; col: number }> {
   const count = Math.min(6, 2 + Math.floor((round + 1) / 2));
 
-  // Acak urutan HERO_ROSTER dan ambil hero unik agar tidak memaksa 1 sinergi penuh
   const shuffledRoster = [...HERO_ROSTER].sort(() => Math.random() - 0.5);
   const pickedHeroes = shuffledRoster.slice(0, Math.min(count, shuffledRoster.length));
 
-  // Kumpulkan semua koordinat zona bot (baris 0 dan 1, kolom 0..4) lalu acak
   const allBotSlots: Array<[number, number]> = [];
   for (let r = 0; r <= 1; r++) {
     for (let c = 0; c < BOARD_SIZE; c++) {
@@ -578,7 +575,6 @@ export function generateBotArmy(
     const def = pickedHeroes[i];
     const [row, col] = shuffledSlots[i] ?? [0, i % BOARD_SIZE];
 
-    // Peluang bintang naik bertahap sesuai ronde (lebih natural seperti roll toko player)
     let star: StarLevel = 1;
     if (round >= 6 && i === 0 && Math.random() < 0.45) {
       star = 3;
@@ -597,6 +593,7 @@ export function generateBotArmy(
 
   return army;
 }
+
 // ==========================================
 // 5x5 Auto-Battle Tick Simulation Engine
 // ==========================================
@@ -642,33 +639,33 @@ function applyDamageToUnit(
   const defRoleCount = defender.activeRoles.defender ?? 0;
   const windCount = defender.activeFactions.bayu_angin ?? 0;
 
-  // Bayu Angin 3/3: 20% dodge
-  if (defHero.faction === 'bayu_angin' && windCount >= 3 && Math.random() < 0.2) {
+  // Bayu Angin 3/3: 15% dodge (3/4 of 20%)
+  if (defHero.faction === 'bayu_angin' && windCount >= 3 && Math.random() < 0.15) {
     appendPopup(popups, defender.row, defender.col, 'DODGE', 'dodge');
     return 0;
   }
 
   let dmg = rawDamage;
 
-  // Defender Role damage reduction
+  // Defender Role damage reduction (3/4 of previous values)
   if (defRoleCount >= 3) {
-    dmg *= 0.7;
+    dmg *= 0.775;
   } else if (defRoleCount >= 2 && defHero.role === 'defender') {
-    dmg *= 0.85;
+    dmg *= 0.8875;
   }
 
-  // Bruiser Role stack ATK on hit
+  // Bruiser Role stack ATK on hit (3/4 of previous values)
   const bruiserCount = defender.activeRoles.bruiser ?? 0;
   if (defHero.role === 'bruiser' && bruiserCount >= 2) {
     const maxStacks = bruiserCount >= 3 ? 6 : 4;
     if (defender.bruiserStacks < maxStacks) {
       defender.bruiserStacks += 1;
       defender.atk +=
-        bruiserCount >= 3 ? Math.max(4, Math.round(defender.atk * 0.1)) : 5;
+        bruiserCount >= 3 ? Math.max(3, Math.round(defender.atk * 0.075)) : 4;
     }
   }
 
-  const finalDmg = Math.max(4, Math.round(dmg));
+  const finalDmg = Math.max(3, Math.round(dmg));
   let remaining = finalDmg;
 
   if (!options.bypassShield && defender.shield > 0) {
@@ -687,7 +684,7 @@ function applyDamageToUnit(
     tone
   );
 
-  // Karang Batu 3/3: 25% melee damage reflection
+  // Karang Batu 3/3: 18.75% melee damage reflection (3/4 of 25%)
   if (
     options.isMelee &&
     options.attacker &&
@@ -695,7 +692,7 @@ function applyDamageToUnit(
     defHero.faction === 'karang_batu' &&
     (defender.activeFactions.karang_batu ?? 0) >= 3
   ) {
-    const reflectDmg = Math.max(4, Math.round(finalDmg * 0.25));
+    const reflectDmg = Math.max(3, Math.round(finalDmg * 0.1875));
     let reflectLeft = reflectDmg;
     if (options.attacker.shield > 0) {
       const abs = Math.min(options.attacker.shield, reflectLeft);
@@ -743,10 +740,10 @@ export function stepBattleTick(
     if (unit.currentHp <= 0) continue;
     const def = HERO_BY_ID[unit.heroId];
 
-    // Rim Rimba 3/3: +4% Max HP/tick regen
+    // Rim Rimba 3/3: +3% Max HP/tick regen (3/4 of 4%)
     if (def.faction === 'rim_rimba' && (unit.activeFactions.rim_rimba ?? 0) >= 3) {
       if (unit.currentHp < unit.maxHp) {
-        const healAmt = Math.max(6, Math.round(unit.maxHp * 0.04));
+        const healAmt = Math.max(4, Math.round(unit.maxHp * 0.03));
         unit.currentHp = Math.min(unit.maxHp, unit.currentHp + healAmt);
         appendPopup(popups, unit.row, unit.col, `+${healAmt}`, 'heal');
       }
@@ -755,7 +752,7 @@ export function stepBattleTick(
     // Taring Liar 3/3: Bleed ticks
     if (unit.bleedTicks > 0 && unit.currentHp > 0) {
       unit.bleedTicks -= 1;
-      const bleedDmg = Math.max(4, unit.bleedDamage);
+      const bleedDmg = Math.max(3, unit.bleedDamage);
       unit.currentHp = Math.max(0, unit.currentHp - bleedDmg);
       unit.isHitFlash = true;
       appendPopup(popups, unit.row, unit.col, `-${bleedDmg}`, 'damage');
@@ -793,7 +790,6 @@ export function stepBattleTick(
     const actorDef = HERO_BY_ID[actor.heroId];
     const marksmanCount = actor.activeRoles.marksman ?? 0;
 
-    // Target selection: Marksman 3/3 focuses lowest-HP enemy; otherwise nearest enemy
     let target = enemies[0];
     if (actorDef.role === 'marksman' && marksmanCount >= 3) {
       target = [...enemies].sort((a, b) => a.currentHp - b.currentHp)[0];
@@ -806,7 +802,6 @@ export function stepBattleTick(
     const dist = chebyshevDist(actor, target);
 
     if (dist > actor.range) {
-      // Move 1 step closer to target onto an unoccupied tile
       const occupied = new Set(
         units
           .filter((u) => u.currentHp > 0 && u.uid !== actor.uid)
@@ -842,7 +837,6 @@ export function stepBattleTick(
       continue;
     }
 
-    // In attack range
     if (actor.ticksUntilAction > 0) {
       actor.ticksUntilAction -= 1;
       continue;
@@ -857,41 +851,40 @@ export function stepBattleTick(
       let dmg = actor.atk * damageScale;
       let isCrit = false;
 
-      // Bara Senja 3/3: First strike +50% burst
+      // Bara Senja 3/3: First strike +37.5% burst (3/4 of 50%)
       if (
         actorDef.faction === 'bara_senja' &&
         (actor.activeFactions.bara_senja ?? 0) >= 3 &&
         !actor.firstStrikeUsed
       ) {
         actor.firstStrikeUsed = true;
-        dmg *= 1.5;
+        dmg *= 1.375;
         isCrit = true;
       }
 
-      // Marksman 3/3: +35% focus dmg vs lowest HP + bypass shield
+      // Marksman 3/3: +26.25% focus dmg vs lowest HP + bypass shield (3/4 of 35%)
       const bypassShield =
         actorDef.role === 'marksman' && marksmanCount >= 3;
       if (bypassShield) {
-        dmg *= 1.35;
+        dmg *= 1.2625;
       }
 
-      // Taring Liar crit chance
+      // Taring Liar crit chance (3/4 of previous values)
       const taringCount = actor.activeFactions.taring_liar ?? 0;
       const critChance =
         actorDef.faction === 'taring_liar'
           ? taringCount >= 3
-            ? 0.3
+            ? 0.225
             : taringCount >= 2
-              ? 0.2
-              : 0.08
-          : 0.08;
+              ? 0.15
+              : 0.06
+          : 0.06;
       if (Math.random() < critChance) {
-        dmg *= 1.55;
+        dmg *= 1.4125;
         isCrit = true;
-        // Taring Liar 3/3: Crit triggers 2-tick bleed
         if (actorDef.faction === 'taring_liar' && taringCount >= 3) {
           target.bleedTicks = 2;
-          target.bleedDamage = Math.max(6, Math.round(actor.atk * 0.22));
+          target.bleedDamage = Math.max(5, Math.round(actor.atk * 0.165));
         }
       }
 
@@ -909,7 +902,7 @@ export function stepBattleTick(
         isCrit ? 'crit' : 'damage'
       );
 
-      // Embunnusa: Lifesteal + 3/3 overheal -> Shield
+      // Embunnusa: Lifesteal (3/4 of 25% / 18%) + 3/3 overheal -> Shield
       const embunCount = actor.activeFactions.embunnusa ?? 0;
       if (
         actorDef.faction === 'embunnusa' &&
@@ -918,8 +911,8 @@ export function stepBattleTick(
         actor.currentHp > 0
       ) {
         const healAmt = Math.max(
-          4,
-          Math.round(dealt * (embunCount >= 3 ? 0.25 : 0.18))
+          3,
+          Math.round(dealt * (embunCount >= 3 ? 0.1875 : 0.135))
         );
         const missing = actor.maxHp - actor.currentHp;
         const actualHeal = Math.min(missing, healAmt);
@@ -929,20 +922,20 @@ export function stepBattleTick(
           appendPopup(popups, actor.row, actor.col, `+${actualHeal}`, 'heal');
         }
         if (embunCount >= 3 && overheal > 0) {
-          const maxRoundShield = Math.round(actor.maxHp * 0.45);
+          const maxRoundShield = Math.round(actor.maxHp * 0.3375);
           actor.shield = Math.min(maxRoundShield, actor.shield + overheal);
           appendPopup(popups, actor.row, actor.col, `+${overheal} 🛡`, 'shield');
         }
       }
 
-      // Mage 3/3: Arcane AoE explosion every 3rd attack
+      // Mage 3/3: Arcane AoE explosion every 3rd attack (3/4 of 45% ATK)
       const mageCount = actor.activeRoles.mage ?? 0;
       if (
         actorDef.role === 'mage' &&
         mageCount >= 3 &&
         actor.attackCount % 3 === 0
       ) {
-        const splashDmg = Math.max(12, Math.round(actor.atk * 0.45));
+        const splashDmg = Math.max(9, Math.round(actor.atk * 0.3375));
         for (const splashTarget of enemies) {
           if (splashTarget.currentHp <= 0) continue;
           if (chebyshevDist(target, splashTarget) <= 1) {
@@ -966,7 +959,7 @@ export function stepBattleTick(
 
     performSingleHit(1);
 
-    // Swordsman: Double Strike chance (15% at 2/3, 35% at 3/3)
+    // Swordsman: Double Strike chance (3/4 of 35% / 15%) & extra dmg scale (3/4 of 0.75)
     const swordsmanCount = actor.activeRoles.swordsman ?? 0;
     if (
       actor.currentHp > 0 &&
@@ -974,16 +967,16 @@ export function stepBattleTick(
       actorDef.role === 'swordsman' &&
       swordsmanCount >= 2
     ) {
-      const doubleChance = swordsmanCount >= 3 ? 0.35 : 0.15;
+      const doubleChance = swordsmanCount >= 3 ? 0.2625 : 0.1125;
       if (Math.random() < doubleChance) {
-        performSingleHit(0.75);
+        performSingleHit(0.5625);
       }
     }
 
-    // Bayu Angin 3/3 occasional quick follow-up recovery
+    // Bayu Angin 3/3 occasional quick follow-up recovery (3/4 of 28%)
     const windTier = actor.activeFactions.bayu_angin ?? 0;
     const bonusReady =
-      actorDef.faction === 'bayu_angin' && windTier >= 3 && Math.random() < 0.28
+      actorDef.faction === 'bayu_angin' && windTier >= 3 && Math.random() < 0.21
         ? 1
         : 0;
     actor.ticksUntilAction = Math.max(0, actor.attackCooldownTicks - 1 - bonusReady);

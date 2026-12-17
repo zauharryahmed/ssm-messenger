@@ -149,8 +149,8 @@ export interface SummonedTower {
   id: string;
   faction: FactionId;
   role: RoleId;
-  row?: number; // 3..4 for player custom placement
-  col?: number; // 0..4
+  row?: number; // 3..5 for player custom placement
+  col?: number; // 0..5
 }
 
 export interface OwnedUnit {
@@ -158,8 +158,8 @@ export interface OwnedUnit {
   heroId: HeroId;
   star: StarLevel;
   location: 'board' | 'bench';
-  row: number; // 3..4 when on board, -1 on bench
-  col: number; // 0..4 when on board, -1 on bench
+  row: number; // 3..5 when on board, -1 on bench
+  col: number; // 0..5 when on board, -1 on bench
   benchIndex: number; // 0..5 when on bench, -1 on board
 }
 
@@ -174,8 +174,8 @@ export interface BattleUnit {
   isBoss?: boolean;
   team: UnitTeam;
   star: StarLevel;
-  row: number; // 0..4
-  col: number; // 0..4
+  row: number; // 0..5
+  col: number; // 0..5
   maxHp: number;
   currentHp: number;
   shield: number;

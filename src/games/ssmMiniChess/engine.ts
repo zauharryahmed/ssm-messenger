@@ -99,30 +99,42 @@ export function getTowerPositions(
     team === 'bot'
       ? [
           [0, 0],
-          [0, 4],
+          [0, 5],
           [0, 1],
-          [0, 3],
+          [0, 4],
           [0, 2],
+          [0, 3],
           [1, 0],
-          [1, 4],
+          [1, 5],
           [1, 1],
-          [1, 3],
+          [1, 4],
           [1, 2],
+          [1, 3],
+          [2, 0],
+          [2, 5],
+          [2, 2],
+          [2, 3],
         ]
       : [
+          [5, 0],
+          [5, 5],
+          [5, 1],
+          [5, 4],
+          [5, 2],
+          [5, 3],
           [4, 0],
-          [4, 4],
+          [4, 5],
           [4, 1],
-          [4, 3],
+          [4, 4],
           [4, 2],
+          [4, 3],
           [3, 0],
-          [3, 4],
-          [3, 1],
-          [3, 3],
+          [3, 5],
           [3, 2],
+          [3, 3],
         ];
   const minRow = team === 'bot' ? 0 : 3;
-  const maxRow = team === 'bot' ? 1 : 4;
+  const maxRow = team === 'bot' ? 2 : 5;
   const result: Array<{ tower: SummonedTower; row: number; col: number }> = [];
   for (const tower of towers.slice(0, 1)) {
     let placed: [number, number] | null = null;
@@ -146,7 +158,7 @@ export function getTowerPositions(
         }
       }
     }
-    const [row, col] = placed ?? [team === 'bot' ? 0 : 4, result.length % BOARD_SIZE];
+    const [row, col] = placed ?? [team === 'bot' ? 0 : 5, result.length % BOARD_SIZE];
     result.push({ tower, row, col });
   }
   return result;
@@ -1013,7 +1025,7 @@ export function generateCreepWave(
         team: 'bot',
         star: 1,
         row: 1,
-        col: 3,
+        col: 4,
         maxHp: boarHp,
         currentHp: boarHp,
         shield: 0,
@@ -1104,7 +1116,7 @@ export function generateCreepWave(
         team: 'bot',
         star: 1,
         row: 1,
-        col: 3,
+        col: 4,
         maxHp: beastHp,
         currentHp: beastHp,
         shield: 0,
@@ -1196,7 +1208,7 @@ export function generateCreepWave(
         team: 'bot',
         star: 2,
         row: 1,
-        col: 3,
+        col: 4,
         maxHp: guardHp,
         currentHp: guardHp,
         shield: 0,
@@ -1288,7 +1300,7 @@ export function generateCreepWave(
       team: 'bot',
       star: 2,
       row: 1,
-      col: 3,
+      col: 4,
       maxHp: guardHp,
       currentHp: guardHp,
       shield: 0,
@@ -1337,7 +1349,7 @@ export function generateBotArmy(
   }
 
   const allBotSlots: Array<[number, number]> = [];
-  for (let r = 0; r <= 1; r++) {
+  for (let r = 0; r <= 2; r++) {
     for (let c = 0; c < BOARD_SIZE; c++) {
       allBotSlots.push([r, c]);
     }
@@ -1370,7 +1382,7 @@ export function generateBotArmy(
 }
 
 // ==========================================
-// 5x5 Auto-Battle Tick Simulation Engine
+// 6x6 Auto-Battle Tick Simulation Engine
 // ==========================================
 
 function chebyshevDist(
@@ -1586,10 +1598,10 @@ export function stepBattleTick(
           .filter((u) => u.currentHp > 0 && u.uid !== actor.uid)
           .map((u) => `${u.row},${u.col}`)
       );
-      const targetRows = actor.team === 'player' ? [0, 1] : [4, 3];
+      const targetRows = actor.team === 'player' ? [0, 1, 2] : [5, 4, 3];
       let leaped = false;
       for (const r of targetRows) {
-        const cols = [actor.col, 0, 1, 2, 3, 4];
+        const cols = [actor.col, 0, 1, 2, 3, 4, 5];
         for (const c of cols) {
           if (!occupied.has(`${r},${c}`)) {
             actor.row = r;

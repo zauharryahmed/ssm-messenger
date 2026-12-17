@@ -158,7 +158,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
   // Solo Bot State (Snakes & Ladders 100 Kotak)
   const [snakesSoloActive, setSnakesSoloActive] = useState(false);
 
-  // Solo Bot State (SSM Mini Chess 5x5)
+  // Solo Bot State (SSM Mini Chess 6x6)
   const [miniChessActive, setMiniChessActive] = useState(false);
 
   // Memory Pairing (Tebak Gambar) Solo State
@@ -2020,7 +2020,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                     SSM Mini Chess
                   </p>
                   <p className="text-[10px] text-[#54656F] truncate tabular-nums">
-                    5x5 · Bot / Friend · Top 2
+                    6x6 · Bot / Friend · Top 2
                   </p>
                 </div>
               </button>

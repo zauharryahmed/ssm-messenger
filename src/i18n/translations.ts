@@ -1356,7 +1356,7 @@ const id: Translations = {
   inviteBannerSnakes: 'Undangan Ular Tangga dari {name}',
   inviteBannerTicTacToe: 'Undangan Bermain Tic-Tac-Toe dari {name}',
   inviteBannerMiniChess: 'Undangan SSM Mini Chess dari {name}',
-  gameMiniChessSubTitle: 'SSM Mini Chess (5x5 · Waiting Room)',
+  gameMiniChessSubTitle: 'SSM Mini Chess (6x6 · Waiting Room)',
 
   nearbyTitle: 'User Sekitar (25 KM)',
   nearbySubtitle: 'Temukan pengguna SSM di sekitar Anda',
@@ -2268,7 +2268,7 @@ const en: Translations = {
   inviteBannerSnakes: 'Snakes & Ladders invite from {name}',
   inviteBannerTicTacToe: 'Tic-Tac-Toe game invite from {name}',
   inviteBannerMiniChess: 'SSM Mini Chess invite from {name}',
-  gameMiniChessSubTitle: 'SSM Mini Chess (5x5 · Waiting Room)',
+  gameMiniChessSubTitle: 'SSM Mini Chess (6x6 · Waiting Room)',
 
   nearbyTitle: 'Nearby Users (25 KM)',
   nearbySubtitle: 'Find SSM users around you',

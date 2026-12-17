@@ -528,6 +528,15 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
     () => synergies.find((s) => s.id === inspectedSynergyId) ?? null,
     [synergies, inspectedSynergyId]
   );
+  const inspectedSynergyHeroes = useMemo(() => {
+    if (!inspectedSynergy) return [];
+    if (inspectedSynergy.kind === 'faction') {
+      const fId = inspectedSynergy.id.replace('f_', '') as FactionId;
+      return HERO_ROSTER.filter((h) => heroHasFaction(h, fId)).slice(0, 6);
+    }
+    const rId = inspectedSynergy.id.replace('r_', '') as RoleId;
+    return HERO_ROSTER.filter((h) => heroHasRole(h, rId)).slice(0, 6);
+  }, [inspectedSynergy]);
   const boardActiveCounts = useMemo(
     () => getActiveCountsForUnits(boardUnits, summonedTowers),
     [boardUnits, summonedTowers]
@@ -785,12 +794,14 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
 
   const moveOrSwapUnitToBench = useCallback(
     (unitUid: string, benchIdx: number) => {
-      if (phase !== 'PREP') return;
+      const currentPhase = phaseRef.current;
+      if (currentPhase !== 'PREP' && currentPhase !== 'BATTLE') return;
       unlockMiniChessAudio();
 
       const currentOwned = ownedUnitsRef.current;
       const dragged = currentOwned.find((u) => u.uid === unitUid);
       if (!dragged) return;
+      if (currentPhase === 'BATTLE' && dragged.location !== 'bench') return;
 
       const unitInSlot =
         currentOwned.find((u) => u.location === 'bench' && u.benchIndex === benchIdx) ?? null;
@@ -835,7 +846,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
       playMiniChessSfx('place', soundEnabledRef.current);
       setSelectedUid(dragged.uid);
     },
-    [phase]
+    []
   );
 
   const moveOrSwapUnitToBoard = useCallback(
@@ -930,21 +941,23 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
     (clientX: number, clientY: number) => {
       const el = document.elementFromPoint(clientX, clientY);
       if (!el) return null;
-      const boardCell = el.closest<HTMLElement>('[data-mc-drop-board]');
-      if (boardCell) {
-        const row = Number(boardCell.dataset.row);
-        const col = Number(boardCell.dataset.col);
-        if (
-          Number.isInteger(row) &&
-          Number.isInteger(col) &&
-          row >= 3 &&
-          row < BOARD_SIZE &&
-          col >= 0 &&
-          col < BOARD_SIZE
-        ) {
-          return { kind: 'board' as const, row, col };
+      if (phaseRef.current === 'PREP') {
+        const boardCell = el.closest<HTMLElement>('[data-mc-drop-board]');
+        if (boardCell) {
+          const row = Number(boardCell.dataset.row);
+          const col = Number(boardCell.dataset.col);
+          if (
+            Number.isInteger(row) &&
+            Number.isInteger(col) &&
+            row >= 3 &&
+            row < BOARD_SIZE &&
+            col >= 0 &&
+            col < BOARD_SIZE
+          ) {
+            return { kind: 'board' as const, row, col };
+          }
+          return null;
         }
-        return null;
       }
       const benchCell = el.closest<HTMLElement>('[data-mc-drop-bench]');
       if (benchCell) {
@@ -960,7 +973,16 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
 
   const handleUnitPointerDown = useCallback(
     (e: React.PointerEvent, unitUid: string, kind: 'hero' | 'tower' = 'hero') => {
-      if (phase !== 'PREP') return;
+      const currentPhase = phaseRef.current;
+      if (currentPhase !== 'PREP') {
+        if (
+          currentPhase !== 'BATTLE' ||
+          kind !== 'hero' ||
+          !ownedUnitsRef.current.some((u) => u.uid === unitUid && u.location === 'bench')
+        ) {
+          return;
+        }
+      }
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       unlockMiniChessAudio();
       setDragState({
@@ -975,12 +997,22 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
         hoverTarget: null,
       });
     },
-    [phase]
+    []
   );
 
   useEffect(() => {
     if (!dragState) return;
-    if (phase !== 'PREP') {
+    if (phase !== 'PREP' && phase !== 'BATTLE') {
+      setDragState(null);
+      return;
+    }
+    if (
+      phase === 'BATTLE' &&
+      (dragState.kind !== 'hero' ||
+        !ownedUnitsRef.current.some(
+          (u) => u.uid === dragState.unitUid && u.location === 'bench'
+        ))
+    ) {
       setDragState(null);
       return;
     }
@@ -1017,12 +1049,12 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
         const dropTarget =
           detectDropTargetAtPoint(e.clientX, e.clientY) ?? current.hoverTarget;
         if (current.kind === 'tower') {
-          if (dropTarget?.kind === 'board') {
+          if (phaseRef.current === 'PREP' && dropTarget?.kind === 'board') {
             moveTowerToBoard(current.unitUid, dropTarget.row, dropTarget.col);
-          } else if (dropTarget?.kind === 'bench') {
+          } else if (phaseRef.current === 'PREP' && dropTarget?.kind === 'bench') {
             showNotice(mc.towerEmptyTileOnly);
           }
-        } else if (dropTarget?.kind === 'board') {
+        } else if (phaseRef.current === 'PREP' && dropTarget?.kind === 'board') {
           moveOrSwapUnitToBoard(current.unitUid, dropTarget.row, dropTarget.col);
         } else if (dropTarget?.kind === 'bench') {
           moveOrSwapUnitToBench(current.unitUid, dropTarget.index);
@@ -2029,7 +2061,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
           {/* 2-Column Stage Body: Vertical Synergies on Left + Enlarged 6x6 Board & 6-Slot Bench */}
           <div className="flex-1 min-h-0 flex flex-col landscape:flex-row lg:flex-row gap-1 lg:gap-2 items-stretch">
             {/* Vertical Left Synergy List */}
-            <div className="shrink-0 landscape:w-[100px] sm:landscape:w-[114px] md:landscape:w-[126px] lg:w-[152px] bg-white border border-[#E6ECE9] rounded-xl p-1 lg:p-1.5 flex flex-col gap-1 min-h-0 landscape:overflow-y-auto lg:overflow-y-auto ssm-scroll">
+            <div className="shrink-0 landscape:w-[108px] sm:landscape:w-[120px] md:landscape:w-[134px] lg:w-[164px] bg-white border border-[#E6ECE9] rounded-xl p-1 lg:p-1.5 flex flex-col gap-1 min-h-0 landscape:overflow-y-auto lg:overflow-y-auto ssm-scroll">
               {synergies.length === 0 ? (
                 <p className="text-[9px] lg:text-[10.5px] leading-snug text-[#667781] text-center my-auto px-0.5">
                   {mc.synergyHint}
@@ -2079,17 +2111,73 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
               )}
 
               {inspectedSynergy && (
-                <p className="mt-auto text-[8.5px] lg:text-[10px] font-semibold text-[#005C4B] bg-[#F4FBF7] border border-[#008069]/20 rounded-lg px-1.5 py-1 leading-snug">
-                  {inspectedSynergy.kind === 'faction' ? 'Faction' : 'Role'} {inspectedSynergy.name} ({inspectedSynergy.count}/{inspectedSynergy.maxCount} · [{inspectedSynergy.thresholds.join('/')}]):{' '}
-                  {inspectedSynergy.tier === 0
-                    ? mc.synergyNeedMore
-                        .replace(
-                          '{n}',
-                          String(Math.max(1, (inspectedSynergy.nextThreshold ?? 2) - inspectedSynergy.count))
-                        )
-                        .replace('{desc}', inspectedSynergy.activeText)
-                    : inspectedSynergy.activeText}
-                </p>
+                <div className="mt-auto bg-[#F4FBF7] border border-[#008069]/25 rounded-lg p-1 lg:p-1.5 space-y-1">
+                  <div className="flex items-center justify-between gap-1 leading-none">
+                    <span className="text-[8.5px] lg:text-[10px] font-extrabold text-[#111B21] truncate">
+                      {inspectedSynergy.name} ({inspectedSynergy.count}/{inspectedSynergy.maxCount})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setInspectedSynergyId(null)}
+                      aria-label={mc.cancelBtn}
+                      className="text-[10px] leading-none font-bold text-[#54656F] hover:text-[#111B21] px-0.5 cursor-pointer shrink-0"
+                    >
+                      ×
+                    </button>
+                  </div>
+
+                  {inspectedSynergyHeroes.length > 0 && (
+                    <div className="flex flex-wrap gap-0.5 lg:gap-1">
+                      {inspectedSynergyHeroes.map((hero) => {
+                        const onBoard = boardUnits.some((u) => u.heroId === hero.id);
+                        const onBench =
+                          !onBoard && benchUnits.some((u) => u.heroId === hero.id);
+                        return (
+                          <div
+                            key={hero.id}
+                            className={`inline-flex items-center gap-0.5 px-1 py-[1px] rounded border text-[7.5px] lg:text-[9px] font-bold leading-tight max-w-full ${
+                              onBoard
+                                ? 'bg-[#D1FAE5] border-[#008069]/55 text-[#005C4B]'
+                                : onBench
+                                  ? 'bg-amber-50 border-amber-300 text-amber-900'
+                                  : 'bg-white border-slate-200 text-[#54656F]'
+                            }`}
+                          >
+                            <MiniChessHeroVector
+                              heroId={hero.id}
+                              team={onBoard ? 'player' : 'neutral'}
+                              size={12}
+                              className="w-2.5 h-2.5 lg:w-3 lg:h-3 shrink-0"
+                            />
+                            <span className="truncate max-w-[44px] lg:max-w-[60px]">
+                              {hero.name}
+                            </span>
+                            <span className="text-[7px] lg:text-[8px] font-extrabold text-amber-700 tabular-nums shrink-0">
+                              {hero.cost}G
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  <p className="text-[8px] lg:text-[9.5px] font-semibold text-[#005C4B] leading-snug">
+                    [{inspectedSynergy.thresholds.join('/')}]{' '}
+                    {inspectedSynergy.tier === 0
+                      ? mc.synergyNeedMore
+                          .replace(
+                            '{n}',
+                            String(
+                              Math.max(
+                                1,
+                                (inspectedSynergy.nextThreshold ?? 2) - inspectedSynergy.count
+                              )
+                            )
+                          )
+                          .replace('{desc}', inspectedSynergy.activeText)
+                      : inspectedSynergy.activeText}
+                  </p>
+                </div>
               )}
             </div>
 
@@ -2247,15 +2335,15 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                               </span>
                             )}
 
-                          {/* Battle Unit Rendering (Alive Units Only: Heroes, Creeps & Player/Bot Archer Towers) */}
+                          {/* Battle Unit Rendering (Alive Units Only: Uniform Thin Green/Red HP Line on Mobile & Laptop) */}
                           {activeBattleUnit && (
                             <div
-                              className={`relative w-full h-full flex flex-col items-center justify-between py-0.5 px-0.5 ${
+                              className={`relative w-full h-full flex flex-col items-center justify-center gap-[1px] pt-0.5 pb-[6px] px-0.5 ${
                                 activeBattleUnit.isHitFlash ? 'ssm-mc-hit-shake' : ''
                               }`}
                             >
                               <span
-                                className={`absolute top-[1px] left-[2px] text-[6px] lg:text-[8.5px] font-black leading-none z-10 ${
+                                className={`absolute top-[1px] left-[2px] text-[6px] lg:text-[8px] font-black leading-none z-10 ${
                                   activeBattleUnit.isBoss
                                     ? 'text-red-600'
                                     : activeBattleUnit.specialKind === 'archer_tower'
@@ -2280,71 +2368,72 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                                   kind={activeBattleUnit.specialKind}
                                   team={activeBattleUnit.team}
                                   size={24}
-                                  className="mt-0.5 w-4 h-4 sm:w-5 sm:h-5 lg:w-7 lg:h-7 xl:w-9 xl:h-9"
+                                  className="mt-0.5 w-4 h-4 md:w-5 md:h-5 lg:w-6 lg:h-6 xl:w-7 xl:h-7 shrink-0"
                                 />
                               ) : (
                                 <MiniChessHeroVector
                                   heroId={activeBattleUnit.heroId}
                                   team={activeBattleUnit.team}
                                   size={24}
-                                  className="mt-0.5 w-4 h-4 sm:w-5 sm:h-5 lg:w-7 lg:h-7 xl:w-9 xl:h-9"
+                                  className="mt-0.5 w-4 h-4 md:w-5 md:h-5 lg:w-6 lg:h-6 xl:w-7 xl:h-7 shrink-0"
                                 />
                               )}
-                          <div className="flex items-center justify-center gap-0.5 leading-none min-h-[8px]">
-                            {battleFactions.map((fid) => (
-                              <FactionVectorIcon
-                                key={fid}
-                                factionId={fid}
-                                size={9}
-                                className="w-2 h-2 lg:w-2.5 lg:h-2.5"
-                              />
-                            ))}
-                            {battleRoles.map((rid) => (
-                              <RoleVectorIcon
-                                key={rid}
-                                roleId={rid}
-                                size={9}
-                                className="w-2 h-2 lg:w-2.5 lg:h-2.5"
-                              />
-                            ))}
-                          </div>
-                          <div className="w-[88%] space-y-[1px]">
-                            {activeBattleUnit.shield > 0 && activeBattleUnit.currentHp > 0 && (
-                              <div className="h-[2px] lg:h-[3px] w-full bg-slate-200 rounded-full overflow-hidden">
-                                <div
-                                  className="h-full bg-sky-400 transition-[width] duration-200"
-                                  style={{
-                                    width: `${Math.min(
-                                      100,
-                                      Math.round((activeBattleUnit.shield / activeBattleUnit.maxHp) * 100)
-                                    )}%`,
-                                  }}
-                                />
+                              <div className="flex items-center justify-center gap-0.5 leading-none shrink-0">
+                                {battleFactions.map((fid) => (
+                                  <FactionVectorIcon
+                                    key={fid}
+                                    factionId={fid}
+                                    size={9}
+                                    className="w-2 h-2 lg:w-2.5 lg:h-2.5"
+                                  />
+                                ))}
+                                {battleRoles.map((rid) => (
+                                  <RoleVectorIcon
+                                    key={rid}
+                                    roleId={rid}
+                                    size={9}
+                                    className="w-2 h-2 lg:w-2.5 lg:h-2.5"
+                                  />
+                                ))}
                               </div>
-                            )}
-                            <div className="h-[3px] lg:h-[4px] w-full bg-slate-200 rounded-full overflow-hidden">
-                              <div
-                                className={`h-full transition-[width] duration-200 ${
-                                  activeBattleUnit.team === 'player'
-                                    ? 'bg-[#008069]'
-                                    : 'bg-red-500'
-                                }`}
-                                style={{
-                                  width: `${Math.max(
-                                    0,
-                                    Math.min(
-                                      100,
-                                      Math.round(
-                                        (activeBattleUnit.currentHp / activeBattleUnit.maxHp) * 100
-                                      )
-                                    )
-                                  )}%`,
-                                }}
-                              />
+                              {/* Uniform Thin HP Line (Green = Player, Red = Enemy/Creep; visible & unclipped on all screens, cleared when HP <= 0) */}
+                              <div className="pointer-events-none absolute bottom-[2px] inset-x-[3px] z-10 flex flex-col gap-[1px]">
+                                {activeBattleUnit.shield > 0 && activeBattleUnit.currentHp > 0 && (
+                                  <div className="h-[1.5px] w-full bg-slate-900/15 rounded-full overflow-hidden">
+                                    <div
+                                      className="h-full bg-sky-400 transition-[width] duration-150"
+                                      style={{
+                                        width: `${Math.min(
+                                          100,
+                                          Math.round((activeBattleUnit.shield / activeBattleUnit.maxHp) * 100)
+                                        )}%`,
+                                      }}
+                                    />
+                                  </div>
+                                )}
+                                <div className="h-[2.5px] w-full bg-slate-900/15 rounded-full overflow-hidden">
+                                  <div
+                                    className={`h-full transition-[width] duration-150 ${
+                                      activeBattleUnit.team === 'player'
+                                        ? 'bg-emerald-500'
+                                        : 'bg-red-500'
+                                    }`}
+                                    style={{
+                                      width: `${Math.max(
+                                        0,
+                                        Math.min(
+                                          100,
+                                          Math.round(
+                                            (activeBattleUnit.currentHp / activeBattleUnit.maxHp) * 100
+                                          )
+                                        )
+                                      )}%`,
+                                    }}
+                                  />
+                                </div>
+                              </div>
                             </div>
-                          </div>
-                        </div>
-                      )}
+                          )}
 
                       {/* Prep Player Unit Rendering */}
                       {prepPlayerUnit && prepPlayerDef && (
@@ -2587,11 +2676,10 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                   dragState.hoverTarget.index === bIdx
               );
               const isValidBenchDrop = Boolean(
-                dragState?.active && dragState.kind === 'hero' && !isLocked
+                dragState?.active && dragState.kind === 'hero' && canInteractBenchAndShop
               );
               const def = unit ? HERO_BY_ID[unit.heroId] : null;
-              const isBenchSlotDisabled =
-                phase !== 'PREP' && !(phase === 'BATTLE' && Boolean(unit));
+              const isBenchSlotDisabled = !canInteractBenchAndShop;
 
               return (
                 <button
@@ -2600,9 +2688,9 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                   disabled={isBenchSlotDisabled}
                   data-mc-drop-bench="1"
                   data-bench-index={bIdx}
-                  style={!isLocked ? { touchAction: 'none' } : undefined}
+                  style={canInteractBenchAndShop ? { touchAction: 'none' } : undefined}
                   onPointerDown={(e) => {
-                    if (!isLocked && unit) {
+                    if (canInteractBenchAndShop && unit) {
                       handleUnitPointerDown(e, unit.uid, 'hero');
                     }
                   }}
@@ -2618,7 +2706,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                             ? 'bg-white border-[#D8E3DF] hover:border-[#008069]/50'
                             : 'bg-slate-50/85 border-dashed border-slate-300 hover:border-[#008069]/40'
                   } ${isDragSource ? 'opacity-35' : ''} ${
-                    !isLocked ? 'touch-none' : ''
+                    canInteractBenchAndShop ? 'touch-none' : ''
                   } ${isMergedPop ? 'ssm-mc-merge-pop' : ''}`}
                 >
                   {unit && def ? (

@@ -898,8 +898,10 @@ const finalizeBattleRound = useCallback(
       setParticipants(nextParticipants);
       setGold((prev) => prev + goldEarned);
 
-      const aliveCount = nextParticipants.filter((p) => !p.eliminated).length;
-      const matchFinished = playerEntry.eliminated || aliveCount <= 2;
+     const aliveCount = nextParticipants.filter(
+        (p) => !p.eliminated && p.hp > 0
+      ).length;
+      const matchFinished = playerEntry.eliminated || aliveCount <= 1;
 
       const activeRoom = roomRef.current;
       const myUid = currentUserUidRef.current;

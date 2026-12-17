@@ -832,18 +832,27 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
   // Battle Resolution & Tournament Loop
   // ==========================================
 
-  const finalizeBattleRound = useCallback(
+const finalizeBattleRound = useCallback(
     (finalUnits: BattleUnit[], rawWinner: 'player' | 'bot') => {
       clearBattleTimer();
 
       const currentRound = roundRef.current;
       const opponent = activeOpponentRef.current;
-      const survivingEnemies = finalUnits.filter(
+      const survivingEnemyUnits = finalUnits.filter(
         (u) => u.team === 'bot' && u.currentHp > 0
-      ).length;
-      const survivingAllies = finalUnits.filter(
+      );
+      const survivingAllyUnits = finalUnits.filter(
         (u) => u.team === 'player' && u.currentHp > 0
-      ).length;
+      );
+
+      const allyBoardValue = survivingAllyUnits.reduce(
+        (sum, u) => sum + (HERO_BY_ID[u.heroId]?.cost ?? 1) * u.star,
+        0
+      );
+      const enemyBoardValue = survivingEnemyUnits.reduce(
+        (sum, u) => sum + (HERO_BY_ID[u.heroId]?.cost ?? 1) * u.star,
+        0
+      );
 
       const playerWon = rawWinner === 'player';
       const nextParticipants = participantsRef.current.map((p) => ({ ...p }));
@@ -854,7 +863,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
 
       let hpDelta = 0;
       if (playerWon) {
-        const dmgToBot = 7 + survivingAllies * 3;
+        const dmgToBot = Math.max(2, allyBoardValue);
         playerEntry.wins += 1;
         if (botEntry) {
           botEntry.losses += 1;
@@ -865,7 +874,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
           }
         }
       } else {
-        const dmgToPlayer = 6 + Math.max(1, survivingEnemies) * 3;
+        const dmgToPlayer = Math.max(2, enemyBoardValue);
         hpDelta = -dmgToPlayer;
         playerEntry.losses += 1;
         playerEntry.hp = Math.max(0, playerEntry.hp - dmgToPlayer);

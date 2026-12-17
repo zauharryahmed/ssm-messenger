@@ -555,59 +555,34 @@ export function createBattleUnitsFromTeam(
 
 export function generateBotArmy(
   round: number,
-  botIndex: number
+  _botIndex: number
 ): Array<{ uid: string; heroId: HeroId; star: StarLevel; row: number; col: number }> {
   const count = Math.min(6, 2 + Math.floor((round + 1) / 2));
-  const preferredFactions: FactionId[] = [
-    'rim_rimba',
-    'bara_senja',
-    'bayu_angin',
-    'karang_batu',
-    'taring_liar',
-    'embunnusa',
-  ];
-  const primaryFaction = preferredFactions[(botIndex + round) % preferredFactions.length];
-  const primaryHeroes = HERO_ROSTER.filter((h) => h.faction === primaryFaction);
-  const otherHeroes = HERO_ROSTER.filter((h) => h.faction !== primaryFaction);
 
-  const meleeSlots: Array<[number, number]> = [
-    [1, 2],
-    [1, 1],
-    [1, 3],
-    [1, 0],
-    [1, 4],
-    [0, 2],
-  ];
-  const rangedSlots: Array<[number, number]> = [
-    [0, 1],
-    [0, 3],
-    [0, 0],
-    [0, 4],
-    [0, 2],
-    [1, 2],
-  ];
+  // Acak urutan HERO_ROSTER dan ambil hero unik agar tidak memaksa 1 sinergi penuh
+  const shuffledRoster = [...HERO_ROSTER].sort(() => Math.random() - 0.5);
+  const pickedHeroes = shuffledRoster.slice(0, Math.min(count, shuffledRoster.length));
 
-  const occupied = new Set<string>();
+  // Kumpulkan semua koordinat zona bot (baris 0 dan 1, kolom 0..4) lalu acak
+  const allBotSlots: Array<[number, number]> = [];
+  for (let r = 0; r <= 1; r++) {
+    for (let c = 0; c < BOARD_SIZE; c++) {
+      allBotSlots.push([r, c]);
+    }
+  }
+  const shuffledSlots = allBotSlots.sort(() => Math.random() - 0.5);
+
   const army: Array<{ uid: string; heroId: HeroId; star: StarLevel; row: number; col: number }> = [];
 
-  for (let i = 0; i < count; i++) {
-    const pool = i < 3 ? primaryHeroes : otherHeroes;
-    const def = pool[(i + round) % pool.length];
-    const preferredPositions = def.range <= 1 ? meleeSlots : rangedSlots;
-    let chosenPos: [number, number] = [0, 0];
-    for (const pos of [...preferredPositions, ...meleeSlots, ...rangedSlots]) {
-      const key = `${pos[0]},${pos[1]}`;
-      if (!occupied.has(key)) {
-        occupied.add(key);
-        chosenPos = pos;
-        break;
-      }
-    }
+  for (let i = 0; i < pickedHeroes.length; i++) {
+    const def = pickedHeroes[i];
+    const [row, col] = shuffledSlots[i] ?? [0, i % BOARD_SIZE];
 
+    // Peluang bintang naik bertahap sesuai ronde (lebih natural seperti roll toko player)
     let star: StarLevel = 1;
-    if (round >= 6 && i === 0) {
+    if (round >= 6 && i === 0 && Math.random() < 0.45) {
       star = 3;
-    } else if (round >= 3 && i < Math.floor(round / 2)) {
+    } else if (round >= 3 && Math.random() < Math.min(0.65, 0.2 + (round - 2) * 0.1)) {
       star = 2;
     }
 
@@ -615,14 +590,13 @@ export function generateBotArmy(
       uid: createUnitUid('bot'),
       heroId: def.id,
       star,
-      row: chosenPos[0],
-      col: chosenPos[1],
+      row,
+      col,
     });
   }
 
   return army;
 }
-
 // ==========================================
 // 5x5 Auto-Battle Tick Simulation Engine
 // ==========================================

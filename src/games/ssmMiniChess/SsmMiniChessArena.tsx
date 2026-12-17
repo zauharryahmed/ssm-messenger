@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, ArrowLeft, Grid3x3, Music, RefreshCw, Sparkles, Volume2, VolumeX, X } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Grid3x3, Music, RefreshCw, Shield, Sparkles, Volume2, VolumeX, X } from 'lucide-react';
 import { useTranslation } from '../../i18n/LanguageContext';
 import {
   CoinVectorIcon,
@@ -8,6 +8,7 @@ import {
   MiniChessHeroVector,
   ParticipantVectorAvatar,
   RoleVectorIcon,
+  SpecialUnitVector,
   SwordVectorIcon,
   TrophyVectorIcon,
 } from './assets';
@@ -16,6 +17,7 @@ import {
   BENCH_CAPACITY,
   BOARD_SIZE,
   BOT_PARTICIPANT_TEMPLATES,
+  CREEP_BUFF_CHOICES,
   DEPLOY_UPGRADE_COSTS,
   FACTIONS,
   GO_GO_CARD_ROUNDS,
@@ -34,12 +36,16 @@ import {
 import {
   computeSynergies,
   createBattleUnitsFromTeam,
+  createRandomSummonedTower,
   createUnitUid,
   findFreeBenchIndex,
   generateBotArmy,
+  generateCreepWave,
   getActiveCountsForUnits,
+  getCreepRoundKind,
   getHeroFactions,
   getHeroRoles,
+  getTowerPositions,
   getUnitSellValue,
   heroHasFaction,
   heroHasRole,
@@ -61,6 +67,7 @@ import {
 } from './orientation';
 import type {
   BattleUnit,
+  CreepBuffDef,
   FactionId,
   FloatingCombatPopup,
   GamePhase,
@@ -71,6 +78,8 @@ import type {
   RoundBannerSummary,
   ShopSlot,
   StarLevel,
+  SummonedTower,
+  TeamCreepBuffs,
   MiniChessRoom,
   MiniChessRoomBotState,
   MiniChessRoomParticipantState,
@@ -254,6 +263,14 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
     atkPct: 0,
     flatShield: 0,
   });
+  const [teamCreepBuffs, setTeamCreepBuffs] = useState<TeamCreepBuffs>({
+    atkPct: 0,
+    hpPct: 0,
+    atkSpeedPct: 0,
+  });
+  const [summonedTowers, setSummonedTowers] = useState<SummonedTower[]>([]);
+  const [creepRewardMode, setCreepRewardMode] = useState<'normal' | 'boss' | null>(null);
+  const [pendingBossTower, setPendingBossTower] = useState<SummonedTower | null>(null);
 
   const [participants, setParticipants] = useState<ParticipantState[]>(() =>
     createInitialParticipants(playerName, room, currentUserUid)
@@ -268,6 +285,24 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
   const [offeredGoGoRounds, setOfferedGoGoRounds] = useState<number[]>([]);
   const [inspectedSynergyId, setInspectedSynergyId] = useState<string | null>(null);
   const [noticeText, setNoticeText] = useState<string | null>(null);
+
+  // Pointer Events Drag-and-Drop State
+  const [dragState, setDragState] = useState<{
+    unitUid: string;
+    pointerId: number;
+    startX: number;
+    startY: number;
+    currentX: number;
+    currentY: number;
+    active: boolean;
+    hoverTarget:
+      | { kind: 'board'; row: number; col: number }
+      | { kind: 'bench'; index: number }
+      | null;
+  } | null>(null);
+  const dragStateRef = useRef(dragState);
+  dragStateRef.current = dragState;
+  const suppressClickRef = useRef<boolean>(false);
 
   // Preparation Countdown, Hero Matrix & Forfeit Confirmation Modal State
   const prepSecondsDefault = 25;
@@ -454,17 +489,27 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
     [ownedUnits]
   );
 
+  const creepKind = useMemo(() => getCreepRoundKind(round), [round]);
+  const previewCreepUnits = useMemo(
+    () => (creepKind ? generateCreepWave(creepKind, round, language) : []),
+    [creepKind, round, language]
+  );
+  const placedTowers = useMemo(
+    () => getTowerPositions(summonedTowers, boardUnits),
+    [summonedTowers, boardUnits]
+  );
+
   const synergies = useMemo(
-    () => computeSynergies(boardUnits, language),
-    [boardUnits, language]
+    () => computeSynergies(boardUnits, language, summonedTowers),
+    [boardUnits, language, summonedTowers]
   );
   const inspectedSynergy = useMemo(
     () => synergies.find((s) => s.id === inspectedSynergyId) ?? null,
     [synergies, inspectedSynergyId]
   );
   const boardActiveCounts = useMemo(
-    () => getActiveCountsForUnits(boardUnits),
-    [boardUnits]
+    () => getActiveCountsForUnits(boardUnits, summonedTowers),
+    [boardUnits, summonedTowers]
   );
 
   const selectedUnit = useMemo(
@@ -650,75 +695,269 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
     );
   };
 
+  const deployCapRef = useRef<number>(deployCap);
+  deployCapRef.current = deployCap;
+
+  const moveOrSwapUnitToBench = useCallback(
+    (unitUid: string, benchIdx: number) => {
+      if (phase !== 'PREP') return;
+      unlockMiniChessAudio();
+
+      const currentOwned = ownedUnitsRef.current;
+      const dragged = currentOwned.find((u) => u.uid === unitUid);
+      if (!dragged) return;
+
+      const unitInSlot =
+        currentOwned.find((u) => u.location === 'bench' && u.benchIndex === benchIdx) ?? null;
+
+      if (unitInSlot && unitInSlot.uid === dragged.uid) {
+        return;
+      }
+
+      if (!unitInSlot) {
+        setOwnedUnits((prev) =>
+          prev.map((u) =>
+            u.uid === dragged.uid
+              ? { ...u, location: 'bench', row: -1, col: -1, benchIndex: benchIdx }
+              : u
+          )
+        );
+      } else {
+        setOwnedUnits((prev) =>
+          prev.map((u) => {
+            if (u.uid === dragged.uid) {
+              return {
+                ...u,
+                location: 'bench',
+                row: -1,
+                col: -1,
+                benchIndex: benchIdx,
+              };
+            }
+            if (u.uid === unitInSlot.uid) {
+              return {
+                ...u,
+                location: dragged.location,
+                row: dragged.row,
+                col: dragged.col,
+                benchIndex: dragged.benchIndex,
+              };
+            }
+            return u;
+          })
+        );
+      }
+      playMiniChessSfx('place', soundEnabledRef.current);
+      setSelectedUid(dragged.uid);
+    },
+    [phase]
+  );
+
+  const moveOrSwapUnitToBoard = useCallback(
+    (unitUid: string, row: number, col: number) => {
+      if (phase !== 'PREP') return;
+      if (row < 3 || row > 4) {
+        showNotice(mc.noticePlayerZoneOnly);
+        return;
+      }
+
+      unlockMiniChessAudio();
+      const currentOwned = ownedUnitsRef.current;
+      const dragged = currentOwned.find((u) => u.uid === unitUid);
+      if (!dragged) return;
+
+      const currentBoardUnits = currentOwned.filter((u) => u.location === 'board');
+      const occupant =
+        currentBoardUnits.find((u) => u.row === row && u.col === col) ?? null;
+
+      if (occupant && occupant.uid === dragged.uid) {
+        return;
+      }
+
+      if (!occupant) {
+        if (dragged.location === 'bench' && currentBoardUnits.length >= deployCapRef.current) {
+          showNotice(
+            mc.noticeBoardFull
+              .replace('{cur}', String(currentBoardUnits.length))
+              .replace('{max}', String(deployCapRef.current))
+          );
+          return;
+        }
+        setOwnedUnits((prev) =>
+          prev.map((u) =>
+            u.uid === dragged.uid
+              ? { ...u, location: 'board', row, col, benchIndex: -1 }
+              : u
+          )
+        );
+      } else {
+        setOwnedUnits((prev) =>
+          prev.map((u) => {
+            if (u.uid === dragged.uid) {
+              return { ...u, location: 'board', row, col, benchIndex: -1 };
+            }
+            if (u.uid === occupant.uid) {
+              return {
+                ...u,
+                location: dragged.location,
+                row: dragged.row,
+                col: dragged.col,
+                benchIndex: dragged.benchIndex,
+              };
+            }
+            return u;
+          })
+        );
+      }
+      playMiniChessSfx('place', soundEnabledRef.current);
+      setSelectedUid(dragged.uid);
+    },
+    [mc.noticeBoardFull, mc.noticePlayerZoneOnly, phase, showNotice]
+  );
+
+  const detectDropTargetAtPoint = useCallback(
+    (clientX: number, clientY: number) => {
+      const el = document.elementFromPoint(clientX, clientY);
+      if (!el) return null;
+      const boardCell = el.closest<HTMLElement>('[data-mc-drop-board]');
+      if (boardCell) {
+        const row = Number(boardCell.dataset.row);
+        const col = Number(boardCell.dataset.col);
+        if (
+          Number.isInteger(row) &&
+          Number.isInteger(col) &&
+          row >= 3 &&
+          row <= 4 &&
+          col >= 0 &&
+          col < BOARD_SIZE
+        ) {
+          return { kind: 'board' as const, row, col };
+        }
+        return null;
+      }
+      const benchCell = el.closest<HTMLElement>('[data-mc-drop-bench]');
+      if (benchCell) {
+        const index = Number(benchCell.dataset.benchIndex);
+        if (Number.isInteger(index) && index >= 0 && index < BENCH_CAPACITY) {
+          return { kind: 'bench' as const, index };
+        }
+      }
+      return null;
+    },
+    []
+  );
+
+  const handleUnitPointerDown = useCallback(
+    (e: React.PointerEvent, unitUid: string) => {
+      if (phase !== 'PREP') return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      unlockMiniChessAudio();
+      setDragState({
+        unitUid,
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        currentX: e.clientX,
+        currentY: e.clientY,
+        active: false,
+        hoverTarget: null,
+      });
+    },
+    [phase]
+  );
+
+  useEffect(() => {
+    if (!dragState) return;
+    if (phase !== 'PREP') {
+      setDragState(null);
+      return;
+    }
+
+    const handlePointerMove = (e: PointerEvent) => {
+      const current = dragStateRef.current;
+      if (!current || e.pointerId !== current.pointerId) return;
+      const dist = Math.hypot(e.clientX - current.startX, e.clientY - current.startY);
+      const becameActive = current.active || dist >= 8;
+      if (!becameActive) return;
+
+      const hoverTarget = detectDropTargetAtPoint(e.clientX, e.clientY);
+      setDragState((prev) =>
+        prev && prev.pointerId === e.pointerId
+          ? {
+              ...prev,
+              active: true,
+              currentX: e.clientX,
+              currentY: e.clientY,
+              hoverTarget,
+            }
+          : prev
+      );
+    };
+
+    const handlePointerUp = (e: PointerEvent) => {
+      const current = dragStateRef.current;
+      if (!current || e.pointerId !== current.pointerId) return;
+      if (current.active) {
+        suppressClickRef.current = true;
+        window.setTimeout(() => {
+          suppressClickRef.current = false;
+        }, 90);
+        const dropTarget =
+          detectDropTargetAtPoint(e.clientX, e.clientY) ?? current.hoverTarget;
+        if (dropTarget?.kind === 'board') {
+          moveOrSwapUnitToBoard(current.unitUid, dropTarget.row, dropTarget.col);
+        } else if (dropTarget?.kind === 'bench') {
+          moveOrSwapUnitToBench(current.unitUid, dropTarget.index);
+        }
+      }
+      setDragState(null);
+    };
+
+    const handlePointerCancel = (e: PointerEvent) => {
+      const current = dragStateRef.current;
+      if (!current || e.pointerId !== current.pointerId) return;
+      setDragState(null);
+    };
+
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerCancel);
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerCancel);
+    };
+  }, [
+    Boolean(dragState),
+    phase,
+    detectDropTargetAtPoint,
+    moveOrSwapUnitToBench,
+    moveOrSwapUnitToBoard,
+  ]);
+
+  // Plain clicks/taps ONLY inspect or deselect (never move/swap heroes accidentally)
   const handleBenchSlotClick = (benchIdx: number) => {
-    if (isLocked) return;
+    if (isLocked || suppressClickRef.current) return;
     unlockMiniChessAudio();
 
     const unitInSlot = benchUnits.find((u) => u.benchIndex === benchIdx) ?? null;
-
-    if (!selectedUnit) {
-      if (unitInSlot) {
-        setSelectedUid(unitInSlot.uid);
-        playMiniChessSfx('place', soundEnabled);
-      }
-      return;
-    }
-
-    if (unitInSlot && unitInSlot.uid === selectedUnit.uid) {
-      setSelectedUid(null);
-      return;
-    }
-
-    // Move selected unit to empty bench slot
     if (!unitInSlot) {
-      setOwnedUnits((prev) =>
-        prev.map((u) =>
-          u.uid === selectedUnit.uid
-            ? { ...u, location: 'bench', row: -1, col: -1, benchIndex: benchIdx }
-            : u
-        )
-      );
-      playMiniChessSfx('place', soundEnabled);
       setSelectedUid(null);
       return;
     }
 
-    // Swap selected unit with the unit currently in this bench slot
-    const selSnapshot = { ...selectedUnit };
-    setOwnedUnits((prev) =>
-      prev.map((u) => {
-        if (u.uid === selSnapshot.uid) {
-          return {
-            ...u,
-            location: 'bench',
-            row: -1,
-            col: -1,
-            benchIndex: benchIdx,
-          };
-        }
-        if (u.uid === unitInSlot.uid) {
-          return {
-            ...u,
-            location: selSnapshot.location,
-            row: selSnapshot.row,
-            col: selSnapshot.col,
-            benchIndex: selSnapshot.benchIndex,
-          };
-        }
-        return u;
-      })
-    );
+    if (selectedUid === unitInSlot.uid) {
+      setSelectedUid(null);
+      return;
+    }
+    setSelectedUid(unitInSlot.uid);
     playMiniChessSfx('place', soundEnabled);
-    setSelectedUid(null);
   };
 
   const handleBoardTileClick = (row: number, col: number) => {
-    if (isLocked) return;
-    // Player zone is strictly rows 3..4
+    if (isLocked || suppressClickRef.current) return;
     if (row < 3 || row > 4) {
-      if (selectedUnit) {
-        showNotice(mc.noticePlayerZoneOnly);
-      }
+      setSelectedUid(null);
       return;
     }
 
@@ -726,61 +965,17 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
     const occupant =
       boardUnits.find((u) => u.row === row && u.col === col) ?? null;
 
-    if (!selectedUnit) {
-      if (occupant) {
-        setSelectedUid(occupant.uid);
-        playMiniChessSfx('place', soundEnabled);
-      }
-      return;
-    }
-
-    if (occupant && occupant.uid === selectedUnit.uid) {
-      setSelectedUid(null);
-      return;
-    }
-
     if (!occupant) {
-      if (selectedUnit.location === 'bench' && boardUnits.length >= deployCap) {
-        showNotice(
-          mc.noticeBoardFull
-            .replace('{cur}', String(boardUnits.length))
-            .replace('{max}', String(deployCap))
-        );
-        return;
-      }
-      setOwnedUnits((prev) =>
-        prev.map((u) =>
-          u.uid === selectedUnit.uid
-            ? { ...u, location: 'board', row, col, benchIndex: -1 }
-            : u
-        )
-      );
-      playMiniChessSfx('place', soundEnabled);
       setSelectedUid(null);
       return;
     }
 
-    // Swap selected unit with occupant on board
-    const selSnapshot = { ...selectedUnit };
-    setOwnedUnits((prev) =>
-      prev.map((u) => {
-        if (u.uid === selSnapshot.uid) {
-          return { ...u, location: 'board', row, col, benchIndex: -1 };
-        }
-        if (u.uid === occupant.uid) {
-          return {
-            ...u,
-            location: selSnapshot.location,
-            row: selSnapshot.row,
-            col: selSnapshot.col,
-            benchIndex: selSnapshot.benchIndex,
-          };
-        }
-        return u;
-      })
-    );
+    if (selectedUid === occupant.uid) {
+      setSelectedUid(null);
+      return;
+    }
+    setSelectedUid(occupant.uid);
     playMiniChessSfx('place', soundEnabled);
-    setSelectedUid(null);
   };
 
   const handleToggleDeploySelected = () => {
@@ -878,14 +1073,81 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
   };
 
   // ==========================================
-  // Battle Resolution & Tournament Loop
+  // Battle Resolution, Creep Rewards & Tournament Loop
   // ==========================================
 
-const finalizeBattleRound = useCallback(
+  const advanceFromRound = useCallback(
+    (completedRound: number, latestParticipants: ParticipantState[]) => {
+      const nextRound = completedRound + 1;
+      const aliveBots = latestParticipants.filter(
+        (p) => !p.isPlayer && !p.eliminated
+      );
+      if (aliveBots.length > 0) {
+        setActiveOpponentBotId(aliveBots[nextRound % aliveBots.length].id);
+      }
+      setRound(nextRound);
+      setShopSlots(rollShopSlots());
+      setBattleUnits([]);
+      setPopups([]);
+      setRoundSummary(null);
+
+      if (
+        (GO_GO_CARD_ROUNDS as readonly number[]).includes(nextRound) &&
+        !offeredGoGoRounds.includes(nextRound)
+      ) {
+        const rolledCards = rollGoGoCardOptions(
+          extraSlotCardAppearedRef.current ? ['extra_slot'] : []
+        );
+        if (rolledCards.some((c) => c.id === 'extra_slot')) {
+          setExtraSlotCardAppeared(true);
+        }
+        setGoGoChoices(rolledCards);
+        setPhase('GO_GO_CARD');
+      } else {
+        setPhase('PREP');
+      }
+    },
+    [offeredGoGoRounds]
+  );
+
+  const handlePickNormalCreepBuff = (buff: CreepBuffDef) => {
+    if (phase !== 'CREEP_REWARD' || creepRewardMode !== 'normal') return;
+    unlockMiniChessAudio();
+    playMiniChessSfx('cardPick', soundEnabled);
+
+    setTeamCreepBuffs((prev) => {
+      if (buff.id === 'creep_atk') {
+        return { ...prev, atkPct: prev.atkPct + 0.15 };
+      }
+      if (buff.id === 'creep_vitality') {
+        return { ...prev, hpPct: prev.hpPct + 0.18 };
+      }
+      return { ...prev, atkSpeedPct: prev.atkSpeedPct + 0.2 };
+    });
+
+    const buffTitle = language === 'en' ? buff.titleEn : buff.title;
+    showNotice(mc.creepBuffAppliedNotice.replace('{title}', buffTitle));
+    setCreepRewardMode(null);
+    setPendingBossTower(null);
+    advanceFromRound(round, participants);
+  };
+
+  const handleConfirmBossTower = () => {
+    if (phase !== 'CREEP_REWARD' || creepRewardMode !== 'boss') return;
+    unlockMiniChessAudio();
+    playMiniChessSfx('cardPick', soundEnabled);
+    setCreepRewardMode(null);
+    setPendingBossTower(null);
+    advanceFromRound(round, participants);
+  };
+
+  const finalizeBattleRound = useCallback(
     (finalUnits: BattleUnit[], rawWinner: 'player' | 'bot') => {
       clearBattleTimer();
 
       const currentRound = roundRef.current;
+      const creepRoundKind = getCreepRoundKind(currentRound);
+      const isCreepRound = creepRoundKind !== null;
       const opponent = activeOpponentRef.current;
       const survivingEnemyUnits = finalUnits.filter(
         (u) => u.team === 'bot' && u.currentHp > 0
@@ -906,12 +1168,26 @@ const finalizeBattleRound = useCallback(
       const playerWon = rawWinner === 'player';
       const nextParticipants = participantsRef.current.map((p) => ({ ...p }));
       const playerEntry = nextParticipants.find((p) => p.isPlayer)!;
-      const botEntry = opponent
-        ? nextParticipants.find((p) => p.id === opponent.id) ?? null
-        : null;
+      const botEntry =
+        !isCreepRound && opponent
+          ? nextParticipants.find((p) => p.id === opponent.id) ?? null
+          : null;
 
       let hpDelta = 0;
-      if (playerWon) {
+      if (isCreepRound) {
+        if (playerWon) {
+          playerEntry.wins += 1;
+        } else {
+          const dmgToPlayer = creepRoundKind === 'boss' ? 12 : 8;
+          hpDelta = -dmgToPlayer;
+          playerEntry.losses += 1;
+          playerEntry.hp = Math.max(0, playerEntry.hp - dmgToPlayer);
+          if (playerEntry.hp === 0) {
+            playerEntry.eliminated = true;
+            playerEntry.eliminatedRound = currentRound;
+          }
+        }
+      } else if (playerWon) {
         const dmgToBot = Math.max(2, allyBoardValue);
         playerEntry.wins += 1;
         if (botEntry) {
@@ -936,18 +1212,25 @@ const finalizeBattleRound = useCallback(
         }
       }
 
-      const otherUpdates = resolveBotMirrorPairing(
-        nextParticipants,
-        currentRound,
-        opponent?.id ?? '',
-        languageRef.current
-      );
+      const otherUpdates = isCreepRound
+        ? []
+        : resolveBotMirrorPairing(
+            nextParticipants,
+            currentRound,
+            opponent?.id ?? '',
+            languageRef.current
+          );
 
-      const goldEarned = playerWon ? 6 : 5;
+      const goldEarned =
+        isCreepRound && creepRoundKind === 'boss' && playerWon
+          ? 7
+          : playerWon
+            ? 6
+            : 5;
       setParticipants(nextParticipants);
       setGold((prev) => prev + goldEarned);
 
-     const aliveCount = nextParticipants.filter(
+      const aliveCount = nextParticipants.filter(
         (p) => !p.eliminated && p.hp > 0
       ).length;
       const matchFinished = playerEntry.eliminated || aliveCount <= 1;
@@ -997,9 +1280,16 @@ const finalizeBattleRound = useCallback(
         ).catch(() => {});
       }
 
+      const activeLang = languageRef.current;
+      const opponentDisplayName = isCreepRound
+        ? creepRoundKind === 'boss'
+          ? MINI_CHESS_UI[activeLang].creepBossName
+          : MINI_CHESS_UI[activeLang].creepNormalName
+        : opponent?.name ?? 'Bot';
+
       setRoundSummary({
         won: playerWon,
-        opponentName: opponent?.name ?? 'Bot',
+        opponentName: opponentDisplayName,
         hpDelta,
         goldEarned,
         otherUpdates,
@@ -1047,37 +1337,26 @@ const finalizeBattleRound = useCallback(
       }
       roundAdvanceTimeoutRef.current = window.setTimeout(() => {
         roundAdvanceTimeoutRef.current = null;
-        const nextRound = currentRound + 1;
-        const aliveBots = nextParticipants.filter(
-          (p) => !p.isPlayer && !p.eliminated
-        );
-        if (aliveBots.length > 0) {
-          setActiveOpponentBotId(aliveBots[nextRound % aliveBots.length].id);
-        }
-        setRound(nextRound);
-        setShopSlots(rollShopSlots());
-        setBattleUnits([]);
-        setPopups([]);
-        setRoundSummary(null);
-
-        if (
-          (GO_GO_CARD_ROUNDS as readonly number[]).includes(nextRound) &&
-          !offeredGoGoRounds.includes(nextRound)
-        ) {
-          const rolledCards = rollGoGoCardOptions(
-            extraSlotCardAppearedRef.current ? ['extra_slot'] : []
-          );
-          if (rolledCards.some((c) => c.id === 'extra_slot')) {
-            setExtraSlotCardAppeared(true);
+        if (isCreepRound && playerWon) {
+          setBattleUnits([]);
+          setPopups([]);
+          setRoundSummary(null);
+          if (creepRoundKind === 'boss') {
+            const newTower = createRandomSummonedTower();
+            setSummonedTowers((prev) => [...prev, newTower]);
+            setPendingBossTower(newTower);
+            setCreepRewardMode('boss');
+          } else {
+            setPendingBossTower(null);
+            setCreepRewardMode('normal');
           }
-          setGoGoChoices(rolledCards);
-          setPhase('GO_GO_CARD');
-        } else {
-          setPhase('PREP');
+          setPhase('CREEP_REWARD');
+          return;
         }
+        advanceFromRound(currentRound, nextParticipants);
       }, 1700);
     },
-    [clearBattleTimer, markGameplayActiveOnce, offeredGoGoRounds]
+    [advanceFromRound, clearBattleTimer, markGameplayActiveOnce]
   );
 
   // Preparation phase 20s (round 1) or 15s (subsequent rounds) auto-start countdown
@@ -1184,6 +1463,7 @@ const finalizeBattleRound = useCallback(
 
     setSelectedUid(null);
     setInspectedSynergyId(null);
+    setDragState(null);
 
     const playerBattleUnits = createBattleUnitsFromTeam(
       activeBoard.map((u) => ({
@@ -1194,9 +1474,12 @@ const finalizeBattleRound = useCallback(
         col: u.col,
       })),
       'player',
-      buffs
+      buffs,
+      teamCreepBuffs,
+      summonedTowers
     );
 
+    const activeCreepKind = getCreepRoundKind(round);
     const botArmies = previewBotUnits.length > 0 ? previewBotUnits : generateBotArmy(round, 0);
     const friendRemoteBuffs =
       nextOpponentBot?.isHuman && room?.participantStates?.[nextOpponentBot.id]?.buffs
@@ -1207,7 +1490,9 @@ const finalizeBattleRound = useCallback(
       atkPct: Math.max(0, (round - 2) * 0.03),
       flatShield: 0,
     };
-    const botBattleUnits = createBattleUnitsFromTeam(botArmies, 'bot', botBuffs);
+    const botBattleUnits = activeCreepKind
+      ? generateCreepWave(activeCreepKind, round, languageRef.current)
+      : createBattleUnitsFromTeam(botArmies, 'bot', botBuffs);
 
     if (room && currentUserUid) {
       const myPlayer = participants.find((p) => p.isPlayer);
@@ -1248,7 +1533,7 @@ const finalizeBattleRound = useCallback(
         languageRef.current
       );
       battleUnitsRef.current = outcome.units;
-      setBattleUnits(outcome.units);
+      setBattleUnits(outcome.units.filter((u) => u.currentHp > 0));
 
       if (outcome.popups.length > 0) {
         setPopups((prev) =>
@@ -1313,6 +1598,11 @@ const finalizeBattleRound = useCallback(
     setExtraSlotCardUsed(false);
     setFreeRerolls(0);
     setBuffs({ hpPct: 0, atkPct: 0, flatShield: 0 });
+    setTeamCreepBuffs({ atkPct: 0, hpPct: 0, atkSpeedPct: 0 });
+    setSummonedTowers([]);
+    setCreepRewardMode(null);
+    setPendingBossTower(null);
+    setDragState(null);
     setParticipants(freshParticipants);
     setOwnedUnits(freshUnits);
     setShopSlots(freshShop);
@@ -1346,11 +1636,15 @@ const finalizeBattleRound = useCallback(
       ? `${mc.phasePrep} (${prepSecondsLeft}s)`
       : phase === 'GO_GO_CARD'
         ? mc.phaseGoGo
-        : phase === 'BATTLE'
-          ? mc.phaseBattle
-          : phase === 'ROUND_RESULT'
-            ? mc.phaseResult
-            : mc.phaseOver;
+        : phase === 'CREEP_REWARD'
+          ? creepRewardMode === 'boss'
+            ? mc.creepBossName
+            : mc.creepNormalName
+          : phase === 'BATTLE'
+            ? mc.phaseBattle
+            : phase === 'ROUND_RESULT'
+              ? mc.phaseResult
+              : mc.phaseOver;
 
   return (
     <div
@@ -1483,21 +1777,70 @@ const finalizeBattleRound = useCallback(
           {/* Combined Status Line + Synergy Strip */}
           <div className="bg-white border border-[#E6ECE9] rounded-xl px-2 py-1.5 md:px-3 md:py-2 space-y-1.5">
             <div className="flex items-center justify-between text-[10px] md:text-[11px] leading-tight text-[#54656F]">
-              <span className={`truncate font-medium ${noticeText ? 'text-[#008069] font-semibold' : ''}`}>
+              <span
+                className={`truncate font-medium ${
+                  noticeText
+                    ? 'text-[#008069] font-semibold'
+                    : creepKind
+                      ? 'text-amber-700 font-bold'
+                      : ''
+                }`}
+              >
                 {noticeText ??
                   (phase === 'BATTLE'
                     ? mc.battleProgressPrefix.replace(
                         '{name}',
-                        nextOpponentBot?.name ?? 'Bot'
+                        creepKind === 'boss'
+                          ? mc.creepBossName
+                          : creepKind === 'normal'
+                            ? mc.creepNormalName
+                            : nextOpponentBot?.name ?? 'Bot'
                       )
-                    : mc.top2Banner
-                        .replace('{alive}', String(aliveParticipantsCount))
-                        .replace('{name}', nextOpponentBot?.name ?? '-'))}
+                    : creepKind === 'boss'
+                      ? mc.creepBossPrepBanner.replace('{round}', String(round))
+                      : creepKind === 'normal'
+                        ? mc.creepNormalPrepBanner.replace('{round}', String(round))
+                        : mc.top2Banner
+                            .replace('{alive}', String(aliveParticipantsCount))
+                            .replace('{name}', nextOpponentBot?.name ?? '-'))}
               </span>
               <span className="shrink-0 ml-1.5 font-semibold text-[#008069] tabular-nums">
                 GoGo: R2 & R5
               </span>
             </div>
+
+            {(teamCreepBuffs.atkPct > 0 ||
+              teamCreepBuffs.hpPct > 0 ||
+              teamCreepBuffs.atkSpeedPct > 0 ||
+              summonedTowers.length > 0) && (
+              <div className="flex items-center gap-1.5 flex-wrap text-[9.5px] md:text-[10.5px] font-bold">
+                {teamCreepBuffs.atkPct > 0 && (
+                  <span className="px-1.5 py-0.5 rounded bg-rose-50 border border-rose-200 text-rose-700">
+                    +{Math.round(teamCreepBuffs.atkPct * 100)}% ATK
+                  </span>
+                )}
+                {teamCreepBuffs.hpPct > 0 && (
+                  <span className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700">
+                    +{Math.round(teamCreepBuffs.hpPct * 100)}% HP
+                  </span>
+                )}
+                {teamCreepBuffs.atkSpeedPct > 0 && (
+                  <span className="px-1.5 py-0.5 rounded bg-sky-50 border border-sky-200 text-sky-700">
+                    +{Math.round(teamCreepBuffs.atkSpeedPct * 100)}% SPD
+                  </span>
+                )}
+                {summonedTowers.map((tw) => (
+                  <span
+                    key={tw.id}
+                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-50 border border-amber-300 text-amber-900"
+                  >
+                    <FactionVectorIcon factionId={tw.faction} size={10} />
+                    <RoleVectorIcon roleId={tw.role} size={10} />
+                    <span>{mc.towerBadgeLabel}</span>
+                  </span>
+                ))}
+              </div>
+            )}
 
             {synergies.length === 0 ? (
               <p className="text-[10px] md:text-[11px] leading-tight text-[#667781] text-center truncate">
@@ -1567,16 +1910,31 @@ const finalizeBattleRound = useCallback(
 
                 const activeBattleUnit =
                   phase === 'BATTLE' || phase === 'ROUND_RESULT'
-                    ? battleUnits.find((u) => u.row === row && u.col === col) ?? null
+                    ? battleUnits.find(
+                        (u) => u.currentHp > 0 && u.row === row && u.col === col
+                      ) ?? null
                     : null;
 
                 const prepPlayerUnit =
-                  phase === 'PREP' || phase === 'GO_GO_CARD'
+                  phase === 'PREP' || phase === 'GO_GO_CARD' || phase === 'CREEP_REWARD'
                     ? boardUnits.find((u) => u.row === row && u.col === col) ?? null
                     : null;
 
+                const prepTower =
+                  !prepPlayerUnit &&
+                  (phase === 'PREP' || phase === 'GO_GO_CARD' || phase === 'CREEP_REWARD')
+                    ? placedTowers.find((t) => t.row === row && t.col === col) ?? null
+                    : null;
+
+                const prepCreepUnit =
+                  (phase === 'PREP' || phase === 'GO_GO_CARD' || phase === 'CREEP_REWARD') &&
+                  creepKind
+                    ? previewCreepUnits.find((u) => u.row === row && u.col === col) ?? null
+                    : null;
+
                 const prepBotUnit =
-                  phase === 'PREP' || phase === 'GO_GO_CARD'
+                  (phase === 'PREP' || phase === 'GO_GO_CARD' || phase === 'CREEP_REWARD') &&
+                  !creepKind
                     ? previewBotUnits.find((u) => u.row === row && u.col === col) ?? null
                     : null;
 
@@ -1584,12 +1942,28 @@ const finalizeBattleRound = useCallback(
                 const isMergedPop = Boolean(
                   prepPlayerUnit && mergedHighlightUids.includes(prepPlayerUnit.uid)
                 );
-                const isValidPlaceTarget =
-                  phase === 'PREP' && Boolean(selectedUnit) && isPlayerZone && !isSelected;
+                const isDragSource = Boolean(
+                  dragState?.active && prepPlayerUnit && prepPlayerUnit.uid === dragState.unitUid
+                );
+                const isDragHoverTarget = Boolean(
+                  dragState?.active &&
+                    dragState.hoverTarget?.kind === 'board' &&
+                    dragState.hoverTarget.row === row &&
+                    dragState.hoverTarget.col === col
+                );
+                const isValidDragDropZone = Boolean(
+                  dragState?.active && phase === 'PREP' && isPlayerZone
+                );
 
                 const cellPopups = popups.filter((p) => p.row === row && p.col === col);
 
                 const battleDef = activeBattleUnit ? HERO_BY_ID[activeBattleUnit.heroId] : null;
+                const battleFactions = activeBattleUnit
+                  ? activeBattleUnit.customFactions ?? (battleDef ? getHeroFactions(battleDef) : [])
+                  : [];
+                const battleRoles = activeBattleUnit
+                  ? activeBattleUnit.customRoles ?? (battleDef ? getHeroRoles(battleDef) : [])
+                  : [];
                 const prepPlayerDef = prepPlayerUnit ? HERO_BY_ID[prepPlayerUnit.heroId] : null;
                 const prepBotDef = prepBotUnit ? HERO_BY_ID[prepBotUnit.heroId] : null;
 
@@ -1598,62 +1972,106 @@ const finalizeBattleRound = useCallback(
                     key={`${row}-${col}`}
                     type="button"
                     disabled={phase !== 'PREP' || !isPlayerZone}
+                    data-mc-drop-board={isPlayerZone ? '1' : undefined}
+                    data-row={row}
+                    data-col={col}
+                    style={isPlayerZone && phase === 'PREP' ? { touchAction: 'none' } : undefined}
+                    onPointerDown={(e) => {
+                      if (phase === 'PREP' && isPlayerZone && prepPlayerUnit) {
+                        handleUnitPointerDown(e, prepPlayerUnit.uid);
+                      }
+                    }}
                     onClick={() => handleBoardTileClick(row, col)}
                     className={`relative aspect-square rounded-lg border flex flex-col items-center justify-center transition-all select-none overflow-hidden ${
-                      isSelected
-                        ? 'border-[#008069] ring-2 ring-[#008069]/60 bg-[#D1FAE5]'
-                        : isValidPlaceTarget
-                          ? 'border-[#008069]/55 bg-[#ECFDF5] hover:bg-[#D1FAE5] cursor-pointer'
-                          : isBotZone
-                            ? 'border-rose-200/70 bg-rose-50/50'
-                            : isMiddleZone
-                              ? 'border-slate-200/80 bg-slate-100/75'
-                              : 'border-[#CFE3DC] bg-[#F4FBF7] hover:bg-[#E7F8F2] cursor-pointer'
+                      isDragHoverTarget
+                        ? 'border-[#008069] ring-2 ring-[#008069] bg-[#A7F3D0] scale-[1.03]'
+                        : isSelected
+                          ? 'border-[#008069] ring-2 ring-[#008069]/60 bg-[#D1FAE5]'
+                          : isValidDragDropZone
+                            ? 'border-[#008069]/60 bg-[#ECFDF5]'
+                            : isBotZone
+                              ? 'border-rose-200/70 bg-rose-50/50'
+                              : isMiddleZone
+                                ? 'border-slate-200/80 bg-slate-100/75'
+                                : 'border-[#CFE3DC] bg-[#F4FBF7] hover:bg-[#E7F8F2] cursor-pointer'
+                    } ${isDragSource ? 'opacity-35' : ''} ${
+                      isPlayerZone && phase === 'PREP' ? 'touch-none' : ''
                     } disabled:cursor-default`}
                     aria-label={mc.tileAria
                       .replace('{row}', String(row + 1))
                       .replace('{col}', String(col + 1))}
                   >
                     {/* Zone Subtle Hint on Empty Corner Cells */}
-                    {!activeBattleUnit && !prepPlayerUnit && !prepBotUnit && row === 0 && col === 0 && (
-                      <span className="text-[7.5px] md:text-[9px] font-bold text-rose-400">
-                        {nextOpponentBot?.isHuman ? mc.enemyZoneFriend : mc.zoneBot}
-                      </span>
-                    )}
-                    {!activeBattleUnit && !prepPlayerUnit && !prepBotUnit && row === 2 && col === 2 && (
-                      <span className="text-[7.5px] md:text-[9px] font-bold text-slate-400">{mc.zoneMiddle}</span>
-                    )}
+                    {!activeBattleUnit &&
+                      !prepPlayerUnit &&
+                      !prepTower &&
+                      !prepCreepUnit &&
+                      !prepBotUnit &&
+                      row === 0 &&
+                      col === 0 && (
+                        <span className="text-[7.5px] md:text-[9px] font-bold text-rose-400">
+                          {creepKind
+                            ? 'PvE'
+                            : nextOpponentBot?.isHuman
+                              ? mc.enemyZoneFriend
+                              : mc.zoneBot}
+                        </span>
+                      )}
+                    {!activeBattleUnit &&
+                      !prepPlayerUnit &&
+                      !prepTower &&
+                      !prepCreepUnit &&
+                      !prepBotUnit &&
+                      row === 2 &&
+                      col === 2 && (
+                        <span className="text-[7.5px] md:text-[9px] font-bold text-slate-400">
+                          {mc.zoneMiddle}
+                        </span>
+                      )}
 
-                    {/* Battle Unit Rendering */}
-                    {activeBattleUnit && battleDef && (
+                    {/* Battle Unit Rendering (Alive Units Only: Heroes, Creeps & Archer Towers) */}
+                    {activeBattleUnit && (
                       <div
                         className={`relative w-full h-full flex flex-col items-center justify-between py-0.5 px-0.5 md:py-1 ${
-                          activeBattleUnit.currentHp <= 0
-                            ? 'opacity-25 grayscale'
-                            : activeBattleUnit.isHitFlash
-                              ? 'ssm-mc-hit-shake'
-                              : ''
+                          activeBattleUnit.isHitFlash ? 'ssm-mc-hit-shake' : ''
                         }`}
                       >
                         <span
                           className={`absolute top-[1px] left-[2px] md:top-[2px] md:left-[3px] text-[7.5px] md:text-[9.5px] font-black leading-none z-10 ${
-                            activeBattleUnit.star === 3
-                              ? 'text-amber-500'
-                              : activeBattleUnit.star === 2
-                                ? 'text-sky-600'
-                                : 'text-[#54656F]'
+                            activeBattleUnit.isBoss
+                              ? 'text-red-600'
+                              : activeBattleUnit.specialKind === 'archer_tower'
+                                ? 'text-amber-600'
+                                : activeBattleUnit.star === 3
+                                  ? 'text-amber-500'
+                                  : activeBattleUnit.star === 2
+                                    ? 'text-sky-600'
+                                    : 'text-[#54656F]'
                           }`}
                         >
-                          {renderStarsText(activeBattleUnit.star)}
+                          {activeBattleUnit.isBoss
+                            ? 'BOSS'
+                            : activeBattleUnit.specialKind === 'archer_tower'
+                              ? 'TWR'
+                              : renderStarsText(activeBattleUnit.star)}
                         </span>
-                        <MiniChessHeroVector
-                          heroId={activeBattleUnit.heroId}
-                          team={activeBattleUnit.team}
-                          size={30}
-                          className="mt-0.5 w-6 h-6 sm:w-7 sm:h-7 landscape:w-7 landscape:h-7 md:w-10 md:h-10 lg:w-12 lg:h-12"
-                        />
-                        <div className="flex items-center justify-center gap-0.5 leading-none">
-                          {getHeroFactions(battleDef).map((fid) => (
+                        {activeBattleUnit.specialKind ? (
+                          <SpecialUnitVector
+                            kind={activeBattleUnit.specialKind}
+                            team={activeBattleUnit.team}
+                            size={30}
+                            className="mt-0.5 w-6 h-6 sm:w-7 sm:h-7 landscape:w-7 landscape:h-7 md:w-10 md:h-10 lg:w-12 lg:h-12"
+                          />
+                        ) : (
+                          <MiniChessHeroVector
+                            heroId={activeBattleUnit.heroId}
+                            team={activeBattleUnit.team}
+                            size={30}
+                            className="mt-0.5 w-6 h-6 sm:w-7 sm:h-7 landscape:w-7 landscape:h-7 md:w-10 md:h-10 lg:w-12 lg:h-12"
+                          />
+                        )}
+                        <div className="flex items-center justify-center gap-0.5 leading-none min-h-[10px]">
+                          {battleFactions.map((fid) => (
                             <FactionVectorIcon
                               key={fid}
                               factionId={fid}
@@ -1661,7 +2079,7 @@ const finalizeBattleRound = useCallback(
                               className="w-2 h-2 sm:w-2.5 sm:h-2.5 md:w-3 md:h-3 lg:w-3.5 lg:h-3.5"
                             />
                           ))}
-                          {getHeroRoles(battleDef).map((rid) => (
+                          {battleRoles.map((rid) => (
                             <RoleVectorIcon
                               key={rid}
                               roleId={rid}
@@ -1756,6 +2174,58 @@ const finalizeBattleRound = useCallback(
                       </div>
                     )}
 
+                    {/* Prep Summoned Archer Tower Backline Preview */}
+                    {prepTower && (
+                      <div className="relative w-full h-full flex flex-col items-center justify-between py-0.5 px-0.5 md:py-1 bg-amber-50/45">
+                        <span className="absolute top-[1px] left-[2px] md:top-[2px] md:left-[3px] text-[7px] md:text-[8.5px] font-black text-amber-700 leading-none z-10">
+                          TWR
+                        </span>
+                        <SpecialUnitVector
+                          kind="archer_tower"
+                          team="player"
+                          size={30}
+                          className="mt-0.5 w-6 h-6 sm:w-7 sm:h-7 landscape:w-7 landscape:h-7 md:w-10 md:h-10 lg:w-12 lg:h-12"
+                        />
+                        <div className="flex items-center justify-center gap-0.5 leading-none">
+                          <FactionVectorIcon
+                            factionId={prepTower.tower.faction}
+                            size={10}
+                            className="w-2 h-2 sm:w-2.5 sm:h-2.5 md:w-3 md:h-3 lg:w-3.5 lg:h-3.5"
+                          />
+                          <RoleVectorIcon
+                            roleId={prepTower.tower.role}
+                            size={10}
+                            className="w-2 h-2 sm:w-2.5 sm:h-2.5 md:w-3 md:h-3 lg:w-3.5 lg:h-3.5"
+                          />
+                        </div>
+                        <span className="text-[7px] md:text-[9px] font-bold text-amber-900 leading-none truncate max-w-full">
+                          Tower
+                        </span>
+                      </div>
+                    )}
+
+                    {/* Prep Creep Preview Rendering */}
+                    {prepCreepUnit && prepCreepUnit.specialKind && (
+                      <div className="relative w-full h-full flex flex-col items-center justify-between py-0.5 px-0.5 md:py-1 opacity-90">
+                        <span
+                          className={`absolute top-[1px] left-[2px] md:top-[2px] md:left-[3px] text-[7px] md:text-[9px] font-black leading-none z-10 ${
+                            prepCreepUnit.isBoss ? 'text-red-600' : 'text-amber-700'
+                          }`}
+                        >
+                          {prepCreepUnit.isBoss ? 'BOSS' : 'PvE'}
+                        </span>
+                        <SpecialUnitVector
+                          kind={prepCreepUnit.specialKind}
+                          team="bot"
+                          size={30}
+                          className="mt-0.5 w-6 h-6 sm:w-7 sm:h-7 landscape:w-7 landscape:h-7 md:w-10 md:h-10 lg:w-12 lg:h-12"
+                        />
+                        <span className="text-[7px] md:text-[9.5px] font-bold text-rose-900 leading-none truncate max-w-full">
+                          {prepCreepUnit.customName}
+                        </span>
+                      </div>
+                    )}
+
                     {/* Prep Bot Preview Rendering */}
                     {prepBotUnit && prepBotDef && (
                       <div className="relative w-full h-full flex flex-col items-center justify-between py-0.5 px-0.5 md:py-1 opacity-85">
@@ -1826,6 +2296,12 @@ const finalizeBattleRound = useCallback(
               })}
             </div>
 
+            {phase === 'PREP' && (
+              <p className="mt-1 text-center text-[9px] md:text-[10px] font-medium text-[#667781]">
+                {mc.dragHintText}
+              </p>
+            )}
+
             {/* Round Result Quick Banner */}
             {phase === 'ROUND_RESULT' && roundSummary && (
               <div className="absolute inset-x-2 top-1/2 -translate-y-1/2 z-20 rounded-xl bg-white/95 border-2 border-[#008069]/30 shadow-lg p-3 text-center space-y-0.5">
@@ -1861,7 +2337,8 @@ const finalizeBattleRound = useCallback(
                   selectedUnit,
                   boardActiveCounts.factions,
                   boardActiveCounts.roles,
-                  buffs
+                  buffs,
+                  teamCreepBuffs
                 );
                 const sellVal = getUnitSellValue(selectedUnit);
                 const traitsSummary = [
@@ -1947,12 +2424,18 @@ const finalizeBattleRound = useCallback(
             </div>
           )}
 
-          {/* 6-Slot Responsive Bench with All Faction & Role Icons Below Hero */}
+          {/* 6-Slot Responsive Bench with Pointer Drag & All Faction/Role Icons */}
           <div className="grid grid-cols-3 sm:grid-cols-6 landscape:grid-cols-3 md:grid-cols-3 gap-1.5">
             {Array.from({ length: BENCH_CAPACITY }).map((_, bIdx) => {
               const unit = benchUnits.find((u) => u.benchIndex === bIdx) ?? null;
               const isSelected = Boolean(unit && unit.uid === selectedUid);
               const isMergedPop = Boolean(unit && mergedHighlightUids.includes(unit.uid));
+              const isDragSource = Boolean(dragState?.active && unit && unit.uid === dragState.unitUid);
+              const isBenchDropTarget = Boolean(
+                dragState?.active &&
+                  dragState.hoverTarget?.kind === 'bench' &&
+                  dragState.hoverTarget.index === bIdx
+              );
               const def = unit ? HERO_BY_ID[unit.heroId] : null;
 
               return (
@@ -1960,13 +2443,27 @@ const finalizeBattleRound = useCallback(
                   key={bIdx}
                   type="button"
                   disabled={isLocked}
+                  data-mc-drop-bench="1"
+                  data-bench-index={bIdx}
+                  style={!isLocked ? { touchAction: 'none' } : undefined}
+                  onPointerDown={(e) => {
+                    if (!isLocked && unit) {
+                      handleUnitPointerDown(e, unit.uid);
+                    }
+                  }}
                   onClick={() => handleBenchSlotClick(bIdx)}
-                  className={`min-h-[52px] landscape:min-h-[56px] md:min-h-[66px] lg:min-h-[72px] rounded-xl border px-1.5 py-1 flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-65 disabled:cursor-not-allowed ${
-                    isSelected
-                      ? 'bg-[#D1FAE5] border-[#008069] ring-2 ring-[#008069]/45'
-                      : unit
-                        ? 'bg-white border-[#D8E3DF] hover:border-[#008069]/50'
-                        : 'bg-slate-50/80 border-dashed border-slate-300 hover:border-[#008069]/40'
+                  className={`min-h-[52px] landscape:min-h-[56px] md:min-h-[66px] lg:min-h-[72px] rounded-xl border px-1.5 py-1 flex items-center gap-1.5 transition-all select-none cursor-pointer disabled:opacity-65 disabled:cursor-not-allowed ${
+                    isBenchDropTarget
+                      ? 'bg-[#A7F3D0] border-[#008069] ring-2 ring-[#008069] scale-[1.02]'
+                      : isSelected
+                        ? 'bg-[#D1FAE5] border-[#008069] ring-2 ring-[#008069]/45'
+                        : dragState?.active && !isLocked
+                          ? 'bg-[#F4FBF7] border-[#008069]/45'
+                          : unit
+                            ? 'bg-white border-[#D8E3DF] hover:border-[#008069]/50'
+                            : 'bg-slate-50/80 border-dashed border-slate-300 hover:border-[#008069]/40'
+                  } ${isDragSource ? 'opacity-35' : ''} ${
+                    !isLocked ? 'touch-none' : ''
                   } ${isMergedPop ? 'ssm-mc-merge-pop' : ''}`}
                 >
                   {unit && def ? (
@@ -2165,6 +2662,109 @@ const finalizeBattleRound = useCallback(
           </div>
         </div>
       </div>
+
+      {/* Floating Drag Ghost Preview (Pointer Events) */}
+      {dragState?.active &&
+        (() => {
+          const draggedUnit = ownedUnits.find((u) => u.uid === dragState.unitUid);
+          if (!draggedUnit) return null;
+          const draggedDef = HERO_BY_ID[draggedUnit.heroId];
+          return (
+            <div
+              aria-hidden="true"
+              className="fixed z-[95] pointer-events-none -translate-x-1/2 -translate-y-1/2 rounded-xl border-2 border-[#008069] bg-white/95 shadow-xl px-2 py-1.5 flex flex-col items-center gap-0.5"
+              style={{
+                left: dragState.currentX,
+                top: dragState.currentY,
+              }}
+            >
+              <MiniChessHeroVector heroId={draggedUnit.heroId} team="player" size={38} />
+              <span className="text-[10px] font-extrabold text-[#111B21] leading-none">
+                {draggedDef.name} {renderStarsText(draggedUnit.star)}
+              </span>
+            </div>
+          );
+        })()}
+
+      {/* Creep Round Reward Modal (Normal Buff Choice or Boss Archer Tower) */}
+      {phase === 'CREEP_REWARD' && creepRewardMode && (
+        <div
+          className="fixed inset-0 z-[75] flex items-center justify-center p-4 bg-black/55 backdrop-blur-[1px]"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-[#E6ECE9] p-4 space-y-3">
+            {creepRewardMode === 'normal' ? (
+              <>
+                <div className="text-center space-y-1">
+                  <div className="inline-flex items-center gap-1.5 text-[#008069] font-display text-sm font-extrabold">
+                    <Shield className="w-4 h-4" />
+                    <span>{mc.creepNormalRewardTitle}</span>
+                  </div>
+                  <p className="text-xs text-[#54656F]">{mc.creepNormalRewardSub}</p>
+                </div>
+                <div className="space-y-2">
+                  {CREEP_BUFF_CHOICES.map((buff) => (
+                    <button
+                      key={buff.id}
+                      type="button"
+                      onClick={() => handlePickNormalCreepBuff(buff)}
+                      className="w-full text-left rounded-xl border border-[#D8E3DF] bg-[#F8FAFB] hover:bg-[#E7F8F2] hover:border-[#008069] p-3 transition-colors cursor-pointer"
+                    >
+                      <p
+                        className="font-display text-xs font-extrabold"
+                        style={{ color: buff.accentHex }}
+                      >
+                        {language === 'en' ? buff.titleEn : buff.title}
+                      </p>
+                      <p className="text-[11px] text-[#54656F] mt-0.5">
+                        {language === 'en' ? buff.descEn : buff.desc}
+                      </p>
+                    </button>
+                  ))}
+                </div>
+              </>
+            ) : (
+              pendingBossTower && (
+                <div className="text-center space-y-3">
+                  <div className="inline-flex items-center gap-1.5 text-amber-700 font-display text-sm font-extrabold">
+                    <Sparkles className="w-4 h-4" />
+                    <span>{mc.creepBossRewardTitle}</span>
+                  </div>
+                  <div className="mx-auto w-24 h-24 rounded-2xl bg-amber-50 border border-amber-300 flex items-center justify-center">
+                    <SpecialUnitVector kind="archer_tower" team="player" size={64} />
+                  </div>
+                  <p className="text-xs text-[#54656F] leading-relaxed">
+                    {mc.creepBossRewardSub}
+                  </p>
+                  <div className="rounded-xl bg-[#F8FAFB] border border-[#E6ECE9] p-2.5 space-y-1.5">
+                    <p className="text-[11px] font-bold text-[#111B21]">
+                      {mc.creepTowerTraitsLabel}
+                    </p>
+                    <div className="flex items-center justify-center gap-2">
+                      <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-[#D8E3DF] text-xs font-bold text-[#111B21]">
+                        <FactionVectorIcon factionId={pendingBossTower.faction} size={14} />
+                        <span>{FACTIONS[pendingBossTower.faction].name}</span>
+                      </span>
+                      <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-[#D8E3DF] text-xs font-bold text-[#111B21]">
+                        <RoleVectorIcon roleId={pendingBossTower.role} size={14} />
+                        <span>{ROLES[pendingBossTower.role].name}</span>
+                      </span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleConfirmBossTower}
+                    className="w-full py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-xs font-bold transition-colors cursor-pointer"
+                  >
+                    {mc.creepContinueBtn}
+                  </button>
+                </div>
+              )
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Go Go Card Overlay (Round 2 & Round 5) */}
       {phase === 'GO_GO_CARD' && (

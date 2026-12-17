@@ -1,4 +1,5 @@
 import type {
+  CreepBuffDef,
   FactionDef,
   FactionId,
   GoGoCardDef,
@@ -17,6 +18,8 @@ export const REROLL_COST = 2;
 export const SHOP_SIZE = 4;
 export const TACTICIAN_MAX_HP = 100;
 export const GO_GO_CARD_ROUNDS = [2, 5] as const;
+export const NORMAL_CREEP_ROUNDS = [1] as const;
+export const BOSS_CREEP_ROUNDS = [4, 7] as const;
 export const BATTLE_TICK_MS = 320;
 export const MAX_BATTLE_TICKS = 60;
 export const MAX_ACTIVE_POPUPS = 6;
@@ -492,6 +495,33 @@ export const GO_GO_CARDS: GoGoCardDef[] = [
   },
 ];
 
+export const CREEP_BUFF_CHOICES: CreepBuffDef[] = [
+  {
+    id: 'creep_atk',
+    title: 'Taring Pemburu (+15% ATK)',
+    titleEn: 'Hunter Fangs (+15% ATK)',
+    desc: 'Seluruh tim mendapat +15% ATK permanen di semua ronde berikutnya.',
+    descEn: 'Your entire team gains +15% permanent ATK for all upcoming rounds.',
+    accentHex: '#DC2626',
+  },
+  {
+    id: 'creep_vitality',
+    title: 'Perisai Rimba (+18% HP)',
+    titleEn: 'Forest Vitality (+18% HP)',
+    desc: 'Seluruh tim mendapat +18% Max HP permanen di semua ronde berikutnya.',
+    descEn: 'Your entire team gains +18% permanent Max HP for all upcoming rounds.',
+    accentHex: '#15803D',
+  },
+  {
+    id: 'creep_haste',
+    title: 'Angin Kencang (+20% Speed)',
+    titleEn: 'Gale Tempo (+20% Speed)',
+    desc: 'Seluruh tim mendapat +20% Attack Speed permanen saat bertarung.',
+    descEn: 'Your entire team gains +20% permanent Attack Speed in combat.',
+    accentHex: '#0284C7',
+  },
+];
+
 export const BOT_PARTICIPANT_TEMPLATES = [
   { id: 'bot_rimba', name: 'Bot Rimba', avatarHero: 'gorilla' as HeroId, accentHex: '#15803D' },
   { id: 'bot_bara', name: 'Bot Bara', avatarHero: 'phoenix' as HeroId, accentHex: '#C2410C' },
@@ -599,6 +629,19 @@ export const MINI_CHESS_UI = {
     waitingGuestHint: 'Kamu telah bergabung ke Waiting Room. Menunggu pemain lain atau hitung mundur selesai...',
     enemyZoneFriend: 'LAWAN',
     vsFriendSub: '5x5 · vs Friend · Top 2',
+    creepNormalName: 'Monster Biasa (PvE)',
+    creepBossName: 'Monster Boss (PvE)',
+    creepNormalPrepBanner: 'Creep Round R{round}: Lawan Monster Biasa · Hadiah Buff Tim!',
+    creepBossPrepBanner: 'Boss Round R{round}: Lawan Raja Monster · Hadiah Archer Tower!',
+    creepNormalRewardTitle: 'Menang Creep Round! Pilih Buff Tim',
+    creepNormalRewardSub: 'Pilih 1 buff global permanen untuk seluruh unit timmu:',
+    creepBossRewardTitle: 'Boss Kalah! Dapat Unit Bantuan: Archer Tower',
+    creepBossRewardSub: 'Archer Tower otomatis muncul di barisan belakang tanpa memakan slot deploy/bench & ikut menambah sinergi!',
+    creepTowerTraitsLabel: 'Sinergi Acak Tower:',
+    creepContinueBtn: 'Lanjutkan',
+    creepBuffAppliedNotice: 'Buff Creep aktif: {title}',
+    towerBadgeLabel: 'Archer Tower',
+    dragHintText: 'Seret hero ke petak hijau/bangku untuk pindah · Ketuk untuk inspeksi',
   },
   en: {
     lobby: 'Lobby',
@@ -700,5 +743,18 @@ export const MINI_CHESS_UI = {
     waitingGuestHint: 'You joined the Waiting Room. Waiting for more players or countdown finish...',
     enemyZoneFriend: 'FOE',
     vsFriendSub: '5x5 · vs Friend · Top 2',
+    creepNormalName: 'Normal Creeps (PvE)',
+    creepBossName: 'Monster Boss (PvE)',
+    creepNormalPrepBanner: 'Creep Round R{round}: Battle Normal Creeps · Reward: Team Buff!',
+    creepBossPrepBanner: 'Boss Round R{round}: Battle Monster Boss · Reward: Archer Tower!',
+    creepNormalRewardTitle: 'Creep Victory! Choose a Team Buff',
+    creepNormalRewardSub: 'Pick 1 permanent global buff for all your units:',
+    creepBossRewardTitle: 'Boss Defeated! Bonus Unit: Archer Tower',
+    creepBossRewardSub: 'Archer Tower spawns automatically on your backline without taking deploy/bench slots & adds synergy!',
+    creepTowerTraitsLabel: 'Tower Random Traits:',
+    creepContinueBtn: 'Continue',
+    creepBuffAppliedNotice: 'Creep Buff active: {title}',
+    towerBadgeLabel: 'Archer Tower',
+    dragHintText: 'Drag hero onto green tile/bench to move · Tap to inspect',
   },
 } as const;

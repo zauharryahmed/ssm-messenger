@@ -1,6 +1,6 @@
 import React from 'react';
 import { FACTIONS, HERO_BY_ID, ROLES } from './constants';
-import type { FactionId, HeroId, RoleId, UnitTeam } from './types';
+import type { FactionId, HeroId, RoleId, SpecialUnitId, UnitTeam } from './types';
 
 export const CoinVectorIcon: React.FC<{ className?: string }> = ({
   className = 'w-4 h-4',
@@ -580,6 +580,90 @@ function HeroIllustration({ heroId }: { heroId: HeroId }) {
       );
   }
 }
+
+export const SpecialUnitVector: React.FC<{
+  kind: SpecialUnitId;
+  team?: UnitTeam | 'neutral';
+  factionId?: FactionId;
+  size?: number;
+  className?: string;
+}> = ({ kind, team = 'neutral', factionId, size = 44, className = '' }) => {
+  const accentHex = factionId ? FACTIONS[factionId].colorHex : '#008069';
+  const ringStroke =
+    team === 'player' ? '#008069' : team === 'bot' ? '#B91C1C' : accentHex;
+  const pedestalFill =
+    team === 'player' ? '#D1FAE5' : team === 'bot' ? '#FEE2E2' : '#FEF3C7';
+
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 64 64"
+      className={`shrink-0 ${team === 'bot' ? '-scale-x-100' : ''} ${className}`}
+      aria-hidden="true"
+    >
+      <ellipse
+        cx="32"
+        cy="51.5"
+        rx="22"
+        ry="6.5"
+        fill={pedestalFill}
+        stroke={ringStroke}
+        strokeWidth="2.4"
+      />
+      {kind === 'creep_imp' && (
+        <g>
+          <polygon points="20,21 15,9 26,17" fill="#65A30D" stroke="#365314" strokeWidth="1.8" />
+          <polygon points="44,21 49,9 38,17" fill="#65A30D" stroke="#365314" strokeWidth="1.8" />
+          <path d="M20 47L24 29H40L44 47H20Z" fill="#4D7C0F" stroke="#365314" strokeWidth="2" />
+          <circle cx="32" cy="23" r="9.5" fill="#84CC16" stroke="#365314" strokeWidth="2" />
+          <circle cx="28.5" cy="22" r="1.7" fill="#DC2626" />
+          <circle cx="35.5" cy="22" r="1.7" fill="#DC2626" />
+          <path d="M28 27L30 25L32 27L34 25L36 27" fill="none" stroke="#FFFFFF" strokeWidth="1.5" />
+          <path d="M44 41L55 28" stroke="#78350F" strokeWidth="3" strokeLinecap="round" />
+        </g>
+      )}
+      {kind === 'creep_boar' && (
+        <g>
+          <ellipse cx="32" cy="35" rx="14" ry="11" fill="#78350F" stroke="#451A03" strokeWidth="2" />
+          <circle cx="32" cy="25" r="9.5" fill="#92400E" stroke="#451A03" strokeWidth="2" />
+          <ellipse cx="32" cy="28" rx="5.5" ry="4" fill="#FDBA74" stroke="#7C2D12" strokeWidth="1.4" />
+          <path d="M22 29C17 26 17 21 21 20M42 29C47 26 47 21 43 20" fill="none" stroke="#FEF3C7" strokeWidth="2.8" strokeLinecap="round" />
+          <circle cx="27.5" cy="22" r="1.6" fill="#EF4444" />
+          <circle cx="36.5" cy="22" r="1.6" fill="#EF4444" />
+        </g>
+      )}
+      {kind === 'creep_boss' && (
+        <g>
+          {/* Crowned Monster Boss */}
+          <path d="M21 14L25 7L32 12L39 7L43 14Z" fill="#FBBF24" stroke="#92400E" strokeWidth="1.6" strokeLinejoin="round" />
+          <path d="M12 47C12 29 20 22 32 22C44 22 52 29 52 47H12Z" fill="#7F1D1D" stroke="#450A0A" strokeWidth="2.2" />
+          <polygon points="10,27 21,21 20,38" fill="#991B1B" stroke="#450A0A" strokeWidth="1.8" />
+          <polygon points="54,27 43,21 44,38" fill="#991B1B" stroke="#450A0A" strokeWidth="1.8" />
+          <rect x="22" y="14" width="20" height="15" rx="5" fill="#B91C1C" stroke="#450A0A" strokeWidth="2" />
+          <circle cx="27.5" cy="20.5" r="2" fill="#FEF08A" />
+          <circle cx="36.5" cy="20.5" r="2" fill="#FEF08A" />
+          <path d="M27 25.5H37" stroke="#FEF08A" strokeWidth="1.8" strokeLinecap="round" />
+          <circle cx="32" cy="37" r="4.5" fill="#F97316" stroke="#FEF08A" strokeWidth="1.5" />
+        </g>
+      )}
+      {kind === 'archer_tower' && (
+        <g>
+          {/* Stone Tower Base & Battlements */}
+          <path d="M20 48L23 23H41L44 48H20Z" fill="#94A3B8" stroke="#334155" strokeWidth="2" />
+          <rect x="19" y="17" width="26" height="7" rx="1.5" fill="#CBD5E1" stroke="#334155" strokeWidth="2" />
+          <path d="M22 17V13H26V17M30 17V13H34V17M38 17V13H42V17" fill="#CBD5E1" stroke="#334155" strokeWidth="1.6" />
+          {/* Faction Banner */}
+          <path d="M28 28H36V41L32 38L28 41V28Z" fill={accentHex} stroke="#FFFFFF" strokeWidth="1.2" />
+          {/* Top Mounted Ballista Bow */}
+          <path d="M25 12C30 7 34 7 39 12" fill="none" stroke="#92400E" strokeWidth="2.6" strokeLinecap="round" />
+          <path d="M32 6V16" stroke="#F59E0B" strokeWidth="2" strokeLinecap="round" />
+          <polygon points="32,4 29.5,8.5 34.5,8.5" fill="#FDE047" stroke="#92400E" strokeWidth="1" />
+        </g>
+      )}
+    </svg>
+  );
+};
 
 export const MiniChessHeroVector: React.FC<{
   heroId: HeroId;

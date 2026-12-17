@@ -39,11 +39,23 @@ export type HeroId =
   | 'kodiak'
   | 'drake';
 
+export type SpecialUnitId =
+  | 'creep_imp'
+  | 'creep_boar'
+  | 'creep_boss'
+  | 'archer_tower';
+
 export type StarLevel = 1 | 2 | 3;
 
 export type UnitTeam = 'player' | 'bot';
 
-export type GamePhase = 'PREP' | 'GO_GO_CARD' | 'BATTLE' | 'ROUND_RESULT' | 'GAME_OVER';
+export type GamePhase =
+  | 'PREP'
+  | 'GO_GO_CARD'
+  | 'BATTLE'
+  | 'ROUND_RESULT'
+  | 'CREEP_REWARD'
+  | 'GAME_OVER';
 
 export interface FactionDef {
   id: FactionId;
@@ -84,6 +96,29 @@ export interface HeroDef {
   range: number;
 }
 
+export interface TeamCreepBuffs {
+  atkPct: number;
+  hpPct: number;
+  atkSpeedPct: number;
+}
+
+export type CreepBuffId = 'creep_atk' | 'creep_vitality' | 'creep_haste';
+
+export interface CreepBuffDef {
+  id: CreepBuffId;
+  title: string;
+  titleEn: string;
+  desc: string;
+  descEn: string;
+  accentHex: string;
+}
+
+export interface SummonedTower {
+  id: string;
+  faction: FactionId;
+  role: RoleId;
+}
+
 export interface OwnedUnit {
   uid: string;
   heroId: HeroId;
@@ -97,6 +132,12 @@ export interface OwnedUnit {
 export interface BattleUnit {
   uid: string;
   heroId: HeroId;
+  specialKind?: SpecialUnitId;
+  customName?: string;
+  customFactions?: FactionId[];
+  customRoles?: RoleId[];
+  isStationary?: boolean;
+  isBoss?: boolean;
   team: UnitTeam;
   star: StarLevel;
   row: number; // 0..4
@@ -115,6 +156,7 @@ export interface BattleUnit {
   bleedDamage: number;
   isHitFlash: boolean;
   lastActionTick: number;
+  atkSpeedBonusPct?: number;
   activeFactions: Record<FactionId, number>;
   activeRoles: Record<RoleId, number>;
 }

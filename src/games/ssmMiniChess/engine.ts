@@ -1,11 +1,13 @@
 import {
   BENCH_CAPACITY,
   BOARD_SIZE,
+  BOSS_CREEP_ROUNDS,
   FACTIONS,
   GO_GO_CARDS,
   HERO_BY_ID,
   HERO_ROSTER,
   MAX_ACTIVE_POPUPS,
+  NORMAL_CREEP_ROUNDS,
   ROLES,
   SHOP_SIZE,
 } from './constants';
@@ -24,7 +26,9 @@ import type {
   RoleId,
   ShopSlot,
   StarLevel,
+  SummonedTower,
   SynergyEntry,
+  TeamCreepBuffs,
   UnitTeam,
 } from './types';
 
@@ -46,6 +50,69 @@ export function heroHasFaction(def: HeroDef, factionId: FactionId): boolean {
 
 export function heroHasRole(def: HeroDef, roleId: RoleId): boolean {
   return def.role === roleId || def.extraRole === roleId;
+}
+
+function getBattleUnitFactions(unit: BattleUnit): FactionId[] {
+  if (unit.customFactions) return unit.customFactions;
+  return getHeroFactions(HERO_BY_ID[unit.heroId]);
+}
+
+function getBattleUnitRoles(unit: BattleUnit): RoleId[] {
+  if (unit.customRoles) return unit.customRoles;
+  return getHeroRoles(HERO_BY_ID[unit.heroId]);
+}
+
+function getBattleUnitName(unit: BattleUnit): string {
+  return unit.customName ?? HERO_BY_ID[unit.heroId].name;
+}
+
+export function getCreepRoundKind(round: number): 'normal' | 'boss' | null {
+  if ((BOSS_CREEP_ROUNDS as readonly number[]).includes(round)) return 'boss';
+  if ((NORMAL_CREEP_ROUNDS as readonly number[]).includes(round)) return 'normal';
+  return null;
+}
+
+export function createRandomSummonedTower(): SummonedTower {
+  const factionIds = Object.keys(FACTIONS) as FactionId[];
+  const roleIds = Object.keys(ROLES) as RoleId[];
+  return {
+    id: createUnitUid('tower'),
+    faction: factionIds[Math.floor(Math.random() * factionIds.length)],
+    role: roleIds[Math.floor(Math.random() * roleIds.length)],
+  };
+}
+
+export function getTowerPositions(
+  towers: SummonedTower[],
+  occupiedPlayerCells: Array<{ row: number; col: number }>
+): Array<{ tower: SummonedTower; row: number; col: number }> {
+  const occupied = new Set(occupiedPlayerCells.map((c) => `${c.row},${c.col}`));
+  const candidates: Array<[number, number]> = [
+    [4, 0],
+    [4, 4],
+    [4, 1],
+    [4, 3],
+    [4, 2],
+    [3, 0],
+    [3, 4],
+    [3, 1],
+    [3, 3],
+    [3, 2],
+  ];
+  const result: Array<{ tower: SummonedTower; row: number; col: number }> = [];
+  for (const tower of towers) {
+    let placed: [number, number] | null = null;
+    for (const [r, c] of candidates) {
+      if (!occupied.has(`${r},${c}`)) {
+        placed = [r, c];
+        occupied.add(`${r},${c}`);
+        break;
+      }
+    }
+    const [row, col] = placed ?? [4, result.length % BOARD_SIZE];
+    result.push({ tower, row, col });
+  }
+  return result;
 }
 
 let uidSeq = 0;
@@ -314,7 +381,8 @@ export function getUnitSellValue(unit: Pick<OwnedUnit, 'heroId' | 'star'>): numb
 }
 
 export function getActiveCountsForUnits(
-  units: Array<{ heroId: HeroId }>
+  units: Array<{ heroId: HeroId }>,
+  towers: SummonedTower[] = []
 ): {
   factions: Record<FactionId, number>;
   roles: Record<RoleId, number>;
@@ -350,15 +418,20 @@ export function getActiveCountsForUnits(
       roles[rid] += 1;
     }
   }
+  for (const tower of towers) {
+    factions[tower.faction] += 1;
+    roles[tower.role] += 1;
+  }
 
   return { factions, roles };
 }
 
 export function computeSynergies(
   boardUnits: OwnedUnit[],
-  lang: 'id' | 'en' = 'id'
+  lang: 'id' | 'en' = 'id',
+  towers: SummonedTower[] = []
 ): SynergyEntry[] {
-  const { factions, roles } = getActiveCountsForUnits(boardUnits);
+  const { factions, roles } = getActiveCountsForUnits(boardUnits, towers);
   const entries: SynergyEntry[] = [];
 
   (Object.keys(FACTIONS) as FactionId[]).forEach((fid) => {
@@ -601,14 +674,15 @@ export function previewUnitCombatStats(
   unit: { heroId: HeroId; star: StarLevel },
   factions: Record<FactionId, number>,
   roles: Record<RoleId, number>,
-  buffs: TeamPermanentBuffs
+  buffs: TeamPermanentBuffs,
+  creepBuffs?: TeamCreepBuffs
 ): { maxHp: number; atk: number; shield: number; range: number } {
   const def = HERO_BY_ID[unit.heroId];
   const hpStarMult = unit.star === 1 ? 1 : unit.star === 2 ? 1.75 : 3.0;
   const atkStarMult = unit.star === 1 ? 1 : unit.star === 2 ? 1.65 : 2.75;
 
-  let hpMult = 1 + buffs.hpPct;
-  let atkMult = 1 + buffs.atkPct;
+  let hpMult = 1 + buffs.hpPct + (creepBuffs?.hpPct ?? 0);
+  let atkMult = 1 + buffs.atkPct + (creepBuffs?.atkPct ?? 0);
   let shield = buffs.flatShield;
 
   // Check all factions possessed by this hero (supports Hybrid 2-Faction heroes)
@@ -661,13 +735,16 @@ export function previewUnitCombatStats(
 export function createBattleUnitsFromTeam(
   units: Array<{ uid: string; heroId: HeroId; star: StarLevel; row: number; col: number }>,
   team: UnitTeam,
-  buffs: TeamPermanentBuffs
+  buffs: TeamPermanentBuffs,
+  creepBuffs?: TeamCreepBuffs,
+  towers: SummonedTower[] = []
 ): BattleUnit[] {
-  const { factions, roles } = getActiveCountsForUnits(units);
+  const { factions, roles } = getActiveCountsForUnits(units, towers);
+  const atkSpeedPct = creepBuffs?.atkSpeedPct ?? 0;
 
-  return units.map((u) => {
+  const battleHeroes: BattleUnit[] = units.map((u) => {
     const def = HERO_BY_ID[u.heroId];
-    const stats = previewUnitCombatStats(u, factions, roles, buffs);
+    const stats = previewUnitCombatStats(u, factions, roles, buffs, creepBuffs);
     const windTier = factions.bayu_angin ?? 0;
     const speedReduction =
       heroHasFaction(def, 'bayu_angin') && windTier >= 2 ? 1 : 0;
@@ -694,10 +771,265 @@ export function createBattleUnitsFromTeam(
       bleedDamage: 0,
       isHitFlash: false,
       lastActionTick: -1,
+      atkSpeedBonusPct: atkSpeedPct,
       activeFactions: factions,
       activeRoles: roles,
     };
   });
+
+  if (team === 'player' && towers.length > 0) {
+    const placements = getTowerPositions(
+      towers,
+      units.map((u) => ({ row: u.row, col: u.col }))
+    );
+    const hpMult = 1 + buffs.hpPct + (creepBuffs?.hpPct ?? 0);
+    const atkMult = 1 + buffs.atkPct + (creepBuffs?.atkPct ?? 0);
+    for (const { tower, row, col } of placements) {
+      let tHpMult = hpMult;
+      let tAtkMult = atkMult;
+      let tShield = buffs.flatShield;
+      const fCnt = factions[tower.faction] ?? 0;
+      const rCnt = roles[tower.role] ?? 0;
+      if (tower.faction === 'rim_rimba') {
+        tHpMult += fCnt >= 3 ? 0.24 : fCnt >= 2 ? 0.135 : 0;
+      }
+      if (tower.faction === 'bara_senja') {
+        tAtkMult += fCnt >= 3 ? 0.225 : fCnt >= 2 ? 0.135 : 0;
+      }
+      if (tower.faction === 'karang_batu') {
+        tShield += fCnt >= 3 ? 195 : fCnt >= 2 ? 90 : 0;
+      }
+      if (tower.faction === 'kilau_fajar' && fCnt >= 2) {
+        tAtkMult += 0.18;
+        tShield += 100;
+      }
+      if (tower.role === 'bruiser') {
+        tHpMult += rCnt >= 3 ? 0.1875 : rCnt >= 2 ? 0.1125 : 0;
+      }
+      if (tower.role === 'defender' && rCnt >= 3) {
+        tShield += 75;
+      }
+      if ((tower.role === 'marksman' || tower.role === 'mage') && rCnt >= 2) {
+        tAtkMult += 0.15;
+      }
+
+      const windTier = factions.bayu_angin ?? 0;
+      const speedReduction = tower.faction === 'bayu_angin' && windTier >= 2 ? 1 : 0;
+      const towerHp = Math.round(540 * tHpMult);
+      const towerAtk = Math.round(62 * tAtkMult);
+
+      battleHeroes.push({
+        uid: tower.id,
+        heroId: 'falcon',
+        specialKind: 'archer_tower',
+        customName: 'Archer Tower',
+        customFactions: [tower.faction],
+        customRoles: [tower.role],
+        isStationary: true,
+        team: 'player',
+        star: 2,
+        row,
+        col,
+        maxHp: towerHp,
+        currentHp: towerHp,
+        shield: tShield,
+        atk: towerAtk,
+        range: 4,
+        attackCooldownTicks: Math.max(1, 2 - speedReduction),
+        ticksUntilAction: 0,
+        attackCount: 0,
+        firstStrikeUsed: false,
+        bruiserStacks: 0,
+        bleedTicks: 0,
+        bleedDamage: 0,
+        isHitFlash: false,
+        lastActionTick: -1,
+        atkSpeedBonusPct: atkSpeedPct,
+        activeFactions: factions,
+        activeRoles: roles,
+      });
+    }
+  }
+
+  return battleHeroes;
+}
+
+export function generateCreepWave(
+  kind: 'normal' | 'boss',
+  round: number,
+  lang: 'id' | 'en' = 'id'
+): BattleUnit[] {
+  const emptyFactions: Record<FactionId, number> = {
+    rim_rimba: 0,
+    bara_senja: 0,
+    bayu_angin: 0,
+    karang_batu: 0,
+    taring_liar: 0,
+    embunnusa: 0,
+    kilau_fajar: 0,
+  };
+  const emptyRoles: Record<RoleId, number> = {
+    defender: 0,
+    bruiser: 0,
+    swordsman: 0,
+    marksman: 0,
+    mage: 0,
+    assassin: 0,
+  };
+
+  if (kind === 'normal') {
+    const impHp = 210 + (round - 1) * 45;
+    const boarHp = 250 + (round - 1) * 50;
+    return [
+      {
+        uid: createUnitUid('creep_imp'),
+        heroId: 'gorilla',
+        specialKind: 'creep_imp',
+        customName: lang === 'en' ? 'Forest Imp' : 'Imp Hutan',
+        customFactions: [],
+        customRoles: [],
+        team: 'bot',
+        star: 1,
+        row: 1,
+        col: 1,
+        maxHp: impHp,
+        currentHp: impHp,
+        shield: 0,
+        atk: 24 + (round - 1) * 4,
+        range: 1,
+        attackCooldownTicks: 3,
+        ticksUntilAction: 1,
+        attackCount: 0,
+        firstStrikeUsed: false,
+        bruiserStacks: 0,
+        bleedTicks: 0,
+        bleedDamage: 0,
+        isHitFlash: false,
+        lastActionTick: -1,
+        activeFactions: emptyFactions,
+        activeRoles: emptyRoles,
+      },
+      {
+        uid: createUnitUid('creep_boar'),
+        heroId: 'gorilla',
+        specialKind: 'creep_boar',
+        customName: lang === 'en' ? 'Wild Boar' : 'Babi Hutan',
+        customFactions: [],
+        customRoles: [],
+        team: 'bot',
+        star: 1,
+        row: 1,
+        col: 3,
+        maxHp: boarHp,
+        currentHp: boarHp,
+        shield: 0,
+        atk: 22 + (round - 1) * 4,
+        range: 1,
+        attackCooldownTicks: 3,
+        ticksUntilAction: 0,
+        attackCount: 0,
+        firstStrikeUsed: false,
+        bruiserStacks: 0,
+        bleedTicks: 0,
+        bleedDamage: 0,
+        isHitFlash: false,
+        lastActionTick: -1,
+        activeFactions: emptyFactions,
+        activeRoles: emptyRoles,
+      },
+    ];
+  }
+
+  // Boss Creep Wave (Monster Besar / Boss + 2 Guards)
+  const bossHp = 880 + round * 130;
+  const guardHp = 280 + round * 35;
+  return [
+    {
+      uid: createUnitUid('creep_boss'),
+      heroId: 'golem',
+      specialKind: 'creep_boss',
+      customName: lang === 'en' ? 'Monster Boss' : 'Raja Monster',
+      customFactions: [],
+      customRoles: [],
+      isBoss: true,
+      team: 'bot',
+      star: 3,
+      row: 0,
+      col: 2,
+      maxHp: bossHp,
+      currentHp: bossHp,
+      shield: 120,
+      atk: 62 + round * 5,
+      range: 1,
+      attackCooldownTicks: 3,
+      ticksUntilAction: 1,
+      attackCount: 0,
+      firstStrikeUsed: false,
+      bruiserStacks: 0,
+      bleedTicks: 0,
+      bleedDamage: 0,
+      isHitFlash: false,
+      lastActionTick: -1,
+      activeFactions: emptyFactions,
+      activeRoles: emptyRoles,
+    },
+    {
+      uid: createUnitUid('creep_guard_l'),
+      heroId: 'gorilla',
+      specialKind: 'creep_imp',
+      customName: lang === 'en' ? 'Boss Guard' : 'Pengawal',
+      customFactions: [],
+      customRoles: [],
+      team: 'bot',
+      star: 2,
+      row: 1,
+      col: 1,
+      maxHp: guardHp,
+      currentHp: guardHp,
+      shield: 0,
+      atk: 34 + round * 3,
+      range: 1,
+      attackCooldownTicks: 3,
+      ticksUntilAction: 0,
+      attackCount: 0,
+      firstStrikeUsed: false,
+      bruiserStacks: 0,
+      bleedTicks: 0,
+      bleedDamage: 0,
+      isHitFlash: false,
+      lastActionTick: -1,
+      activeFactions: emptyFactions,
+      activeRoles: emptyRoles,
+    },
+    {
+      uid: createUnitUid('creep_guard_r'),
+      heroId: 'gorilla',
+      specialKind: 'creep_boar',
+      customName: lang === 'en' ? 'Boss Guard' : 'Pengawal',
+      customFactions: [],
+      customRoles: [],
+      team: 'bot',
+      star: 2,
+      row: 1,
+      col: 3,
+      maxHp: guardHp,
+      currentHp: guardHp,
+      shield: 0,
+      atk: 34 + round * 3,
+      range: 1,
+      attackCooldownTicks: 3,
+      ticksUntilAction: 1,
+      attackCount: 0,
+      firstStrikeUsed: false,
+      bruiserStacks: 0,
+      bleedTicks: 0,
+      bleedDamage: 0,
+      isHitFlash: false,
+      lastActionTick: -1,
+      activeFactions: emptyFactions,
+      activeRoles: emptyRoles,
+    },
+  ];
 }
 
 export function generateBotArmy(
@@ -783,12 +1115,13 @@ function applyDamageToUnit(
 ): number {
   if (defender.currentHp <= 0) return 0;
 
-  const defHero = HERO_BY_ID[defender.heroId];
+  const defenderFactions = getBattleUnitFactions(defender);
+  const defenderRoles = getBattleUnitRoles(defender);
   const defRoleCount = defender.activeRoles.defender ?? 0;
   const windCount = defender.activeFactions.bayu_angin ?? 0;
 
   // Bayu Angin 3/3: 15% dodge (3/4 of 20%)
-  if (heroHasFaction(defHero, 'bayu_angin') && windCount >= 3 && Math.random() < 0.15) {
+  if (defenderFactions.includes('bayu_angin') && windCount >= 3 && Math.random() < 0.15) {
     appendPopup(popups, defender.row, defender.col, 'DODGE', 'dodge');
     return 0;
   }
@@ -798,13 +1131,13 @@ function applyDamageToUnit(
   // Defender Role damage reduction (3/4 of previous values)
   if (defRoleCount >= 3) {
     dmg *= 0.775;
-  } else if (defRoleCount >= 2 && heroHasRole(defHero, 'defender')) {
+  } else if (defRoleCount >= 2 && defenderRoles.includes('defender')) {
     dmg *= 0.8875;
   }
 
   // Bruiser Role stack ATK on hit (3/4 of previous values)
   const bruiserCount = defender.activeRoles.bruiser ?? 0;
-  if (heroHasRole(defHero, 'bruiser') && bruiserCount >= 2) {
+  if (defenderRoles.includes('bruiser') && bruiserCount >= 2) {
     const maxStacks = bruiserCount >= 3 ? 6 : 4;
     if (defender.bruiserStacks < maxStacks) {
       defender.bruiserStacks += 1;
@@ -837,7 +1170,7 @@ function applyDamageToUnit(
     options.isMelee &&
     options.attacker &&
     options.attacker.currentHp > 0 &&
-    heroHasFaction(defHero, 'karang_batu') &&
+    defenderFactions.includes('karang_batu') &&
     (defender.activeFactions.karang_batu ?? 0) >= 3
   ) {
     const reflectDmg = Math.max(3, Math.round(finalDmg * 0.1875));
@@ -886,10 +1219,11 @@ export function stepBattleTick(
   // 1. Periodic start-of-tick effects ONLY for alive units
   for (const unit of units) {
     if (unit.currentHp <= 0) continue;
-    const def = HERO_BY_ID[unit.heroId];
+    const unitFactions = getBattleUnitFactions(unit);
+    const unitName = getBattleUnitName(unit);
 
     // Rim Rimba 3/3: +3% Max HP/tick regen (3/4 of 4%)
-    if (heroHasFaction(def, 'rim_rimba') && (unit.activeFactions.rim_rimba ?? 0) >= 3) {
+    if (unitFactions.includes('rim_rimba') && (unit.activeFactions.rim_rimba ?? 0) >= 3) {
       if (unit.currentHp < unit.maxHp) {
         const healAmt = Math.max(4, Math.round(unit.maxHp * 0.03));
         unit.currentHp = Math.min(unit.maxHp, unit.currentHp + healAmt);
@@ -908,8 +1242,8 @@ export function stepBattleTick(
         sfxEvents.push('ko');
         logs.push(
           lang === 'en'
-            ? `${def.name} fell to Bleed.`
-            : `${def.name} tumbang akibat Bleed.`
+            ? `${unitName} fell to Bleed.`
+            : `${unitName} tumbang akibat Bleed.`
         );
       }
     }
@@ -931,9 +1265,9 @@ export function stepBattleTick(
   // Assassin 2/2 opening backline leap on tick 1
   if (tickIndex === 1) {
     for (const actor of units) {
-      if (actor.currentHp <= 0) continue;
-      const actorDef = HERO_BY_ID[actor.heroId];
-      if (!heroHasRole(actorDef, 'assassin') || (actor.activeRoles.assassin ?? 0) < 2) {
+      if (actor.currentHp <= 0 || actor.isStationary) continue;
+      const actorRoles = getBattleUnitRoles(actor);
+      if (!actorRoles.includes('assassin') || (actor.activeRoles.assassin ?? 0) < 2) {
         continue;
       }
       const occupied = new Set(
@@ -965,14 +1299,16 @@ export function stepBattleTick(
     const enemies = units.filter((u) => u.team !== actor.team && u.currentHp > 0);
     if (enemies.length === 0) break;
 
-    const actorDef = HERO_BY_ID[actor.heroId];
+    const actorFactions = getBattleUnitFactions(actor);
+    const actorRoles = getBattleUnitRoles(actor);
+    const actorName = getBattleUnitName(actor);
     const marksmanCount = actor.activeRoles.marksman ?? 0;
     const assassinCount = actor.activeRoles.assassin ?? 0;
 
     let target = enemies[0];
     if (
-      (heroHasRole(actorDef, 'marksman') && marksmanCount >= 3) ||
-      (heroHasRole(actorDef, 'assassin') && assassinCount >= 2)
+      (actorRoles.includes('marksman') && marksmanCount >= 3) ||
+      (actorRoles.includes('assassin') && assassinCount >= 2)
     ) {
       target = [...enemies].sort((a, b) => a.currentHp - b.currentHp)[0];
     } else {
@@ -984,34 +1320,36 @@ export function stepBattleTick(
     const dist = chebyshevDist(actor, target);
 
     if (dist > actor.range) {
-      const occupied = new Set(
-        units
-          .filter((u) => u.currentHp > 0 && u.uid !== actor.uid)
-          .map((u) => `${u.row},${u.col}`)
-      );
-      let bestRow = actor.row;
-      let bestCol = actor.col;
-      let bestDist = dist;
+      if (!actor.isStationary) {
+        const occupied = new Set(
+          units
+            .filter((u) => u.currentHp > 0 && u.uid !== actor.uid)
+            .map((u) => `${u.row},${u.col}`)
+        );
+        let bestRow = actor.row;
+        let bestCol = actor.col;
+        let bestDist = dist;
 
-      for (let dr = -1; dr <= 1; dr++) {
-        for (let dc = -1; dc <= 1; dc++) {
-          if (dr === 0 && dc === 0) continue;
-          const nr = actor.row + dr;
-          const nc = actor.col + dc;
-          if (nr < 0 || nr >= BOARD_SIZE || nc < 0 || nc >= BOARD_SIZE) continue;
-          if (occupied.has(`${nr},${nc}`)) continue;
-          const nextDist = chebyshevDist({ row: nr, col: nc }, target);
-          if (nextDist < bestDist) {
-            bestDist = nextDist;
-            bestRow = nr;
-            bestCol = nc;
+        for (let dr = -1; dr <= 1; dr++) {
+          for (let dc = -1; dc <= 1; dc++) {
+            if (dr === 0 && dc === 0) continue;
+            const nr = actor.row + dr;
+            const nc = actor.col + dc;
+            if (nr < 0 || nr >= BOARD_SIZE || nc < 0 || nc >= BOARD_SIZE) continue;
+            if (occupied.has(`${nr},${nc}`)) continue;
+            const nextDist = chebyshevDist({ row: nr, col: nc }, target);
+            if (nextDist < bestDist) {
+              bestDist = nextDist;
+              bestRow = nr;
+              bestCol = nc;
+            }
           }
         }
-      }
 
-      if (bestRow !== actor.row || bestCol !== actor.col) {
-        actor.row = bestRow;
-        actor.col = bestCol;
+        if (bestRow !== actor.row || bestCol !== actor.col) {
+          actor.row = bestRow;
+          actor.col = bestCol;
+        }
       }
       if (actor.ticksUntilAction > 0) {
         actor.ticksUntilAction -= 1;
@@ -1035,7 +1373,7 @@ export function stepBattleTick(
 
       // Bara Senja 3/3: First strike +37.5% burst (3/4 of 50%)
       if (
-        heroHasFaction(actorDef, 'bara_senja') &&
+        actorFactions.includes('bara_senja') &&
         (actor.activeFactions.bara_senja ?? 0) >= 3 &&
         !actor.firstStrikeUsed
       ) {
@@ -1046,7 +1384,7 @@ export function stepBattleTick(
 
       // Marksman 3/3: +26.25% focus dmg vs lowest HP + bypass shield (3/4 of 35%)
       const bypassShield =
-        heroHasRole(actorDef, 'marksman') && marksmanCount >= 3;
+        actorRoles.includes('marksman') && marksmanCount >= 3;
       if (bypassShield) {
         dmg *= 1.2625;
       }
@@ -1054,9 +1392,9 @@ export function stepBattleTick(
       // Taring Liar + Assassin 2/2 crit chance & crit damage
       const taringCount = actor.activeFactions.taring_liar ?? 0;
       const assassinBonusCrit =
-        heroHasRole(actorDef, 'assassin') && assassinCount >= 2 ? 0.2 : 0;
+        actorRoles.includes('assassin') && assassinCount >= 2 ? 0.2 : 0;
       const baseCritChance =
-        heroHasFaction(actorDef, 'taring_liar')
+        actorFactions.includes('taring_liar')
           ? taringCount >= 3
             ? 0.225
             : taringCount >= 2
@@ -1066,10 +1404,10 @@ export function stepBattleTick(
       const critChance = baseCritChance + assassinBonusCrit;
       if (Math.random() < critChance) {
         const critMult =
-          heroHasRole(actorDef, 'assassin') && assassinCount >= 2 ? 1.6625 : 1.4125;
+          actorRoles.includes('assassin') && assassinCount >= 2 ? 1.6625 : 1.4125;
         dmg *= critMult;
         isCrit = true;
-        if (heroHasFaction(actorDef, 'taring_liar') && taringCount >= 3) {
+        if (actorFactions.includes('taring_liar') && taringCount >= 3) {
           target.bleedTicks = 2;
           target.bleedDamage = Math.max(5, Math.round(actor.atk * 0.165));
         }
@@ -1092,7 +1430,7 @@ export function stepBattleTick(
       // Embunnusa: Lifesteal (3/4 of 25% / 18%) + 3/3 overheal -> Shield
       const embunCount = actor.activeFactions.embunnusa ?? 0;
       if (
-        heroHasFaction(actorDef, 'embunnusa') &&
+        actorFactions.includes('embunnusa') &&
         embunCount >= 2 &&
         dealt > 0 &&
         actor.currentHp > 0
@@ -1118,7 +1456,7 @@ export function stepBattleTick(
       // Mage 3/3: Arcane AoE explosion every 3rd attack (3/4 of 45% ATK)
       const mageCount = actor.activeRoles.mage ?? 0;
       if (
-        heroHasRole(actorDef, 'mage') &&
+        actorRoles.includes('mage') &&
         mageCount >= 3 &&
         actor.attackCount % 3 === 0
       ) {
@@ -1138,8 +1476,8 @@ export function stepBattleTick(
         }
         logs.push(
           lang === 'en'
-            ? `${actorDef.name} triggered Arcane Blast!`
-            : `${actorDef.name} memicu Ledakan Arcane!`
+            ? `${actorName} triggered Arcane Blast!`
+            : `${actorName} memicu Ledakan Arcane!`
         );
       }
     };
@@ -1151,7 +1489,7 @@ export function stepBattleTick(
     if (
       actor.currentHp > 0 &&
       target.currentHp > 0 &&
-      heroHasRole(actorDef, 'swordsman') &&
+      actorRoles.includes('swordsman') &&
       swordsmanCount >= 2
     ) {
       const doubleChance = swordsmanCount >= 3 ? 0.2625 : 0.1125;
@@ -1160,13 +1498,21 @@ export function stepBattleTick(
       }
     }
 
-    // Bayu Angin 3/3 occasional quick follow-up recovery (3/4 of 28%)
+    // Bayu Angin 3/3 + Creep Attack Speed% quick follow-up recovery
     const windTier = actor.activeFactions.bayu_angin ?? 0;
-    const bonusReady =
-      heroHasFaction(actorDef, 'bayu_angin') && windTier >= 3 && Math.random() < 0.21
+    const windBonus =
+      actorFactions.includes('bayu_angin') && windTier >= 3 && Math.random() < 0.21
         ? 1
         : 0;
-    actor.ticksUntilAction = Math.max(0, actor.attackCooldownTicks - 1 - bonusReady);
+    const creepHasteBonus =
+      (actor.atkSpeedBonusPct ?? 0) > 0 &&
+      Math.random() < Math.min(0.75, actor.atkSpeedBonusPct ?? 0)
+        ? 1
+        : 0;
+    actor.ticksUntilAction = Math.max(
+      0,
+      actor.attackCooldownTicks - 1 - windBonus - creepHasteBonus
+    );
   }
 
   return {

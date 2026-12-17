@@ -17,7 +17,7 @@ export const MAX_DEPLOY_CAP = 6;
 export const REROLL_COST = 2;
 export const SHOP_SIZE = 4;
 export const TACTICIAN_MAX_HP = 100;
-export const GO_GO_CARD_ROUNDS = [2, 5] as const;
+export const GO_GO_CARD_ROUNDS = [4, 10] as const;
 export const NORMAL_CREEP_ROUNDS = [1] as const;
 export const BOSS_CREEP_ROUNDS = [4, 7] as const;
 export const BATTLE_TICK_MS = 320;
@@ -635,13 +635,16 @@ export const MINI_CHESS_UI = {
     creepBossPrepBanner: 'Boss Round R{round}: Lawan Raja Monster · Hadiah Archer Tower!',
     creepNormalRewardTitle: 'Menang Creep Round! Pilih Buff Tim',
     creepNormalRewardSub: 'Pilih 1 buff global permanen untuk seluruh unit timmu:',
+    creepBossBonusBuffTitle: 'Boss Kalah! Bonus Buff Tim (+5 Gold)',
+    creepBossBonusBuffSub: 'Kamu sudah memiliki 1 Archer Tower (maks. 1). Pilih 1 buff tim tambahan:',
     creepBossRewardTitle: 'Boss Kalah! Dapat Unit Bantuan: Archer Tower',
-    creepBossRewardSub: 'Archer Tower otomatis muncul di barisan belakang tanpa memakan slot deploy/bench & ikut menambah sinergi!',
+    creepBossRewardSub: 'Archer Tower (maks. 1) otomatis muncul di papan tanpa memakan slot deploy/bench & ikut menambah sinergi!',
     creepTowerTraitsLabel: 'Sinergi Acak Tower:',
     creepContinueBtn: 'Lanjutkan',
     creepBuffAppliedNotice: 'Buff Creep aktif: {title}',
     towerBadgeLabel: 'Archer Tower',
-    dragHintText: 'Seret hero ke petak hijau/bangku untuk pindah · Ketuk untuk inspeksi',
+    towerEmptyTileOnly: 'Archer Tower hanya bisa dipindahkan ke petak papan pemain yang kosong.',
+    dragHintText: 'Seret hero/tower ke petak target · Ketuk untuk info',
   },
   en: {
     lobby: 'Lobby',
@@ -749,12 +752,15 @@ export const MINI_CHESS_UI = {
     creepBossPrepBanner: 'Boss Round R{round}: Battle Monster Boss · Reward: Archer Tower!',
     creepNormalRewardTitle: 'Creep Victory! Choose a Team Buff',
     creepNormalRewardSub: 'Pick 1 permanent global buff for all your units:',
+    creepBossBonusBuffTitle: 'Boss Defeated! Bonus Team Buff (+5 Gold)',
+    creepBossBonusBuffSub: 'You already have 1 Archer Tower (max 1). Choose 1 additional team buff:',
     creepBossRewardTitle: 'Boss Defeated! Bonus Unit: Archer Tower',
-    creepBossRewardSub: 'Archer Tower spawns automatically on your backline without taking deploy/bench slots & adds synergy!',
+    creepBossRewardSub: 'Archer Tower (max 1) deploys without taking hero/bench slots & adds synergy!',
     creepTowerTraitsLabel: 'Tower Random Traits:',
     creepContinueBtn: 'Continue',
     creepBuffAppliedNotice: 'Creep Buff active: {title}',
     towerBadgeLabel: 'Archer Tower',
-    dragHintText: 'Drag hero onto green tile/bench to move · Tap to inspect',
+    towerEmptyTileOnly: 'Archer Tower can only be moved onto an empty green player board tile.',
+    dragHintText: 'Drag hero/tower to target tile · Tap to inspect',
   },
 } as const;

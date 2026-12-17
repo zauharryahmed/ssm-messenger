@@ -117,6 +117,8 @@ export interface SummonedTower {
   id: string;
   faction: FactionId;
   role: RoleId;
+  row?: number; // 3..4 for player custom placement
+  col?: number; // 0..4
 }
 
 export interface OwnedUnit {
@@ -195,6 +197,7 @@ export interface ParticipantState {
   accentHex: string;
   wins: number;
   losses: number;
+  botTower?: SummonedTower | null;
 }
 
 export type MiniChessScreenMode = 'mode_select' | 'waiting_room' | 'arena';

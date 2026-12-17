@@ -2040,7 +2040,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
   return (
     <div
       className={`fixed inset-0 z-50 flex items-center justify-center ${
-        miniChessActive ? 'p-1 sm:p-2.5 lg:p-4' : 'p-4'
+        miniChessActive ? 'p-0 landscape:p-0 sm:p-1.5 lg:p-3' : 'p-4'
       }`}
       role="dialog"
       aria-modal="true"
@@ -2055,16 +2055,18 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
       <div
         className={`relative z-10 w-full ${
           miniChessActive
-            ? 'max-w-6xl'
+            ? 'max-w-6xl h-dvh sm:h-auto sm:max-h-[96dvh] landscape:h-dvh landscape:max-h-dvh md:landscape:h-auto md:landscape:max-h-[96dvh] rounded-none sm:rounded-2xl landscape:rounded-none md:rounded-2xl flex flex-col'
             : isSnakesModeActive ||
                 (memoryActive && !activeGame && !soloActive && memoryCols >= 5)
-              ? 'max-w-lg'
-              : 'max-w-md'
-        } bg-white rounded-2xl shadow-2xl border border-black/5 overflow-hidden`}
+              ? 'max-w-lg rounded-2xl'
+              : 'max-w-md rounded-2xl'
+        } bg-white shadow-2xl border border-black/5 overflow-hidden`}
       >
         <header
-          className={`bg-[#008069] text-white flex items-center justify-between gap-3 ${
-            miniChessActive ? 'px-4 py-2 sm:px-5 sm:py-2.5' : 'px-5 py-4'
+          className={`bg-[#008069] text-white flex items-center justify-between gap-3 shrink-0 ${
+            miniChessActive
+              ? 'px-3 py-1.5 landscape:py-1 md:px-5 md:py-2'
+              : 'px-5 py-4'
           }`}
         >
           <div className="flex items-center gap-2.5 min-w-0">

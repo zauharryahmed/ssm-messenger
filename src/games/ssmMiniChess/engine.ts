@@ -84,32 +84,62 @@ export function createRandomSummonedTower(): SummonedTower {
 
 export function getTowerPositions(
   towers: SummonedTower[],
-  occupiedPlayerCells: Array<{ row: number; col: number }>
+  occupiedCells: Array<{ row: number; col: number }>,
+  team: UnitTeam = 'player'
 ): Array<{ tower: SummonedTower; row: number; col: number }> {
-  const occupied = new Set(occupiedPlayerCells.map((c) => `${c.row},${c.col}`));
-  const candidates: Array<[number, number]> = [
-    [4, 0],
-    [4, 4],
-    [4, 1],
-    [4, 3],
-    [4, 2],
-    [3, 0],
-    [3, 4],
-    [3, 1],
-    [3, 3],
-    [3, 2],
-  ];
+  const occupied = new Set(occupiedCells.map((c) => `${c.row},${c.col}`));
+  const candidates: Array<[number, number]> =
+    team === 'bot'
+      ? [
+          [0, 0],
+          [0, 4],
+          [0, 1],
+          [0, 3],
+          [0, 2],
+          [1, 0],
+          [1, 4],
+          [1, 1],
+          [1, 3],
+          [1, 2],
+        ]
+      : [
+          [4, 0],
+          [4, 4],
+          [4, 1],
+          [4, 3],
+          [4, 2],
+          [3, 0],
+          [3, 4],
+          [3, 1],
+          [3, 3],
+          [3, 2],
+        ];
+  const minRow = team === 'bot' ? 0 : 3;
+  const maxRow = team === 'bot' ? 1 : 4;
   const result: Array<{ tower: SummonedTower; row: number; col: number }> = [];
-  for (const tower of towers) {
+  for (const tower of towers.slice(0, 1)) {
     let placed: [number, number] | null = null;
-    for (const [r, c] of candidates) {
-      if (!occupied.has(`${r},${c}`)) {
-        placed = [r, c];
-        occupied.add(`${r},${c}`);
-        break;
+    if (
+      typeof tower.row === 'number' &&
+      typeof tower.col === 'number' &&
+      tower.row >= minRow &&
+      tower.row <= maxRow &&
+      tower.col >= 0 &&
+      tower.col < BOARD_SIZE &&
+      !occupied.has(`${tower.row},${tower.col}`)
+    ) {
+      placed = [tower.row, tower.col];
+      occupied.add(`${tower.row},${tower.col}`);
+    } else {
+      for (const [r, c] of candidates) {
+        if (!occupied.has(`${r},${c}`)) {
+          placed = [r, c];
+          occupied.add(`${r},${c}`);
+          break;
+        }
       }
     }
-    const [row, col] = placed ?? [4, result.length % BOARD_SIZE];
+    const [row, col] = placed ?? [team === 'bot' ? 0 : 4, result.length % BOARD_SIZE];
     result.push({ tower, row, col });
   }
   return result;
@@ -777,10 +807,12 @@ export function createBattleUnitsFromTeam(
     };
   });
 
-  if (team === 'player' && towers.length > 0) {
+  const cappedTowers = towers.slice(0, 1);
+  if (cappedTowers.length > 0) {
     const placements = getTowerPositions(
-      towers,
-      units.map((u) => ({ row: u.row, col: u.col }))
+      cappedTowers,
+      units.map((u) => ({ row: u.row, col: u.col })),
+      team
     );
     const hpMult = 1 + buffs.hpPct + (creepBuffs?.hpPct ?? 0);
     const atkMult = 1 + buffs.atkPct + (creepBuffs?.atkPct ?? 0);
@@ -826,7 +858,7 @@ export function createBattleUnitsFromTeam(
         customFactions: [tower.faction],
         customRoles: [tower.role],
         isStationary: true,
-        team: 'player',
+        team,
         star: 2,
         row,
         col,

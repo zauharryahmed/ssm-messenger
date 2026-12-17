@@ -89,12 +89,14 @@ export interface HeroDef {
   extraFaction?: FactionId;
   role: RoleId;
   extraRole?: RoleId;
-  cost: 2 | 3;
+  cost: 1 | 2 | 3;
   baseHp: number;
   baseAtk: number;
   attackCooldownTicks: number; // lower = faster attacks (2..4)
   range: number;
 }
+
+export type CreepRoundKind = 'normal' | 'mid_gold_hp' | 'tower' | 'boss';
 
 export interface TeamCreepBuffs {
   atkPct: number;
@@ -106,6 +108,32 @@ export type CreepBuffId = 'creep_atk' | 'creep_vitality' | 'creep_haste';
 
 export interface CreepBuffDef {
   id: CreepBuffId;
+  title: string;
+  titleEn: string;
+  desc: string;
+  descEn: string;
+  accentHex: string;
+}
+
+export type MidCreepRewardId = 'mid_gold' | 'mid_hp' | 'mid_balanced';
+
+export interface MidCreepRewardDef {
+  id: MidCreepRewardId;
+  title: string;
+  titleEn: string;
+  desc: string;
+  descEn: string;
+  accentHex: string;
+}
+
+export type SpecialOfferId =
+  | 'offer_treasury'
+  | 'offer_titan'
+  | 'offer_slot'
+  | 'offer_bulwark';
+
+export interface SpecialOfferDef {
+  id: SpecialOfferId;
   title: string;
   titleEn: string;
   desc: string;

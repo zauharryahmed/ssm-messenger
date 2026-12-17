@@ -7,13 +7,18 @@ import {
   HERO_BY_ID,
   HERO_ROSTER,
   MAX_ACTIVE_POPUPS,
+  MID_CREEP_ROUNDS,
   NORMAL_CREEP_ROUNDS,
   ROLES,
+  SHOP_ODDS_BY_ROUND,
   SHOP_SIZE,
+  TOWER_CREEP_ROUNDS,
+  type ShopOddsTier,
 } from './constants';
 import type {
   BattleTickOutcome,
   BattleUnit,
+  CreepRoundKind,
   FactionId,
   FloatingCombatPopup,
   GoGoCardDef,
@@ -66,8 +71,10 @@ function getBattleUnitName(unit: BattleUnit): string {
   return unit.customName ?? HERO_BY_ID[unit.heroId].name;
 }
 
-export function getCreepRoundKind(round: number): 'normal' | 'boss' | null {
+export function getCreepRoundKind(round: number): CreepRoundKind | null {
   if ((BOSS_CREEP_ROUNDS as readonly number[]).includes(round)) return 'boss';
+  if ((TOWER_CREEP_ROUNDS as readonly number[]).includes(round)) return 'tower';
+  if ((MID_CREEP_ROUNDS as readonly number[]).includes(round)) return 'mid_gold_hp';
   if ((NORMAL_CREEP_ROUNDS as readonly number[]).includes(round)) return 'normal';
   return null;
 }
@@ -380,10 +387,30 @@ export function playMiniChessSfx(kind: MiniChessSfxKind, enabled: boolean): void
 // Shop, Merge & Synergy Calculation
 // ==========================================
 
-export function rollShopSlots(): ShopSlot[] {
+export function getShopCostOdds(round: number): ShopOddsTier {
+  const safeRound = Math.max(1, Math.floor(round));
+  for (const tier of SHOP_ODDS_BY_ROUND) {
+    if (safeRound >= tier.minRound && safeRound <= tier.maxRound) {
+      return tier;
+    }
+  }
+  return SHOP_ODDS_BY_ROUND[SHOP_ODDS_BY_ROUND.length - 1];
+}
+
+function pickRandomHeroByRoundOdds(round: number): HeroDef {
+  const odds = getShopCostOdds(round);
+  const roll = Math.random() * 100;
+  const targetCost: 1 | 2 | 3 =
+    roll < odds.cost1 ? 1 : roll < odds.cost1 + odds.cost2 ? 2 : 3;
+  const candidates = HERO_ROSTER.filter((h) => h.cost === targetCost);
+  const pool = candidates.length > 0 ? candidates : HERO_ROSTER;
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+export function rollShopSlots(round = 1): ShopSlot[] {
   const slots: ShopSlot[] = [];
   for (let i = 0; i < SHOP_SIZE; i++) {
-    const hero = HERO_ROSTER[Math.floor(Math.random() * HERO_ROSTER.length)];
+    const hero = pickRandomHeroByRoundOdds(round);
     slots.push({
       slotId: createUnitUid('shop'),
       heroId: hero.id,
@@ -887,7 +914,7 @@ export function createBattleUnitsFromTeam(
 }
 
 export function generateCreepWave(
-  kind: 'normal' | 'boss',
+  kind: CreepRoundKind,
   round: number,
   lang: 'id' | 'en' = 'id'
 ): BattleUnit[] {
@@ -910,8 +937,8 @@ export function generateCreepWave(
   };
 
   if (kind === 'normal') {
-    const impHp = 210 + (round - 1) * 45;
-    const boarHp = 250 + (round - 1) * 50;
+    const impHp = 185 + (round - 1) * 40;
+    const boarHp = 215 + (round - 1) * 45;
     return [
       {
         uid: createUnitUid('creep_imp'),
@@ -927,7 +954,7 @@ export function generateCreepWave(
         maxHp: impHp,
         currentHp: impHp,
         shield: 0,
-        atk: 24 + (round - 1) * 4,
+        atk: 19 + (round - 1) * 4,
         range: 1,
         attackCooldownTicks: 3,
         ticksUntilAction: 1,
@@ -955,7 +982,7 @@ export function generateCreepWave(
         maxHp: boarHp,
         currentHp: boarHp,
         shield: 0,
-        atk: 22 + (round - 1) * 4,
+        atk: 18 + (round - 1) * 4,
         range: 1,
         attackCooldownTicks: 3,
         ticksUntilAction: 0,
@@ -972,9 +999,192 @@ export function generateCreepWave(
     ];
   }
 
-  // Boss Creep Wave (Monster Besar / Boss + 2 Guards)
-  const bossHp = 880 + round * 130;
-  const guardHp = 280 + round * 35;
+  if (kind === 'mid_gold_hp') {
+    const leaderHp = 520;
+    const beastHp = 320;
+    return [
+      {
+        uid: createUnitUid('creep_mid_alpha'),
+        heroId: 'golem',
+        specialKind: 'creep_boss',
+        customName: lang === 'en' ? 'Timber Alpha' : 'Monster Rimba',
+        customFactions: [],
+        customRoles: [],
+        team: 'bot',
+        star: 2,
+        row: 0,
+        col: 2,
+        maxHp: leaderHp,
+        currentHp: leaderHp,
+        shield: 60,
+        atk: 42,
+        range: 1,
+        attackCooldownTicks: 3,
+        ticksUntilAction: 1,
+        attackCount: 0,
+        firstStrikeUsed: false,
+        bruiserStacks: 0,
+        bleedTicks: 0,
+        bleedDamage: 0,
+        isHitFlash: false,
+        lastActionTick: -1,
+        activeFactions: emptyFactions,
+        activeRoles: emptyRoles,
+      },
+      {
+        uid: createUnitUid('creep_mid_imp'),
+        heroId: 'gorilla',
+        specialKind: 'creep_imp',
+        customName: lang === 'en' ? 'Moss Imp' : 'Imp Lumut',
+        customFactions: [],
+        customRoles: [],
+        team: 'bot',
+        star: 1,
+        row: 1,
+        col: 1,
+        maxHp: beastHp,
+        currentHp: beastHp,
+        shield: 0,
+        atk: 30,
+        range: 1,
+        attackCooldownTicks: 3,
+        ticksUntilAction: 0,
+        attackCount: 0,
+        firstStrikeUsed: false,
+        bruiserStacks: 0,
+        bleedTicks: 0,
+        bleedDamage: 0,
+        isHitFlash: false,
+        lastActionTick: -1,
+        activeFactions: emptyFactions,
+        activeRoles: emptyRoles,
+      },
+      {
+        uid: createUnitUid('creep_mid_boar'),
+        heroId: 'gorilla',
+        specialKind: 'creep_boar',
+        customName: lang === 'en' ? 'Feral Boar' : 'Babi Rimba',
+        customFactions: [],
+        customRoles: [],
+        team: 'bot',
+        star: 1,
+        row: 1,
+        col: 3,
+        maxHp: beastHp,
+        currentHp: beastHp,
+        shield: 0,
+        atk: 30,
+        range: 1,
+        attackCooldownTicks: 3,
+        ticksUntilAction: 1,
+        attackCount: 0,
+        firstStrikeUsed: false,
+        bruiserStacks: 0,
+        bleedTicks: 0,
+        bleedDamage: 0,
+        isHitFlash: false,
+        lastActionTick: -1,
+        activeFactions: emptyFactions,
+        activeRoles: emptyRoles,
+      },
+    ];
+  }
+
+  if (kind === 'tower') {
+    const guardianHp = 1040;
+    const guardHp = 410;
+    return [
+      {
+        uid: createUnitUid('creep_tower_warden'),
+        heroId: 'golem',
+        specialKind: 'creep_boss',
+        customName: lang === 'en' ? 'Tower Guardian' : 'Penjaga Menara',
+        customFactions: [],
+        customRoles: [],
+        isBoss: true,
+        team: 'bot',
+        star: 2,
+        row: 0,
+        col: 2,
+        maxHp: guardianHp,
+        currentHp: guardianHp,
+        shield: 120,
+        atk: 68,
+        range: 1,
+        attackCooldownTicks: 3,
+        ticksUntilAction: 1,
+        attackCount: 0,
+        firstStrikeUsed: false,
+        bruiserStacks: 0,
+        bleedTicks: 0,
+        bleedDamage: 0,
+        isHitFlash: false,
+        lastActionTick: -1,
+        activeFactions: emptyFactions,
+        activeRoles: emptyRoles,
+      },
+      {
+        uid: createUnitUid('creep_tower_guard_l'),
+        heroId: 'gorilla',
+        specialKind: 'creep_imp',
+        customName: lang === 'en' ? 'Tower Sentinel' : 'Pengawal Menara',
+        customFactions: [],
+        customRoles: [],
+        team: 'bot',
+        star: 2,
+        row: 1,
+        col: 1,
+        maxHp: guardHp,
+        currentHp: guardHp,
+        shield: 0,
+        atk: 42,
+        range: 1,
+        attackCooldownTicks: 3,
+        ticksUntilAction: 0,
+        attackCount: 0,
+        firstStrikeUsed: false,
+        bruiserStacks: 0,
+        bleedTicks: 0,
+        bleedDamage: 0,
+        isHitFlash: false,
+        lastActionTick: -1,
+        activeFactions: emptyFactions,
+        activeRoles: emptyRoles,
+      },
+      {
+        uid: createUnitUid('creep_tower_guard_r'),
+        heroId: 'gorilla',
+        specialKind: 'creep_boar',
+        customName: lang === 'en' ? 'Tower Sentinel' : 'Pengawal Menara',
+        customFactions: [],
+        customRoles: [],
+        team: 'bot',
+        star: 2,
+        row: 1,
+        col: 3,
+        maxHp: guardHp,
+        currentHp: guardHp,
+        shield: 0,
+        atk: 42,
+        range: 1,
+        attackCooldownTicks: 3,
+        ticksUntilAction: 1,
+        attackCount: 0,
+        firstStrikeUsed: false,
+        bruiserStacks: 0,
+        bleedTicks: 0,
+        bleedDamage: 0,
+        isHitFlash: false,
+        lastActionTick: -1,
+        activeFactions: emptyFactions,
+        activeRoles: emptyRoles,
+      },
+    ];
+  }
+
+  // Round 13+ Boss Creep Wave (Monster Boss + 2 Elite Guards)
+  const bossHp = 1350 + Math.max(0, round - 9) * 110;
+  const guardHp = 480 + Math.max(0, round - 9) * 35;
   return [
     {
       uid: createUnitUid('creep_boss'),
@@ -990,8 +1200,8 @@ export function generateCreepWave(
       col: 2,
       maxHp: bossHp,
       currentHp: bossHp,
-      shield: 120,
-      atk: 62 + round * 5,
+      shield: 200,
+      atk: 86 + Math.max(0, round - 9) * 4,
       range: 1,
       attackCooldownTicks: 3,
       ticksUntilAction: 1,
@@ -1009,7 +1219,7 @@ export function generateCreepWave(
       uid: createUnitUid('creep_guard_l'),
       heroId: 'gorilla',
       specialKind: 'creep_imp',
-      customName: lang === 'en' ? 'Boss Guard' : 'Pengawal',
+      customName: lang === 'en' ? 'Elite Guard' : 'Pengawal Elite',
       customFactions: [],
       customRoles: [],
       team: 'bot',
@@ -1019,7 +1229,7 @@ export function generateCreepWave(
       maxHp: guardHp,
       currentHp: guardHp,
       shield: 0,
-      atk: 34 + round * 3,
+      atk: 52,
       range: 1,
       attackCooldownTicks: 3,
       ticksUntilAction: 0,
@@ -1037,7 +1247,7 @@ export function generateCreepWave(
       uid: createUnitUid('creep_guard_r'),
       heroId: 'gorilla',
       specialKind: 'creep_boar',
-      customName: lang === 'en' ? 'Boss Guard' : 'Pengawal',
+      customName: lang === 'en' ? 'Elite Guard' : 'Pengawal Elite',
       customFactions: [],
       customRoles: [],
       team: 'bot',
@@ -1047,7 +1257,7 @@ export function generateCreepWave(
       maxHp: guardHp,
       currentHp: guardHp,
       shield: 0,
-      atk: 34 + round * 3,
+      atk: 52,
       range: 1,
       attackCooldownTicks: 3,
       ticksUntilAction: 1,
@@ -1070,8 +1280,26 @@ export function generateBotArmy(
 ): Array<{ uid: string; heroId: HeroId; star: StarLevel; row: number; col: number }> {
   const count = Math.min(6, 2 + Math.floor((round + 1) / 2));
 
-  const shuffledRoster = [...HERO_ROSTER].sort(() => Math.random() - 0.5);
-  const pickedHeroes = shuffledRoster.slice(0, Math.min(count, shuffledRoster.length));
+  const pickedIds = new Set<HeroId>();
+  const pickedHeroes: HeroDef[] = [];
+  let safety = 0;
+  while (pickedHeroes.length < count && safety < 60) {
+    safety += 1;
+    const candidate = pickRandomHeroByRoundOdds(round);
+    if (!pickedIds.has(candidate.id)) {
+      pickedIds.add(candidate.id);
+      pickedHeroes.push(candidate);
+    }
+  }
+  if (pickedHeroes.length < count) {
+    for (const h of HERO_ROSTER) {
+      if (!pickedIds.has(h.id)) {
+        pickedIds.add(h.id);
+        pickedHeroes.push(h);
+      }
+      if (pickedHeroes.length >= count) break;
+    }
+  }
 
   const allBotSlots: Array<[number, number]> = [];
   for (let r = 0; r <= 1; r++) {

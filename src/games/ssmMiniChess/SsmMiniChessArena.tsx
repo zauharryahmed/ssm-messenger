@@ -17,6 +17,7 @@ import {
   BENCH_CAPACITY,
   BOARD_SIZE,
   BOT_PARTICIPANT_TEMPLATES,
+  BOSS_SPECIAL_OFFERS,
   CREEP_BUFF_CHOICES,
   DEPLOY_UPGRADE_COSTS,
   FACTIONS,
@@ -28,6 +29,7 @@ import {
   MAX_ACTIVE_POPUPS,
   MAX_BATTLE_TICKS,
   MAX_DEPLOY_CAP,
+  MID_CREEP_REWARD_CHOICES,
   MINI_CHESS_UI,
   REROLL_COST,
   ROLES,
@@ -45,6 +47,7 @@ import {
   getCreepRoundKind,
   getHeroFactions,
   getHeroRoles,
+  getShopCostOdds,
   getTowerPositions,
   getUnitSellValue,
   heroHasFaction,
@@ -72,11 +75,13 @@ import type {
   FloatingCombatPopup,
   GamePhase,
   GoGoCardDef,
+  MidCreepRewardDef,
   OwnedUnit,
   ParticipantState,
   RoleId,
   RoundBannerSummary,
   ShopSlot,
+  SpecialOfferDef,
   StarLevel,
   SummonedTower,
   TeamCreepBuffs,
@@ -205,7 +210,9 @@ function createInitialParticipants(
 }
 
 function createStarterOwnedUnits(): OwnedUnit[] {
-  const starterHero = HERO_ROSTER[Math.floor(Math.random() * HERO_ROSTER.length)];
+  const oneCostPool = HERO_ROSTER.filter((h) => h.cost === 1);
+  const pool = oneCostPool.length > 0 ? oneCostPool : HERO_ROSTER;
+  const starterHero = pool[Math.floor(Math.random() * pool.length)];
   return [
     {
       uid: createUnitUid('start'),
@@ -274,7 +281,12 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
   const summonedTowersRef = useRef<SummonedTower[]>(summonedTowers);
   summonedTowersRef.current = summonedTowers;
   const [creepRewardMode, setCreepRewardMode] = useState<
-    'normal' | 'boss' | 'boss_bonus_buff' | null
+    | 'normal_buff'
+    | 'mid_gold_hp'
+    | 'tower_gain'
+    | 'tower_bonus_buff'
+    | 'boss_special_offer'
+    | null
   >(null);
   const [pendingBossTower, setPendingBossTower] = useState<SummonedTower | null>(null);
 
@@ -284,7 +296,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
   const [ownedUnits, setOwnedUnits] = useState<OwnedUnit[]>(() =>
     createStarterOwnedUnits()
   );
-  const [shopSlots, setShopSlots] = useState<ShopSlot[]>(() => rollShopSlots());
+  const [shopSlots, setShopSlots] = useState<ShopSlot[]>(() => rollShopSlots(1));
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
   const [mergedHighlightUids, setMergedHighlightUids] = useState<string[]>([]);
   const [goGoChoices, setGoGoChoices] = useState<GoGoCardDef[]>([]);
@@ -558,7 +570,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
 
   const activeBotTowers = useMemo<SummonedTower[]>(() => {
     if (creepKind || !nextOpponentBot || nextOpponentBot.isHuman) return [];
-    if (round < 5 || !nextOpponentBot.botTower) return [];
+    if (round < 10 || !nextOpponentBot.botTower) return [];
     return [nextOpponentBot.botTower];
   }, [creepKind, nextOpponentBot, round]);
 
@@ -566,6 +578,8 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
     () => getTowerPositions(activeBotTowers, previewBotUnits, 'bot'),
     [activeBotTowers, previewBotUnits]
   );
+
+  const currentShopOdds = useMemo(() => getShopCostOdds(round), [round]);
 
   const goGoScheduleLabel = useMemo(
     () => GO_GO_CARD_ROUNDS.map((r) => `R${r}`).join(' & '),
@@ -610,7 +624,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
 
     if (freeRerolls > 0) {
       setFreeRerolls((prev) => prev - 1);
-      setShopSlots(rollShopSlots());
+      setShopSlots(rollShopSlots(round));
       playMiniChessSfx('buy', soundEnabled);
       return;
     }
@@ -620,7 +634,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
       return;
     }
     setGold((prev) => prev - REROLL_COST);
-    setShopSlots(rollShopSlots());
+    setShopSlots(rollShopSlots(round));
     playMiniChessSfx('buy', soundEnabled);
   };
 
@@ -1145,7 +1159,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
         setActiveOpponentBotId(aliveBots[nextRound % aliveBots.length].id);
       }
       setRound(nextRound);
-      setShopSlots(rollShopSlots());
+      setShopSlots(rollShopSlots(nextRound));
       setBattleUnits([]);
       setPopups([]);
       setRoundSummary(null);
@@ -1172,7 +1186,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
   const handlePickNormalCreepBuff = (buff: CreepBuffDef) => {
     if (
       phase !== 'CREEP_REWARD' ||
-      (creepRewardMode !== 'normal' && creepRewardMode !== 'boss_bonus_buff')
+      (creepRewardMode !== 'normal_buff' && creepRewardMode !== 'tower_bonus_buff')
     ) {
       return;
     }
@@ -1196,10 +1210,81 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
     advanceFromRound(round, participants);
   };
 
-  const handleConfirmBossTower = () => {
-    if (phase !== 'CREEP_REWARD' || creepRewardMode !== 'boss') return;
+  const handlePickMidCreepReward = (reward: MidCreepRewardDef) => {
+    if (phase !== 'CREEP_REWARD' || creepRewardMode !== 'mid_gold_hp') return;
     unlockMiniChessAudio();
     playMiniChessSfx('cardPick', soundEnabled);
+
+    let updatedParticipants = participants;
+    if (reward.id === 'mid_gold') {
+      setGold((prev) => prev + 8);
+    } else if (reward.id === 'mid_hp') {
+      updatedParticipants = participants.map((p) =>
+        p.isPlayer ? { ...p, hp: Math.min(p.maxHp, p.hp + 14) } : p
+      );
+      setParticipants(updatedParticipants);
+    } else {
+      setGold((prev) => prev + 4);
+      updatedParticipants = participants.map((p) =>
+        p.isPlayer ? { ...p, hp: Math.min(p.maxHp, p.hp + 7) } : p
+      );
+      setParticipants(updatedParticipants);
+    }
+
+    const rewardTitle = language === 'en' ? reward.titleEn : reward.title;
+    showNotice(mc.creepMidAppliedNotice.replace('{title}', rewardTitle));
+    setCreepRewardMode(null);
+    setPendingBossTower(null);
+    advanceFromRound(round, updatedParticipants);
+  };
+
+  const handleConfirmBossTower = () => {
+    if (phase !== 'CREEP_REWARD' || creepRewardMode !== 'tower_gain') return;
+    unlockMiniChessAudio();
+    playMiniChessSfx('cardPick', soundEnabled);
+    setCreepRewardMode(null);
+    setPendingBossTower(null);
+    advanceFromRound(round, participants);
+  };
+
+  const handlePickBossSpecialOffer = (offer: SpecialOfferDef) => {
+    if (phase !== 'CREEP_REWARD' || creepRewardMode !== 'boss_special_offer') return;
+    unlockMiniChessAudio();
+    playMiniChessSfx('cardPick', soundEnabled);
+
+    switch (offer.id) {
+      case 'offer_treasury':
+        setGold((prev) => prev + 12);
+        setFreeRerolls((prev) => prev + 2);
+        break;
+      case 'offer_titan':
+        setTeamCreepBuffs((prev) => ({
+          ...prev,
+          atkPct: prev.atkPct + 0.22,
+          hpPct: prev.hpPct + 0.22,
+        }));
+        break;
+      case 'offer_slot':
+        if (!extraSlotCardUsed && !extraSlotCardAppeared) {
+          setExtraSlotCardAppeared(true);
+          setExtraSlotCardUsed(true);
+          setDeployCap((prev) => Math.min(MAX_DEPLOY_CAP + 1, prev + 1));
+          setGold((prev) => prev + 4);
+        } else {
+          setBuffs((prev) => ({ ...prev, flatShield: prev.flatShield + 220 }));
+        }
+        break;
+      case 'offer_bulwark':
+        setBuffs((prev) => ({ ...prev, flatShield: prev.flatShield + 220 }));
+        setTeamCreepBuffs((prev) => ({
+          ...prev,
+          atkSpeedPct: prev.atkSpeedPct + 0.15,
+        }));
+        break;
+    }
+
+    const offerTitle = language === 'en' ? offer.titleEn : offer.title;
+    showNotice(mc.creepSpecialAppliedNotice.replace('{title}', offerTitle));
     setCreepRewardMode(null);
     setPendingBossTower(null);
     advanceFromRound(round, participants);
@@ -1286,7 +1371,9 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
           );
 
       const goldEarned =
-        isCreepRound && creepRoundKind === 'boss' && playerWon
+        isCreepRound &&
+        (creepRoundKind === 'boss' || creepRoundKind === 'tower') &&
+        playerWon
           ? 7
           : playerWon
             ? 6
@@ -1348,7 +1435,11 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
       const opponentDisplayName = isCreepRound
         ? creepRoundKind === 'boss'
           ? MINI_CHESS_UI[activeLang].creepBossName
-          : MINI_CHESS_UI[activeLang].creepNormalName
+          : creepRoundKind === 'tower'
+            ? MINI_CHESS_UI[activeLang].creepTowerName
+            : creepRoundKind === 'mid_gold_hp'
+              ? MINI_CHESS_UI[activeLang].creepMidName
+              : MINI_CHESS_UI[activeLang].creepNormalName
         : opponent?.name ?? 'Bot';
 
       setRoundSummary({
@@ -1405,21 +1496,27 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
           setBattleUnits([]);
           setPopups([]);
           setRoundSummary(null);
-          if (creepRoundKind === 'boss') {
+          if (creepRoundKind === 'tower') {
             if (summonedTowersRef.current.length >= 1) {
               // Max 1 Archer Tower per match: grant +5 bonus Gold + 3-choice global Team Buff
               setGold((prev) => prev + 5);
               setPendingBossTower(null);
-              setCreepRewardMode('boss_bonus_buff');
+              setCreepRewardMode('tower_bonus_buff');
             } else {
               const newTower = createRandomSummonedTower();
               setSummonedTowers((prev) => (prev.length >= 1 ? prev : [...prev, newTower]));
               setPendingBossTower(newTower);
-              setCreepRewardMode('boss');
+              setCreepRewardMode('tower_gain');
             }
+          } else if (creepRoundKind === 'mid_gold_hp') {
+            setPendingBossTower(null);
+            setCreepRewardMode('mid_gold_hp');
+          } else if (creepRoundKind === 'boss') {
+            setPendingBossTower(null);
+            setCreepRewardMode('boss_special_offer');
           } else {
             setPendingBossTower(null);
-            setCreepRewardMode('normal');
+            setCreepRewardMode('normal_buff');
           }
           setPhase('CREEP_REWARD');
           return;
@@ -1654,7 +1751,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
 
     const freshUnits = createStarterOwnedUnits();
     const freshParticipants = createInitialParticipants(playerName);
-    const freshShop = rollShopSlots();
+    const freshShop = rollShopSlots(1);
 
     awardedFinalRef.current = false;
     reportedGameplayRef.current = false;
@@ -1708,9 +1805,13 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
       : phase === 'GO_GO_CARD'
         ? mc.phaseGoGo
         : phase === 'CREEP_REWARD'
-          ? creepRewardMode === 'boss'
+          ? creepRewardMode === 'boss_special_offer'
             ? mc.creepBossName
-            : mc.creepNormalName
+            : creepRewardMode === 'tower_gain' || creepRewardMode === 'tower_bonus_buff'
+              ? mc.creepTowerName
+              : creepRewardMode === 'mid_gold_hp'
+                ? mc.creepMidName
+                : mc.creepNormalName
           : phase === 'BATTLE'
             ? mc.phaseBattle
             : phase === 'ROUND_RESULT'
@@ -1818,17 +1919,25 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                         '{name}',
                         creepKind === 'boss'
                           ? mc.creepBossName
-                          : creepKind === 'normal'
-                            ? mc.creepNormalName
-                            : nextOpponentBot?.name ?? 'Bot'
+                          : creepKind === 'tower'
+                            ? mc.creepTowerName
+                            : creepKind === 'mid_gold_hp'
+                              ? mc.creepMidName
+                              : creepKind === 'normal'
+                                ? mc.creepNormalName
+                                : nextOpponentBot?.name ?? 'Bot'
                       )
                     : creepKind === 'boss'
                       ? mc.creepBossPrepBanner.replace('{round}', String(round))
-                      : creepKind === 'normal'
-                        ? mc.creepNormalPrepBanner.replace('{round}', String(round))
-                        : mc.top2Banner
-                            .replace('{alive}', String(aliveParticipantsCount))
-                            .replace('{name}', nextOpponentBot?.name ?? '-'))}
+                      : creepKind === 'tower'
+                        ? mc.creepTowerPrepBanner.replace('{round}', String(round))
+                        : creepKind === 'mid_gold_hp'
+                          ? mc.creepMidPrepBanner.replace('{round}', String(round))
+                          : creepKind === 'normal'
+                            ? mc.creepNormalPrepBanner.replace('{round}', String(round))
+                            : mc.top2Banner
+                                .replace('{alive}', String(aliveParticipantsCount))
+                                .replace('{name}', nextOpponentBot?.name ?? '-'))}
               </span>
               <span className="sm:hidden shrink-0 ml-1.5 font-semibold text-[#008069] tabular-nums">
                 GoGo: {goGoScheduleLabel}
@@ -2691,6 +2800,16 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
               </button>
             </div>
 
+            <div className="flex items-center justify-between text-[8.5px] md:text-[10px] font-bold text-[#54656F] tabular-nums px-0.5">
+              <span>
+                {mc.shopOddsLabel
+                  .replace('{tier}', currentShopOdds.label)
+                  .replace('{c1}', String(currentShopOdds.cost1))
+                  .replace('{c2}', String(currentShopOdds.cost2))
+                  .replace('{c3}', String(currentShopOdds.cost3))}
+              </span>
+            </div>
+
             {/* 4-Card 2x2 Shop */}
             <div className="grid grid-cols-2 gap-1 md:gap-1.5">
               {shopSlots.map((slot) => {
@@ -2840,7 +2959,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
           );
         })()}
 
-      {/* Creep Round Reward Modal (Normal Buff Choice, Boss Archer Tower max 1x, or Boss Bonus Buff) */}
+      {/* Creep Round Reward Modal (R1 Team Buff, R5 Gold/HP, R9 Archer Tower max 1x, R13 Boss Special Offer) */}
       {phase === 'CREEP_REWARD' && creepRewardMode && (
         <div
           className="fixed inset-0 z-[75] flex items-center justify-center p-4 bg-black/55 backdrop-blur-[1px]"
@@ -2848,19 +2967,19 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
           aria-modal="true"
         >
           <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-[#E6ECE9] p-4 space-y-3">
-            {creepRewardMode === 'normal' || creepRewardMode === 'boss_bonus_buff' ? (
+            {creepRewardMode === 'normal_buff' || creepRewardMode === 'tower_bonus_buff' ? (
               <>
                 <div className="text-center space-y-1">
                   <div className="inline-flex items-center gap-1.5 text-[#008069] font-display text-sm font-extrabold">
                     <Shield className="w-4 h-4" />
                     <span>
-                      {creepRewardMode === 'boss_bonus_buff'
+                      {creepRewardMode === 'tower_bonus_buff'
                         ? mc.creepBossBonusBuffTitle
                         : mc.creepNormalRewardTitle}
                     </span>
                   </div>
                   <p className="text-xs text-[#54656F]">
-                    {creepRewardMode === 'boss_bonus_buff'
+                    {creepRewardMode === 'tower_bonus_buff'
                       ? mc.creepBossBonusBuffSub
                       : mc.creepNormalRewardSub}
                   </p>
@@ -2881,6 +3000,69 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                       </p>
                       <p className="text-[11px] text-[#54656F] mt-0.5">
                         {language === 'en' ? buff.descEn : buff.desc}
+                      </p>
+                    </button>
+                  ))}
+                </div>
+              </>
+            ) : creepRewardMode === 'mid_gold_hp' ? (
+              <>
+                <div className="text-center space-y-1">
+                  <div className="inline-flex items-center gap-1.5 text-amber-700 font-display text-sm font-extrabold">
+                    <CoinVectorIcon className="w-4 h-4" />
+                    <span>{mc.creepMidRewardTitle}</span>
+                  </div>
+                  <p className="text-xs text-[#54656F]">{mc.creepMidRewardSub}</p>
+                </div>
+                <div className="space-y-2">
+                  {MID_CREEP_REWARD_CHOICES.map((reward) => (
+                    <button
+                      key={reward.id}
+                      type="button"
+                      onClick={() => handlePickMidCreepReward(reward)}
+                      className="w-full text-left rounded-xl border border-[#D8E3DF] bg-[#F8FAFB] hover:bg-[#E7F8F2] hover:border-[#008069] p-3 transition-colors cursor-pointer"
+                    >
+                      <p
+                        className="font-display text-xs font-extrabold"
+                        style={{ color: reward.accentHex }}
+                      >
+                        {language === 'en' ? reward.titleEn : reward.title}
+                      </p>
+                      <p className="text-[11px] text-[#54656F] mt-0.5">
+                        {language === 'en' ? reward.descEn : reward.desc}
+                      </p>
+                    </button>
+                  ))}
+                </div>
+              </>
+            ) : creepRewardMode === 'boss_special_offer' ? (
+              <>
+                <div className="text-center space-y-1">
+                  <div className="inline-flex items-center gap-1.5 text-[#008069] font-display text-sm font-extrabold">
+                    <Sparkles className="w-4 h-4" />
+                    <span>{mc.creepSpecialOfferTitle}</span>
+                  </div>
+                  <p className="text-xs text-[#54656F]">{mc.creepSpecialOfferSub}</p>
+                </div>
+                <div className="space-y-2">
+                  {(extraSlotCardUsed || extraSlotCardAppeared
+                    ? BOSS_SPECIAL_OFFERS.filter((o) => o.id !== 'offer_slot')
+                    : BOSS_SPECIAL_OFFERS.filter((o) => o.id !== 'offer_bulwark')
+                  ).map((offer) => (
+                    <button
+                      key={offer.id}
+                      type="button"
+                      onClick={() => handlePickBossSpecialOffer(offer)}
+                      className="w-full text-left rounded-xl border border-[#D8E3DF] bg-[#F8FAFB] hover:bg-[#E7F8F2] hover:border-[#008069] p-3 transition-colors cursor-pointer"
+                    >
+                      <p
+                        className="font-display text-xs font-extrabold"
+                        style={{ color: offer.accentHex }}
+                      >
+                        {language === 'en' ? offer.titleEn : offer.title}
+                      </p>
+                      <p className="text-[11px] text-[#54656F] mt-0.5">
+                        {language === 'en' ? offer.descEn : offer.desc}
                       </p>
                     </button>
                   ))}

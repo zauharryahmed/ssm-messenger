@@ -5,8 +5,10 @@ import type {
   GoGoCardDef,
   HeroDef,
   HeroId,
+  MidCreepRewardDef,
   RoleDef,
   RoleId,
+  SpecialOfferDef,
 } from './types';
 
 export const BOARD_SIZE = 5;
@@ -17,14 +19,33 @@ export const MAX_DEPLOY_CAP = 6;
 export const REROLL_COST = 2;
 export const SHOP_SIZE = 4;
 export const TACTICIAN_MAX_HP = 100;
-export const GO_GO_CARD_ROUNDS = [4, 10] as const;
+export const GO_GO_CARD_ROUNDS = [7] as const;
 export const NORMAL_CREEP_ROUNDS = [1] as const;
-export const BOSS_CREEP_ROUNDS = [4, 7] as const;
+export const MID_CREEP_ROUNDS = [5] as const;
+export const TOWER_CREEP_ROUNDS = [9] as const;
+export const BOSS_CREEP_ROUNDS = [13] as const;
 export const BATTLE_TICK_MS = 320;
 export const MAX_BATTLE_TICKS = 60;
 export const MAX_ACTIVE_POPUPS = 6;
 export const MINI_CHESS_WAITING_SECONDS = 20;
 export const MINI_CHESS_MAX_PLAYERS = 4;
+
+export interface ShopOddsTier {
+  minRound: number;
+  maxRound: number;
+  label: string;
+  cost1: number;
+  cost2: number;
+  cost3: number;
+}
+
+export const SHOP_ODDS_BY_ROUND: ShopOddsTier[] = [
+  { minRound: 1, maxRound: 3, label: 'R1-3', cost1: 80, cost2: 15, cost3: 5 },
+  { minRound: 4, maxRound: 6, label: 'R4-6', cost1: 60, cost2: 30, cost3: 10 },
+  { minRound: 7, maxRound: 9, label: 'R7-9', cost1: 40, cost2: 40, cost3: 20 },
+  { minRound: 10, maxRound: 12, label: 'R10-12', cost1: 25, cost2: 45, cost3: 30 },
+  { minRound: 13, maxRound: 999, label: 'R13+', cost1: 15, cost2: 40, cost3: 45 },
+];
 
 export const DEPLOY_UPGRADE_COSTS: Record<number, number> = {
   3: 4,
@@ -179,15 +200,15 @@ export const ROLES: Record<RoleId, RoleDef> = {
 };
 
 export const HERO_ROSTER: HeroDef[] = [
-  // 1. Rim Rimba (Gorilla, Orangutan, Chameleon)
+  // 1. Rim Rimba (Gorilla 3G, Orangutan 2G, Chameleon 1G)
   {
     id: 'gorilla',
     name: 'Gorilla',
     faction: 'rim_rimba',
     role: 'defender',
     cost: 3,
-    baseHp: 560,
-    baseAtk: 42,
+    baseHp: 590,
+    baseAtk: 46,
     attackCooldownTicks: 3,
     range: 1,
   },
@@ -197,8 +218,8 @@ export const HERO_ROSTER: HeroDef[] = [
     faction: 'rim_rimba',
     role: 'bruiser',
     cost: 2,
-    baseHp: 460,
-    baseAtk: 48,
+    baseHp: 475,
+    baseAtk: 50,
     attackCooldownTicks: 3,
     range: 1,
   },
@@ -207,22 +228,22 @@ export const HERO_ROSTER: HeroDef[] = [
     name: 'Chameleon',
     faction: 'rim_rimba',
     role: 'marksman',
-    cost: 2,
-    baseHp: 310,
-    baseAtk: 56,
+    cost: 1,
+    baseHp: 270,
+    baseAtk: 46,
     attackCooldownTicks: 2,
     range: 4,
   },
 
-  // 2. Bara Senja (Phoenix, Salamander, Basilisk)
+  // 2. Bara Senja (Phoenix 3G, Salamander 1G, Basilisk 2G)
   {
     id: 'phoenix',
     name: 'Phoenix',
     faction: 'bara_senja',
     role: 'mage',
     cost: 3,
-    baseHp: 350,
-    baseAtk: 68,
+    baseHp: 375,
+    baseAtk: 72,
     attackCooldownTicks: 3,
     range: 3,
   },
@@ -231,9 +252,9 @@ export const HERO_ROSTER: HeroDef[] = [
     name: 'Salamander',
     faction: 'bara_senja',
     role: 'swordsman',
-    cost: 2,
-    baseHp: 370,
-    baseAtk: 58,
+    cost: 1,
+    baseHp: 325,
+    baseAtk: 48,
     attackCooldownTicks: 2,
     range: 1,
   },
@@ -242,22 +263,22 @@ export const HERO_ROSTER: HeroDef[] = [
     name: 'Basilisk',
     faction: 'bara_senja',
     role: 'bruiser',
-    cost: 3,
-    baseHp: 500,
-    baseAtk: 54,
+    cost: 2,
+    baseHp: 495,
+    baseAtk: 52,
     attackCooldownTicks: 3,
     range: 1,
   },
 
-  // 3. Bayu Angin (Falcon, Sylph, Swallow)
+  // 3. Bayu Angin (Falcon 3G, Sylph 1G, Swallow 1G)
   {
     id: 'falcon',
     name: 'Falcon',
     faction: 'bayu_angin',
     role: 'marksman',
     cost: 3,
-    baseHp: 330,
-    baseAtk: 64,
+    baseHp: 355,
+    baseAtk: 68,
     attackCooldownTicks: 2,
     range: 4,
   },
@@ -266,9 +287,9 @@ export const HERO_ROSTER: HeroDef[] = [
     name: 'Sylph',
     faction: 'bayu_angin',
     role: 'mage',
-    cost: 2,
-    baseHp: 320,
-    baseAtk: 58,
+    cost: 1,
+    baseHp: 275,
+    baseAtk: 48,
     attackCooldownTicks: 3,
     range: 3,
   },
@@ -277,22 +298,22 @@ export const HERO_ROSTER: HeroDef[] = [
     name: 'Swallow',
     faction: 'bayu_angin',
     role: 'swordsman',
-    cost: 2,
-    baseHp: 350,
-    baseAtk: 54,
+    cost: 1,
+    baseHp: 305,
+    baseAtk: 46,
     attackCooldownTicks: 2,
     range: 1,
   },
 
-  // 4. Karang Batu (Turtle, Armadillo, Golem)
+  // 4. Karang Batu (Turtle 1G, Armadillo 2G, Golem 3G)
   {
     id: 'turtle',
     name: 'Turtle',
     faction: 'karang_batu',
     role: 'defender',
-    cost: 2,
-    baseHp: 520,
-    baseAtk: 36,
+    cost: 1,
+    baseHp: 450,
+    baseAtk: 32,
     attackCooldownTicks: 3,
     range: 1,
   },
@@ -302,8 +323,8 @@ export const HERO_ROSTER: HeroDef[] = [
     faction: 'karang_batu',
     role: 'bruiser',
     cost: 2,
-    baseHp: 470,
-    baseAtk: 46,
+    baseHp: 480,
+    baseAtk: 48,
     attackCooldownTicks: 3,
     range: 1,
   },
@@ -313,21 +334,21 @@ export const HERO_ROSTER: HeroDef[] = [
     faction: 'karang_batu',
     role: 'mage',
     cost: 3,
-    baseHp: 440,
-    baseAtk: 60,
+    baseHp: 465,
+    baseAtk: 64,
     attackCooldownTicks: 3,
     range: 3,
   },
 
-  // 5. Taring Liar (Wolf, Lynx, Badger)
+  // 5. Taring Liar (Wolf 3G, Lynx 2G, Badger 1G)
   {
     id: 'wolf',
     name: 'Wolf',
     faction: 'taring_liar',
     role: 'swordsman',
     cost: 3,
-    baseHp: 400,
-    baseAtk: 66,
+    baseHp: 425,
+    baseAtk: 70,
     attackCooldownTicks: 2,
     range: 1,
   },
@@ -337,7 +358,7 @@ export const HERO_ROSTER: HeroDef[] = [
     faction: 'taring_liar',
     role: 'marksman',
     cost: 2,
-    baseHp: 315,
+    baseHp: 335,
     baseAtk: 58,
     attackCooldownTicks: 2,
     range: 4,
@@ -347,21 +368,21 @@ export const HERO_ROSTER: HeroDef[] = [
     name: 'Badger',
     faction: 'taring_liar',
     role: 'bruiser',
-    cost: 2,
-    baseHp: 465,
-    baseAtk: 50,
+    cost: 1,
+    baseHp: 395,
+    baseAtk: 42,
     attackCooldownTicks: 3,
     range: 1,
   },
 
-  // 6. Embunnusa (Owl, Axolotl, Mantis)
+  // 6. Embunnusa (Owl 2G, Axolotl 1G, Mantis 3G)
   {
     id: 'owl',
     name: 'Owl',
     faction: 'embunnusa',
     role: 'mage',
     cost: 2,
-    baseHp: 330,
+    baseHp: 345,
     baseAtk: 60,
     attackCooldownTicks: 3,
     range: 3,
@@ -371,9 +392,9 @@ export const HERO_ROSTER: HeroDef[] = [
     name: 'Axolotl',
     faction: 'embunnusa',
     role: 'defender',
-    cost: 2,
-    baseHp: 505,
-    baseAtk: 38,
+    cost: 1,
+    baseHp: 430,
+    baseAtk: 34,
     attackCooldownTicks: 3,
     range: 1,
   },
@@ -383,21 +404,21 @@ export const HERO_ROSTER: HeroDef[] = [
     faction: 'embunnusa',
     role: 'swordsman',
     cost: 3,
-    baseHp: 385,
-    baseAtk: 68,
+    baseHp: 410,
+    baseAtk: 72,
     attackCooldownTicks: 2,
     range: 1,
   },
 
-  // 7. Kilau Fajar (2-Hero Synergy: Kitsune, Griffin)
+  // 7. Kilau Fajar (2-Hero Synergy: Kitsune 2G, Griffin 3G)
   {
     id: 'kitsune',
     name: 'Kitsune',
     faction: 'kilau_fajar',
     role: 'assassin',
     cost: 2,
-    baseHp: 350,
-    baseAtk: 60,
+    baseHp: 355,
+    baseAtk: 62,
     attackCooldownTicks: 2,
     range: 1,
   },
@@ -407,22 +428,22 @@ export const HERO_ROSTER: HeroDef[] = [
     faction: 'kilau_fajar',
     role: 'assassin',
     cost: 3,
-    baseHp: 405,
-    baseAtk: 70,
+    baseHp: 420,
+    baseAtk: 74,
     attackCooldownTicks: 2,
     range: 1,
   },
 
-  // 8. Hybrid Heroes (Multi-Role / Multi-Faction)
+  // 8. Hybrid Heroes (2 Role + 1 Faction at 2G, 2 Faction + 1 Role at 3G)
   {
     id: 'kodiak',
     name: 'Kodiak',
     faction: 'rim_rimba',
     role: 'bruiser',
     extraRole: 'defender',
-    cost: 3,
-    baseHp: 515,
-    baseAtk: 50,
+    cost: 2,
+    baseHp: 490,
+    baseAtk: 48,
     attackCooldownTicks: 3,
     range: 1,
   },
@@ -433,8 +454,8 @@ export const HERO_ROSTER: HeroDef[] = [
     extraFaction: 'bayu_angin',
     role: 'mage',
     cost: 3,
-    baseHp: 360,
-    baseAtk: 64,
+    baseHp: 385,
+    baseAtk: 68,
     attackCooldownTicks: 3,
     range: 3,
   },
@@ -519,6 +540,68 @@ export const CREEP_BUFF_CHOICES: CreepBuffDef[] = [
     desc: 'Seluruh tim mendapat +20% Attack Speed permanen saat bertarung.',
     descEn: 'Your entire team gains +20% permanent Attack Speed in combat.',
     accentHex: '#0284C7',
+  },
+];
+
+export const MID_CREEP_REWARD_CHOICES: MidCreepRewardDef[] = [
+  {
+    id: 'mid_gold',
+    title: 'Peti Emas (+8 Gold)',
+    titleEn: 'Gold Chest (+8 Gold)',
+    desc: 'Langsung tambah +8 Gold untuk memperkuat formasi dan naik level.',
+    descEn: 'Immediately gain +8 Gold to buy heroes or upgrade capacity.',
+    accentHex: '#D97706',
+  },
+  {
+    id: 'mid_hp',
+    title: 'Pemulihan Commander (+14 HP)',
+    titleEn: 'Commander Recovery (+14 HP)',
+    desc: 'Pulihkan +14 HP Commander (maksimal 100 HP) agar bertahan lebih lama.',
+    descEn: 'Restore +14 Commander HP (up to 100 HP max) to stay in the race.',
+    accentHex: '#15803D',
+  },
+  {
+    id: 'mid_balanced',
+    title: 'Bekal Seimbang (+4 Gold & +7 HP)',
+    titleEn: 'Balanced Supply (+4 Gold & +7 HP)',
+    desc: 'Dapat +4 Gold sekaligus memulihkan +7 HP Commander.',
+    descEn: 'Gain +4 Gold and restore +7 Commander HP at once.',
+    accentHex: '#008069',
+  },
+];
+
+export const BOSS_SPECIAL_OFFERS: SpecialOfferDef[] = [
+  {
+    id: 'offer_treasury',
+    title: 'Kas Raja (+12 Gold & 2x Reroll)',
+    titleEn: 'Royal Treasury (+12 Gold & 2 Free Rerolls)',
+    desc: 'Tambahan modal besar +12 Gold dan 2x Reroll Toko Gratis.',
+    descEn: 'Massive late-game economy boost: +12 Gold & 2 Free Rerolls.',
+    accentHex: '#D97706',
+  },
+  {
+    id: 'offer_titan',
+    title: 'Berkah Titan (+22% ATK & +22% HP)',
+    titleEn: 'Titan Blessing (+22% ATK & +22% HP)',
+    desc: 'Seluruh tim mendapat +22% ATK dan +22% Max HP permanen.',
+    descEn: 'Your entire team gains +22% permanent ATK and +22% Max HP.',
+    accentHex: '#DC2626',
+  },
+  {
+    id: 'offer_slot',
+    title: 'Ekspansi Pamungkas (+1 Slot 6+1 & +4 Gold)',
+    titleEn: 'Final Expansion (+1 Slot 6+1 & +4 Gold)',
+    desc: 'Naikkan kapasitas tim menembus batas 6+1 (maks 1x per game) & +4 Gold.',
+    descEn: 'Expand board capacity to 6+1 (max 1x per match) & gain +4 Gold.',
+    accentHex: '#008069',
+  },
+  {
+    id: 'offer_bulwark',
+    title: 'Benteng Abadi (+220 Shield & +15% Speed)',
+    titleEn: 'Eternal Bulwark (+220 Shield & +15% Speed)',
+    desc: 'Mulai tiap ronde dengan +220 Shield tambahan & +15% Attack Speed tim.',
+    descEn: 'Start every round with +220 bonus Shield & +15% team Attack Speed.',
+    accentHex: '#475569',
   },
 ];
 
@@ -630,21 +713,32 @@ export const MINI_CHESS_UI = {
     enemyZoneFriend: 'LAWAN',
     vsFriendSub: '5x5 · vs Friend · Top 2',
     creepNormalName: 'Monster Biasa (PvE)',
+    creepMidName: 'Monster Rimba (PvE)',
+    creepTowerName: 'Penjaga Menara (PvE)',
     creepBossName: 'Monster Boss (PvE)',
-    creepNormalPrepBanner: 'Creep Round R{round}: Lawan Monster Biasa · Hadiah Buff Tim!',
-    creepBossPrepBanner: 'Boss Round R{round}: Lawan Raja Monster · Hadiah Archer Tower!',
-    creepNormalRewardTitle: 'Menang Creep Round! Pilih Buff Tim',
+    creepNormalPrepBanner: 'Creep R{round}: Monster Biasa · Hadiah Buff Tim!',
+    creepMidPrepBanner: 'Creep R{round}: Monster Rimba · Hadiah Gold / HP Commander!',
+    creepTowerPrepBanner: 'Creep R{round}: Penjaga Menara · Hadiah Archer Tower!',
+    creepBossPrepBanner: 'Boss R{round}: Monster Boss · Hadiah Special Offer!',
+    creepNormalRewardTitle: 'Menang Creep R1! Pilih Buff Tim',
     creepNormalRewardSub: 'Pilih 1 buff global permanen untuk seluruh unit timmu:',
-    creepBossBonusBuffTitle: 'Boss Kalah! Bonus Buff Tim (+5 Gold)',
+    creepMidRewardTitle: 'Menang Creep R5! Pilih Hadiah Sumber Daya',
+    creepMidRewardSub: 'Pilih hadiah Gold atau pemulihan HP Commander:',
+    creepBossBonusBuffTitle: 'Tower Guardian Kalah! Bonus Buff (+5 Gold)',
     creepBossBonusBuffSub: 'Kamu sudah memiliki 1 Archer Tower (maks. 1). Pilih 1 buff tim tambahan:',
-    creepBossRewardTitle: 'Boss Kalah! Dapat Unit Bantuan: Archer Tower',
+    creepBossRewardTitle: 'Menang Creep R9! Dapat Archer Tower',
     creepBossRewardSub: 'Archer Tower (maks. 1) otomatis muncul di papan tanpa memakan slot deploy/bench & ikut menambah sinergi!',
+    creepSpecialOfferTitle: 'Boss R13 Kalah! Special Offer Late Game',
+    creepSpecialOfferSub: 'Pilih 1 hadiah spesial akhir pertandingan untuk menuntaskan duel:',
+    creepSpecialAppliedNotice: 'Special Offer aktif: {title}',
     creepTowerTraitsLabel: 'Sinergi Acak Tower:',
     creepContinueBtn: 'Lanjutkan',
     creepBuffAppliedNotice: 'Buff Creep aktif: {title}',
+    creepMidAppliedNotice: 'Hadiah Creep R5: {title}',
     towerBadgeLabel: 'Archer Tower',
     towerEmptyTileOnly: 'Archer Tower hanya bisa dipindahkan ke petak papan pemain yang kosong.',
     dragHintText: 'Seret hero/tower ke petak target · Ketuk untuk info',
+    shopOddsLabel: 'Rate {tier}: 1G {c1}% · 2G {c2}% · 3G {c3}%',
   },
   en: {
     lobby: 'Lobby',
@@ -747,20 +841,31 @@ export const MINI_CHESS_UI = {
     enemyZoneFriend: 'FOE',
     vsFriendSub: '5x5 · vs Friend · Top 2',
     creepNormalName: 'Normal Creeps (PvE)',
+    creepMidName: 'Forest Monster (PvE)',
+    creepTowerName: 'Tower Guardian (PvE)',
     creepBossName: 'Monster Boss (PvE)',
-    creepNormalPrepBanner: 'Creep Round R{round}: Battle Normal Creeps · Reward: Team Buff!',
-    creepBossPrepBanner: 'Boss Round R{round}: Battle Monster Boss · Reward: Archer Tower!',
-    creepNormalRewardTitle: 'Creep Victory! Choose a Team Buff',
+    creepNormalPrepBanner: 'Creep R{round}: Normal Creeps · Reward: Team Buff!',
+    creepMidPrepBanner: 'Creep R{round}: Forest Monster · Reward: Gold / Commander HP!',
+    creepTowerPrepBanner: 'Creep R{round}: Tower Guardian · Reward: Archer Tower!',
+    creepBossPrepBanner: 'Boss R{round}: Monster Boss · Reward: Special Offer!',
+    creepNormalRewardTitle: 'R1 Creep Victory! Choose a Team Buff',
     creepNormalRewardSub: 'Pick 1 permanent global buff for all your units:',
-    creepBossBonusBuffTitle: 'Boss Defeated! Bonus Team Buff (+5 Gold)',
+    creepMidRewardTitle: 'R5 Creep Victory! Choose Resource Reward',
+    creepMidRewardSub: 'Choose Gold or Commander HP recovery:',
+    creepBossBonusBuffTitle: 'Tower Guardian Defeated! Bonus Buff (+5 Gold)',
     creepBossBonusBuffSub: 'You already have 1 Archer Tower (max 1). Choose 1 additional team buff:',
-    creepBossRewardTitle: 'Boss Defeated! Bonus Unit: Archer Tower',
+    creepBossRewardTitle: 'R9 Victory! Bonus Unit: Archer Tower',
     creepBossRewardSub: 'Archer Tower (max 1) deploys without taking hero/bench slots & adds synergy!',
+    creepSpecialOfferTitle: 'R13 Boss Defeated! Late-Game Special Offer',
+    creepSpecialOfferSub: 'Choose 1 special late-game reward to close out the match:',
+    creepSpecialAppliedNotice: 'Special Offer active: {title}',
     creepTowerTraitsLabel: 'Tower Random Traits:',
     creepContinueBtn: 'Continue',
     creepBuffAppliedNotice: 'Creep Buff active: {title}',
+    creepMidAppliedNotice: 'R5 Creep Reward: {title}',
     towerBadgeLabel: 'Archer Tower',
     towerEmptyTileOnly: 'Archer Tower can only be moved onto an empty green player board tile.',
     dragHintText: 'Drag hero/tower to target tile · Tap to inspect',
+    shopOddsLabel: 'Odds {tier}: 1G {c1}% · 2G {c2}% · 3G {c3}%',
   },
 } as const;

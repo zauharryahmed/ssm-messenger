@@ -203,7 +203,7 @@ export const SsmMiniChessFlow: React.FC<SsmMiniChessFlowProps> = ({
 
   const startFreshWaitingRoom = useCallback(async () => {
     if (!isFirebaseConfigured) {
-      setWaitingError('Firebase belum dikonfigurasi.');
+      setWaitingError(mc.errFirebaseNotConfigured);
       return;
     }
 
@@ -222,12 +222,12 @@ export const SsmMiniChessFlow: React.FC<SsmMiniChessFlowProps> = ({
       setScreenMode('waiting_room');
     } catch (err) {
       setWaitingError(
-        err instanceof Error ? err.message : 'Gagal membuat waiting room Mini Chess.'
+        err instanceof Error ? err.message : mc.errCreateRoom
       );
     } finally {
       setCreatingRoom(false);
     }
-  }, [clearWaitingTimers, currentUser]);
+  }, [clearWaitingTimers, currentUser, mc.errCreateRoom, mc.errFirebaseNotConfigured]);
 
   const handleOpenVsFriend = () => {
     void startFreshWaitingRoom();
@@ -287,7 +287,7 @@ export const SsmMiniChessFlow: React.FC<SsmMiniChessFlowProps> = ({
       }
     } catch (err) {
       setWaitingError(
-        err instanceof Error ? err.message : 'Gagal mengirim undangan ke teman.'
+        err instanceof Error ? err.message : mc.errSendInvite
       );
     } finally {
       setInvitingUid(null);
@@ -538,7 +538,7 @@ export const SsmMiniChessFlow: React.FC<SsmMiniChessFlowProps> = ({
                 <Bot className="w-5 h-5" />
               </div>
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#E7F8F2] text-[#005C4B]">
-                4P · Bot
+                {mc.modeVsBotBadge}
               </span>
             </div>
             <div>
@@ -562,7 +562,7 @@ export const SsmMiniChessFlow: React.FC<SsmMiniChessFlowProps> = ({
                 <Users className="w-5 h-5" />
               </div>
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 tabular-nums">
-                {onlineFriends.length} Online
+                {mc.waitingOnlineCount.replace('{count}', String(onlineFriends.length))}
               </span>
             </div>
             <div>
@@ -785,7 +785,7 @@ export const SsmMiniChessFlow: React.FC<SsmMiniChessFlowProps> = ({
                               {friend.displayName}
                             </p>
                             <p className="text-[10px] text-[#008069] font-medium">
-                              Online
+                              {mc.waitingOnlineBadge}
                             </p>
                           </div>
                         </div>

@@ -2020,7 +2020,7 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                     SSM Mini Chess
                   </p>
                   <p className="text-[10px] text-[#54656F] truncate tabular-nums">
-                    6x6 · Bot / Friend · Top 2
+                    {t.gameMiniChessCardSub}
                   </p>
                 </div>
               </button>

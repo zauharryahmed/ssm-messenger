@@ -108,7 +108,8 @@ interface SsmMiniChessArenaProps {
 function createInitialParticipants(
   playerName: string,
   room?: MiniChessRoom | null,
-  currentUserUid?: string
+  currentUserUid?: string,
+  fallbackYou = 'Kamu'
 ): ParticipantState[] {
   if (room) {
     const me =
@@ -120,7 +121,7 @@ function createInitialParticipants(
       const meState = room.participantStates?.[me.uid];
       list.push({
         id: me.uid,
-        name: me.name || playerName || 'Kamu',
+        name: me.name || playerName || fallbackYou,
         isPlayer: true,
         isHuman: true,
         photoURL: me.photoURL ?? null,
@@ -181,7 +182,7 @@ function createInitialParticipants(
   return [
     {
       id: 'player',
-      name: playerName || 'Kamu',
+      name: playerName || fallbackYou,
       isPlayer: true,
       isHuman: true,
       hp: TACTICIAN_MAX_HP,
@@ -293,7 +294,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
   const [pendingBossTower, setPendingBossTower] = useState<SummonedTower | null>(null);
 
   const [participants, setParticipants] = useState<ParticipantState[]>(() =>
-    createInitialParticipants(playerName, room, currentUserUid)
+    createInitialParticipants(playerName, room, currentUserUid, mc.you)
   );
   const [ownedUnits, setOwnedUnits] = useState<OwnedUnit[]>(() =>
     createStarterOwnedUnits()
@@ -641,10 +642,13 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
     nextOpponentBot,
   ]);
 
-  const playerDisplayName = useMemo(
-    () => participants.find((p) => p.isPlayer)?.name || playerName || mc.you,
-    [participants, playerName, mc.you]
-  );
+  const playerDisplayName = useMemo(() => {
+    const rawName = participants.find((p) => p.isPlayer)?.name || playerName;
+    if (!rawName || rawName === 'Kamu' || rawName === 'You') {
+      return playerName || mc.you;
+    }
+    return rawName;
+  }, [participants, playerName, mc.you]);
 
   const activeMatchupText = useMemo(
     () =>
@@ -1853,7 +1857,12 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
     }
 
     const freshUnits = createStarterOwnedUnits();
-    const freshParticipants = createInitialParticipants(playerName);
+    const freshParticipants = createInitialParticipants(
+      playerName,
+      undefined,
+      undefined,
+      mc.you
+    );
     const freshShop = rollShopSlots(1);
 
     awardedFinalRef.current = false;
@@ -1933,10 +1942,10 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
             type="button"
             onClick={() => setShowForfeitConfirm(true)}
             className="inline-flex items-center gap-1 text-[10px] lg:text-xs font-bold text-red-600 hover:text-red-700 bg-red-50/90 hover:bg-red-100 border border-red-200/80 px-2 py-0.5 lg:px-2.5 lg:py-1 rounded-full transition-colors cursor-pointer whitespace-nowrap shrink-0"
-            aria-label="Keluar"
+            aria-label={mc.exitBtn}
           >
             <X className="w-3 h-3 lg:w-3.5 lg:h-3.5 shrink-0" />
-            <span>Keluar</span>
+            <span>{mc.exitBtn}</span>
           </button>
         </div>
 
@@ -2508,7 +2517,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                             />
                           </div>
                           <span className="text-[6px] lg:text-[8.5px] font-bold text-amber-900 leading-none truncate max-w-full">
-                            Tower
+                            {mc.towerShortLabel}
                           </span>
                         </div>
                       )}
@@ -2560,7 +2569,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                             />
                           </div>
                           <span className="text-[6px] lg:text-[8.5px] font-bold text-rose-900 leading-none truncate max-w-full">
-                            Tower
+                            {mc.towerShortLabel}
                           </span>
                         </div>
                       )}
@@ -3137,7 +3146,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                   <FactionVectorIcon factionId={draggedTower.faction} size={10} />
                   <RoleVectorIcon roleId={draggedTower.role} size={10} />
                   <span className="text-[9.5px] font-extrabold text-amber-900 leading-none">
-                    Tower
+                    {mc.towerShortLabel}
                   </span>
                 </div>
               </div>
@@ -3369,10 +3378,10 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                 <AlertCircle className="w-6 h-6" />
               </div>
               <h3 className="font-display text-base font-extrabold text-[#111B21]">
-                Keluar dari Pertandingan?
+                {mc.forfeitTitle}
               </h3>
               <p className="text-xs text-[#54656F] leading-relaxed">
-                Memilih keluar berarti kamu dianggap kalah (forfeit / HP 0) dan tidak mendapatkan hadiah koin apa pun.
+                {mc.forfeitDesc}
               </p>
             </div>
             <div className="flex items-center gap-2 pt-1">
@@ -3384,14 +3393,14 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                 }}
                 className="flex-1 py-2.5 px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold transition-colors cursor-pointer"
               >
-                Ya, Keluar & Kalah
+                {mc.forfeitConfirmBtn}
               </button>
               <button
                 type="button"
                 onClick={() => setShowForfeitConfirm(false)}
                 className="flex-1 py-2.5 px-4 rounded-xl border border-[#D1D7DB] bg-white hover:bg-[#F0F2F5] text-[#111B21] text-xs font-bold transition-colors cursor-pointer"
               >
-                Batal
+                {mc.cancelBtn}
               </button>
             </div>
           </div>
@@ -3435,7 +3444,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                 <thead>
                   <tr>
                     <th className="sticky left-0 z-10 bg-white border border-[#E6ECE9] px-1.5 py-1 text-left text-[8px] sm:text-[9.5px] font-bold text-[#54656F] whitespace-nowrap">
-                      Faction \ Role
+                      {mc.heroTableCorner}
                     </th>
                     {(Object.keys(ROLES) as RoleId[]).map((roleId) => {
                       const roleDef = ROLES[roleId];
@@ -3601,7 +3610,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                       '{coins}',
                       String(playerPlacement === 1 ? 45 : 30)
                     )
-                  : 'Hadiah hanya untuk Peringkat 1 & Peringkat 2 (0 Koin)'}
+                  : mc.noRewardTop2Note}
               </p>
             </div>
 

@@ -2036,15 +2036,22 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
 
   const isSnakesModeActive =
     snakesSoloActive || Boolean(activeGame && activeGame.gameType === 'snakesladders');
+  const isMiniChessFullscreen =
+    miniChessActive &&
+    !activeGame &&
+    !snakesSoloActive &&
+    !soloActive &&
+    !memoryActive;
 
   return (
     <div
       className={`fixed inset-0 z-50 flex items-center justify-center ${
-        miniChessActive ? 'p-0 landscape:p-0 sm:p-1.5 lg:p-3' : 'p-4'
+        isMiniChessFullscreen ? 'p-0 lg:p-3' : 'p-4'
       }`}
       role="dialog"
       aria-modal="true"
-      aria-labelledby="ssm-game-hub-title"
+      aria-labelledby={isMiniChessFullscreen ? undefined : 'ssm-game-hub-title'}
+      aria-label={isMiniChessFullscreen ? 'SSM Mini Chess' : undefined}
     >
       <div
         className="fixed inset-0 bg-black/45 backdrop-blur-[1px]"
@@ -2054,35 +2061,28 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
 
       <div
         className={`relative z-10 w-full ${
-          miniChessActive
-            ? 'max-w-6xl h-dvh sm:h-auto sm:max-h-[96dvh] landscape:h-dvh landscape:max-h-dvh md:landscape:h-auto md:landscape:max-h-[96dvh] rounded-none sm:rounded-2xl landscape:rounded-none md:rounded-2xl flex flex-col'
+          isMiniChessFullscreen
+            ? 'max-w-6xl h-dvh max-h-dvh lg:h-auto lg:max-h-[95dvh] rounded-none lg:rounded-2xl flex flex-col'
             : isSnakesModeActive ||
                 (memoryActive && !activeGame && !soloActive && memoryCols >= 5)
               ? 'max-w-lg rounded-2xl'
               : 'max-w-md rounded-2xl'
         } bg-white shadow-2xl border border-black/5 overflow-hidden`}
       >
-        <header
-          className={`bg-[#008069] text-white flex items-center justify-between gap-3 shrink-0 ${
-            miniChessActive
-              ? 'px-3 py-1.5 landscape:py-1 md:px-5 md:py-2'
-              : 'px-5 py-4'
-          }`}
-        >
-          <div className="flex items-center gap-2.5 min-w-0">
-            <Gamepad2 className="w-5 h-5 shrink-0" />
-            <h2
-              id="ssm-game-hub-title"
-              className="font-display text-base font-semibold truncate"
-            >
-              {activeGame
-                ? activeGame.gameType === 'snakesladders'
-                  ? t.gameArenaHeaderTemplate.replace('{name}', t.tabSnakesLadders)
-                  : t.gameArenaHeaderTemplate.replace('{name}', t.tabTicTacToe)
-                : snakesSoloActive
-                  ? t.gameSnakesSoloTitle
-                  : miniChessActive
-                    ? 'SSM Mini Chess'
+        {!isMiniChessFullscreen && (
+          <header className="bg-[#008069] text-white flex items-center justify-between gap-3 shrink-0 px-5 py-4">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <Gamepad2 className="w-5 h-5 shrink-0" />
+              <h2
+                id="ssm-game-hub-title"
+                className="font-display text-base font-semibold truncate"
+              >
+                {activeGame
+                  ? activeGame.gameType === 'snakesladders'
+                    ? t.gameArenaHeaderTemplate.replace('{name}', t.tabSnakesLadders)
+                    : t.gameArenaHeaderTemplate.replace('{name}', t.tabTicTacToe)
+                  : snakesSoloActive
+                    ? t.gameSnakesSoloTitle
                     : soloActive
                       ? t.gameSoloModeTemplate.replace('{name}', t.tabTicTacToe)
                       : memoryActive
@@ -2094,63 +2094,64 @@ export const GameHubModal: React.FC<GameHubModalProps> = ({
                             : selectedGame === 'memory'
                               ? t.tabMemory
                               : t.gameArenaTitle}
-            </h2>
-          </div>
+              </h2>
+            </div>
 
-          <div className="flex items-center gap-1 shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                setIsSoundEnabled((prev) => {
-                  const next = !prev;
-                  if (next) {
-                    unlockGameAudio();
-                  } else {
-                    stopGameBgm();
-                  }
-                  return next;
-                });
-              }}
-              aria-label={isSoundEnabled ? t.gameSoundMuteAria : t.gameSoundUnmuteAria}
-              title={isSoundEnabled ? t.gameSoundOnTitle : t.gameSoundOffTitle}
-              className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-white/15 transition-colors cursor-pointer"
-            >
-              {isSoundEnabled ? (
-                <Volume2 className="w-4 h-4" />
-              ) : (
-                <VolumeX className="w-4 h-4" />
-              )}
-            </button>
-            {!miniChessActive && !(activeGame && activeGame.status === 'playing') && (
+            <div className="flex items-center gap-1 shrink-0">
               <button
                 type="button"
                 onClick={() => {
-                  clearMismatchTimer();
-                  clearRewardToastTimer();
-                  stopGameBgm();
-                  if (activeGame) {
-                    if (activeGame.status === 'playing') {
-                      void handleMultiExit();
+                  setIsSoundEnabled((prev) => {
+                    const next = !prev;
+                    if (next) {
+                      unlockGameAudio();
                     } else {
-                      onClearFinishedGame();
+                      stopGameBgm();
                     }
-                  }
-                  setSelectedGame(null);
-                  setSoloActive(false);
-                  setSnakesSoloActive(false);
-                  setMiniChessActive(false);
-                  setMemoryActive(false);
-                  onClearMiniChessRoom();
-                  onClose();
+                    return next;
+                  });
                 }}
-                aria-label={t.gameArenaCloseAria}
-                className="w-9 h-9 -mr-1.5 rounded-full flex items-center justify-center hover:bg-white/15 transition-colors cursor-pointer"
+                aria-label={isSoundEnabled ? t.gameSoundMuteAria : t.gameSoundUnmuteAria}
+                title={isSoundEnabled ? t.gameSoundOnTitle : t.gameSoundOffTitle}
+                className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-white/15 transition-colors cursor-pointer"
               >
-                <X className="w-5 h-5" />
+                {isSoundEnabled ? (
+                  <Volume2 className="w-4 h-4" />
+                ) : (
+                  <VolumeX className="w-4 h-4" />
+                )}
               </button>
-            )}
-          </div>
-        </header>
+              {!(activeGame && activeGame.status === 'playing') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearMismatchTimer();
+                    clearRewardToastTimer();
+                    stopGameBgm();
+                    if (activeGame) {
+                      if (activeGame.status === 'playing') {
+                        void handleMultiExit();
+                      } else {
+                        onClearFinishedGame();
+                      }
+                    }
+                    setSelectedGame(null);
+                    setSoloActive(false);
+                    setSnakesSoloActive(false);
+                    setMiniChessActive(false);
+                    setMemoryActive(false);
+                    onClearMiniChessRoom();
+                    onClose();
+                  }}
+                  aria-label={t.gameArenaCloseAria}
+                  className="w-9 h-9 -mr-1.5 rounded-full flex items-center justify-center hover:bg-white/15 transition-colors cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              )}
+            </div>
+          </header>
+        )}
 
         {activeGame && activeGame.gameType === 'snakesladders' ? (
           <SnakesAndLaddersArena

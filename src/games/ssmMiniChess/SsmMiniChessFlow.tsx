@@ -11,6 +11,7 @@ import {
   Users,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 import { db, isFirebaseConfigured } from '../../firebase.js';
 import type { FriendEntry, GameInvite, UserProfile } from '../../types/chat';
@@ -472,8 +473,8 @@ export const SsmMiniChessFlow: React.FC<SsmMiniChessFlowProps> = ({
 
   if (screenMode === 'mode_select') {
     return (
-      <div className="p-4 sm:p-6 bg-[#F8FAFB] max-h-[calc(100vh-4.5rem)] overflow-y-auto ssm-scroll">
-        <div className="w-full max-w-2xl mx-auto space-y-4">
+      <div className="relative flex-1 min-h-0 p-3 sm:p-5 bg-[#F8FAFB] overflow-y-auto ssm-scroll">
+        <div className="w-full max-w-2xl mx-auto space-y-3 sm:space-y-4">
         <div className="flex items-center justify-between gap-2">
           <button
             type="button"
@@ -484,18 +485,29 @@ export const SsmMiniChessFlow: React.FC<SsmMiniChessFlowProps> = ({
             <span>{mc.lobby}</span>
           </button>
 
-          <button
-            type="button"
-            onClick={onToggleSound}
-            aria-label={isSoundEnabled ? mc.muteAria : mc.unmuteAria}
-            className="w-8 h-8 rounded-lg flex items-center justify-center text-[#54656F] hover:bg-white hover:text-[#111B21] transition-colors cursor-pointer"
-          >
-            {isSoundEnabled ? (
-              <Volume2 className="w-4 h-4" />
-            ) : (
-              <VolumeX className="w-4 h-4" />
-            )}
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={onToggleSound}
+              aria-label={isSoundEnabled ? mc.muteAria : mc.unmuteAria}
+              className="w-8 h-8 rounded-full border border-[#E6ECE9] bg-white flex items-center justify-center text-[#54656F] hover:bg-[#F0F2F5] hover:text-[#111B21] transition-colors cursor-pointer"
+            >
+              {isSoundEnabled ? (
+                <Volume2 className="w-4 h-4" />
+              ) : (
+                <VolumeX className="w-4 h-4" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleExitFromMiniChessToLobby()}
+              aria-label={mc.lobby}
+              title={mc.lobby}
+              className="w-8 h-8 rounded-full border border-[#E6ECE9] bg-white flex items-center justify-center text-[#54656F] hover:bg-red-50 hover:border-red-200 hover:text-red-600 transition-colors cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         <div className="rounded-2xl bg-white border border-[#E6ECE9] p-4 text-center space-y-2 shadow-2xs">
@@ -581,7 +593,7 @@ export const SsmMiniChessFlow: React.FC<SsmMiniChessFlowProps> = ({
   const joinedCount = joinedPlayers.length;
 
   return (
-    <div className="p-3.5 sm:p-5 max-h-[calc(100vh-4.5rem)] overflow-y-auto ssm-scroll bg-[#F8FAFB]">
+    <div className="flex-1 min-h-0 p-3 sm:p-5 overflow-y-auto ssm-scroll bg-[#F8FAFB]">
       <div className="w-full max-w-2xl mx-auto space-y-3">
       <div className="flex items-center justify-between gap-2 bg-white border border-[#E6ECE9] rounded-xl px-3 py-2">
         <button
@@ -593,18 +605,29 @@ export const SsmMiniChessFlow: React.FC<SsmMiniChessFlowProps> = ({
           <span>{mc.waitingCancelBtn}</span>
         </button>
 
-        {!failureReason && !transitionMessage && (
-          <div
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-extrabold tabular-nums ${
-              secondsLeft <= 5
-                ? 'bg-red-100 text-red-700 animate-pulse'
-                : 'bg-[#E7F8F2] text-[#005C4B]'
-            }`}
+        <div className="flex items-center gap-1.5">
+          {!failureReason && !transitionMessage && (
+            <div
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-extrabold tabular-nums ${
+                secondsLeft <= 5
+                  ? 'bg-red-100 text-red-700 animate-pulse'
+                  : 'bg-[#E7F8F2] text-[#005C4B]'
+              }`}
+            >
+              <Clock className="w-3.5 h-3.5" />
+              <span>{mc.waitingCountdown.replace('{sec}', String(secondsLeft))}</span>
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={() => void handleCancelWaitingToModeSelect()}
+            aria-label={mc.waitingCancelBtn}
+            title={mc.waitingCancelBtn}
+            className="w-7 h-7 rounded-full border border-[#E6ECE9] bg-[#F8FAFB] flex items-center justify-center text-[#54656F] hover:bg-red-50 hover:border-red-200 hover:text-red-600 transition-colors cursor-pointer"
           >
-            <Clock className="w-3.5 h-3.5" />
-            <span>{mc.waitingCountdown.replace('{sec}', String(secondsLeft))}</span>
-          </div>
-        )}
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
       </div>
 
       <div className="rounded-2xl bg-white border border-[#E6ECE9] p-3.5 space-y-1">

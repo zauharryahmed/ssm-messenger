@@ -303,6 +303,8 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
   const [shopSlots, setShopSlots] = useState<ShopSlot[]>(() => rollShopSlots(1));
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
   const [shopLocked, setShopLocked] = useState<boolean>(false);
+  const shopLockedRef = useRef<boolean>(shopLocked);
+  shopLockedRef.current = shopLocked;
   const [mergedHighlightUids, setMergedHighlightUids] = useState<string[]>([]);
   const [goGoChoices, setGoGoChoices] = useState<GoGoCardDef[]>([]);
   const [offeredGoGoRounds, setOfferedGoGoRounds] = useState<number[]>([]);
@@ -669,8 +671,17 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
   // Prep Actions (Buy, Reroll, Upgrade, Move/Swap, Sell)
   // ==========================================
 
+  const setShopLockImmediate = useCallback((nextValue: boolean) => {
+    shopLockedRef.current = nextValue;
+    setShopLocked(nextValue);
+  }, []);
+
+  const handleToggleShopLock = useCallback(() => {
+    setShopLockImmediate(!shopLockedRef.current);
+  }, [setShopLockImmediate]);
+
   const handleRerollShop = () => {
-    if (isLocked || shopLocked) return;
+    if (isLocked || shopLocked || shopLockedRef.current) return;
     unlockMiniChessAudio();
 
     if (freeRerolls > 0) {
@@ -1273,12 +1284,8 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
 
       setSelectedUid(null);
       setRound(nextRound);
-      if (!shopLocked) {
+      if (!shopLockedRef.current) {
         setShopSlots(rollShopSlots(nextRound));
-      } else {
-        window.setTimeout(() => {
-          setShopLocked(false);
-        }, 300);
       }
       setBattleUnits([]);
       setPopups([]);
@@ -1900,6 +1907,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
     setParticipants(freshParticipants);
     setOwnedUnits(freshUnits);
     setShopSlots(freshShop);
+    setShopLockImmediate(false);
     setSelectedUid(null);
     setMergedHighlightUids([]);
     setGoGoChoices([]);
@@ -3121,7 +3129,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
 
               <button
                 type="button"
-                onClick={() => setShopLocked((prev) => !prev)}
+                onClick={handleToggleShopLock}
                 className={`flex-1 min-w-[78px] px-2 py-0.5 lg:px-2.5 lg:py-1 rounded-xl border text-[10px] lg:text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap min-h-[30px] lg:min-h-[36px] transition-colors ${
                   shopLocked
                     ? 'bg-amber-500 border-amber-600 text-white'

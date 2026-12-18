@@ -24,15 +24,26 @@ import {
 } from '../../services/ssmService';
 import { useTranslation } from '../../i18n/LanguageContext';
 import { Avatar } from '../../components/Avatar';
-import { MiniChessLogoIcon, ParticipantVectorAvatar } from './assets';
+import {
+  CommanderVectorIcon,
+  MiniChessLogoIcon,
+  ParticipantVectorAvatar,
+} from './assets';
 import {
   BOT_PARTICIPANT_TEMPLATES,
+  COMMANDERS,
+  COMMANDER_BY_ID,
   MINI_CHESS_MAX_PLAYERS,
   MINI_CHESS_UI,
   MINI_CHESS_WAITING_SECONDS,
 } from './constants';
 import { SsmMiniChessArena } from './SsmMiniChessArena';
-import type { MiniChessRoom, MiniChessScreenMode } from './types';
+import { unlockMiniChessAudio } from './engine';
+import type {
+  CommanderId,
+  MiniChessRoom,
+  MiniChessScreenMode,
+} from './types';
 
 interface SsmMiniChessFlowProps {
   isOpen: boolean;
@@ -67,6 +78,11 @@ export const SsmMiniChessFlow: React.FC<SsmMiniChessFlowProps> = ({
   const [screenMode, setScreenMode] = useState<MiniChessScreenMode>(() =>
     activeRoomId ? 'waiting_room' : 'mode_select'
   );
+  const [selectedCommanderId, setSelectedCommanderId] =
+    useState<CommanderId>('brave');
+  const [pendingEntryMode, setPendingEntryMode] = useState<
+    'bot' | 'friend' | null
+  >(null);
   const [waitingRoomId, setWaitingRoomId] = useState<string | null>(activeRoomId);
   const [room, setRoom] = useState<MiniChessRoom | null>(null);
   const [secondsLeft, setSecondsLeft] = useState<number>(15);
@@ -198,6 +214,7 @@ export const SsmMiniChessFlow: React.FC<SsmMiniChessFlowProps> = ({
   }, []);
 
   const handleOpenVsBot = () => {
+    unlockMiniChessAudio();
     clearWaitingTimers();
     setFailureReason(null);
     setTransitionMessage(null);
@@ -205,25 +222,10 @@ export const SsmMiniChessFlow: React.FC<SsmMiniChessFlowProps> = ({
     setWaitingRoomId(null);
     setRoom(null);
     setNoPlayerNotice(false);
+    setEnterCountdownSec(null);
     onClearRoom();
-    setEnterCountdownSec(10);
-    if (enterCountdownRef.current !== null) {
-      window.clearInterval(enterCountdownRef.current);
-    }
-    enterCountdownRef.current = window.setInterval(() => {
-      setEnterCountdownSec((prev) => {
-        if (prev === null || prev <= 1) {
-          if (enterCountdownRef.current !== null) {
-            window.clearInterval(enterCountdownRef.current);
-            enterCountdownRef.current = null;
-          }
-          setEnterCountdownSec(null);
-          setScreenMode('arena');
-          return null;
-        }
-        return prev - 1;
-      });
-    }, 1000);
+    setPendingEntryMode('bot');
+    setScreenMode('commander_select');
   };
 
   const startFreshWaitingRoom = useCallback(async () => {
@@ -249,13 +251,61 @@ export const SsmMiniChessFlow: React.FC<SsmMiniChessFlowProps> = ({
       setWaitingError(
         err instanceof Error ? err.message : mc.errCreateRoom
       );
+      setScreenMode('mode_select');
     } finally {
       setCreatingRoom(false);
     }
   }, [clearWaitingTimers, currentUser, mc.errCreateRoom, mc.errFirebaseNotConfigured]);
 
   const handleOpenVsFriend = () => {
-    void startFreshWaitingRoom();
+    unlockMiniChessAudio();
+    clearWaitingTimers();
+    setFailureReason(null);
+    setTransitionMessage(null);
+    setWaitingError(null);
+    setNoPlayerNotice(false);
+    setEnterCountdownSec(null);
+    setPendingEntryMode('friend');
+    setScreenMode('commander_select');
+  };
+
+  const handleConfirmCommanderAndEnter = () => {
+    unlockMiniChessAudio();
+    clearWaitingTimers();
+    if (pendingEntryMode === 'friend') {
+      void startFreshWaitingRoom();
+      return;
+    }
+
+    setScreenMode('entering');
+    setEnterCountdownSec(10);
+    enterCountdownRef.current = window.setInterval(() => {
+      setEnterCountdownSec((prev) => {
+        if (prev === null || prev <= 1) {
+          if (enterCountdownRef.current !== null) {
+            window.clearInterval(enterCountdownRef.current);
+            enterCountdownRef.current = null;
+          }
+          setEnterCountdownSec(null);
+          setScreenMode('arena');
+          return null;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+  };
+
+  const handleCancelEntering = () => {
+    clearWaitingTimers();
+    setEnterCountdownSec(null);
+    setScreenMode('commander_select');
+  };
+
+  const handleBackFromCommanderSelect = () => {
+    clearWaitingTimers();
+    setEnterCountdownSec(null);
+    setPendingEntryMode(null);
+    setScreenMode('mode_select');
   };
 
   const handleReinvite = async () => {
@@ -321,7 +371,14 @@ export const SsmMiniChessFlow: React.FC<SsmMiniChessFlowProps> = ({
 
   // Detect room transitions: starting (4/4 humans) -> playing -> arena, or cancelled
   useEffect(() => {
-    if (!isOpen || !room || screenMode === 'mode_select') return;
+    if (
+      !isOpen ||
+      !room ||
+      screenMode === 'mode_select' ||
+      screenMode === 'commander_select'
+    ) {
+      return;
+    }
 
     if (room.status === 'playing') {
       clearWaitingTimers();
@@ -476,6 +533,7 @@ export const SsmMiniChessFlow: React.FC<SsmMiniChessFlowProps> = ({
         playerName={currentUser.displayName || ''}
         currentUserUid={currentUser.uid}
         room={room}
+        commanderId={selectedCommanderId}
         isSoundEnabled={isSoundEnabled}
         onToggleSound={onToggleSound}
         onExitToLobby={() => {
@@ -486,6 +544,7 @@ export const SsmMiniChessFlow: React.FC<SsmMiniChessFlowProps> = ({
             ? () => {
                 setWaitingRoomId(null);
                 setRoom(null);
+                setPendingEntryMode(null);
                 onClearRoom();
                 setScreenMode('mode_select');
               }
@@ -494,6 +553,238 @@ export const SsmMiniChessFlow: React.FC<SsmMiniChessFlowProps> = ({
         onAwardCoins={onAwardCoins}
         onGameplayActive={onGameplayActive}
       />
+    );
+  }
+
+  if (screenMode === 'commander_select') {
+    const selectedCmd = COMMANDER_BY_ID[selectedCommanderId];
+    return (
+      <div className="relative flex-1 min-h-0 p-2.5 sm:p-4 bg-[#F8FAFB] overflow-y-auto ssm-scroll">
+        <div className="w-full max-w-3xl mx-auto flex flex-col gap-2.5 sm:gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={handleBackFromCommanderSelect}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#54656F] hover:text-[#111B21] transition-colors cursor-pointer min-h-[30px]"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>{mc.commanderBackBtn}</span>
+            </button>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  unlockMiniChessAudio();
+                  onToggleSound();
+                }}
+                aria-label={isSoundEnabled ? mc.muteAria : mc.unmuteAria}
+                className="w-8 h-8 rounded-full border border-[#E6ECE9] bg-white flex items-center justify-center text-[#54656F] hover:bg-[#F0F2F5] hover:text-[#111B21] transition-colors cursor-pointer"
+              >
+                {isSoundEnabled ? (
+                  <Volume2 className="w-4 h-4" />
+                ) : (
+                  <VolumeX className="w-4 h-4" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleExitFromMiniChessToLobby()}
+                aria-label={mc.lobby}
+                title={mc.lobby}
+                className="w-8 h-8 rounded-full border border-[#E6ECE9] bg-white flex items-center justify-center text-[#54656F] hover:bg-red-50 hover:border-red-200 hover:text-red-600 transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          <div className="rounded-2xl bg-white border border-[#E6ECE9] px-3 py-2.5 sm:px-4 sm:py-3 flex items-center justify-between gap-3 shadow-2xs">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <CommanderVectorIcon commanderId={selectedCommanderId} size={34} />
+              <div className="min-w-0">
+                <h3 className="font-display text-sm sm:text-base font-extrabold text-[#111B21] leading-tight">
+                  {mc.commanderSelectTitle}
+                </h3>
+                <p className="text-[11px] sm:text-xs text-[#54656F] leading-snug">
+                  {mc.commanderSelectSub}
+                </p>
+              </div>
+            </div>
+            <span
+              className={`hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[11px] font-bold shrink-0 ${selectedCmd.bgTintClass} ${selectedCmd.borderTintClass} ${selectedCmd.textAccentClass}`}
+            >
+              {selectedCmd.name} ·{' '}
+              {language === 'en' ? selectedCmd.shortDescEn : selectedCmd.shortDesc}
+            </span>
+          </div>
+
+          {waitingError && (
+            <div className="rounded-xl bg-red-50 border border-red-200 p-2.5 text-xs text-red-700 flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{waitingError}</span>
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 landscape:grid-cols-4 sm:grid-cols-4 gap-2">
+            {COMMANDERS.map((cmd) => {
+              const isSelected = cmd.id === selectedCommanderId;
+              const roleTag = language === 'en' ? cmd.roleTagEn : cmd.roleTag;
+              const skillName = language === 'en' ? cmd.skillNameEn : cmd.skillName;
+              const shortDesc = language === 'en' ? cmd.shortDescEn : cmd.shortDesc;
+              const detailDesc =
+                language === 'en' ? cmd.detailDescEn : cmd.detailDesc;
+
+              return (
+                <button
+                  key={cmd.id}
+                  type="button"
+                  onClick={() => {
+                    unlockMiniChessAudio();
+                    setSelectedCommanderId(cmd.id);
+                  }}
+                  className={`rounded-2xl border p-2.5 sm:p-3 text-left flex flex-col gap-1.5 transition-all cursor-pointer ${
+                    isSelected
+                      ? `${cmd.bgTintClass} ${cmd.borderTintClass} ring-2 ring-offset-1 shadow-sm`
+                      : 'bg-white border-[#D8E3DF] hover:border-[#008069]/60 hover:bg-[#F4FBF7]'
+                  }`}
+                  style={
+                    isSelected
+                      ? ({ '--tw-ring-color': cmd.accentHex } as React.CSSProperties)
+                      : undefined
+                  }
+                >
+                  <div className="flex items-start justify-between gap-1.5">
+                    <CommanderVectorIcon commanderId={cmd.id} size={34} />
+                    <span
+                      className={`text-[9.5px] font-extrabold px-1.5 py-0.5 rounded-full border leading-none ${
+                        isSelected
+                          ? 'bg-white border-current'
+                          : 'bg-slate-50 border-slate-200 text-[#54656F]'
+                      }`}
+                      style={isSelected ? { color: cmd.accentHex } : undefined}
+                    >
+                      {isSelected ? mc.commanderSelectedTag : roleTag}
+                    </span>
+                  </div>
+
+                  <div className="min-w-0">
+                    <div className="flex items-center justify-between gap-1">
+                      <p className="font-display text-xs sm:text-sm font-extrabold text-[#111B21] truncate">
+                        {cmd.name}
+                      </p>
+                      {isSelected && (
+                        <Check
+                          className="w-3.5 h-3.5 shrink-0"
+                          style={{ color: cmd.accentHex }}
+                        />
+                      )}
+                    </div>
+                    <p
+                      className={`text-[10.5px] font-bold truncate ${cmd.textAccentClass}`}
+                    >
+                      {skillName}
+                    </p>
+                  </div>
+
+                  <p className="text-[10px] font-semibold text-[#111B21] leading-snug landscape:line-clamp-2 sm:line-clamp-none">
+                    {shortDesc}
+                  </p>
+                  <p className="hidden sm:block text-[10px] text-[#54656F] leading-snug mt-auto">
+                    {detailDesc}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-2 pt-0.5">
+            <button
+              type="button"
+              onClick={handleBackFromCommanderSelect}
+              className="px-3.5 py-2.5 rounded-xl border border-[#D1D7DB] bg-white hover:bg-[#F0F2F5] text-xs font-bold text-[#54656F] transition-colors cursor-pointer shrink-0"
+            >
+              {mc.commanderBackBtn}
+            </button>
+            <button
+              type="button"
+              disabled={creatingRoom}
+              onClick={handleConfirmCommanderAndEnter}
+              className="flex-1 py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] disabled:opacity-60 text-white text-xs sm:text-sm font-extrabold transition-colors cursor-pointer shadow-xs"
+            >
+              {creatingRoom
+                ? mc.waitingInvitedPending
+                : `${mc.commanderConfirmBtn} (${selectedCmd.name})`}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (screenMode === 'entering') {
+    const selectedCmd = COMMANDER_BY_ID[selectedCommanderId];
+    const secDisplay = enterCountdownSec ?? 0;
+    return (
+      <div className="relative flex-1 min-h-0 p-3 sm:p-5 bg-[#F8FAFB] flex items-center justify-center overflow-y-auto ssm-scroll">
+        <div className="w-full max-w-md rounded-2xl bg-white border border-[#E6ECE9] p-5 text-center space-y-3.5 shadow-sm">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[#008069]">
+              {mc.commanderEnteringTitle}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                unlockMiniChessAudio();
+                onToggleSound();
+              }}
+              aria-label={isSoundEnabled ? mc.muteAria : mc.unmuteAria}
+              className="w-7 h-7 rounded-full border border-[#E6ECE9] bg-[#F8FAFB] flex items-center justify-center text-[#54656F] hover:bg-[#F0F2F5] cursor-pointer"
+            >
+              {isSoundEnabled ? (
+                <Volume2 className="w-3.5 h-3.5" />
+              ) : (
+                <VolumeX className="w-3.5 h-3.5" />
+              )}
+            </button>
+          </div>
+
+          <div className="flex items-center justify-center gap-3">
+            <CommanderVectorIcon commanderId={selectedCommanderId} size={46} />
+            <div className="text-left min-w-0">
+              <p className="text-xs font-extrabold text-[#111B21]">
+                {selectedCmd.name}
+              </p>
+              <p className={`text-[11px] font-bold ${selectedCmd.textAccentClass}`}>
+                {language === 'en' ? selectedCmd.skillNameEn : selectedCmd.skillName}
+              </p>
+              <p className="text-[10.5px] text-[#54656F]">
+                {language === 'en' ? selectedCmd.shortDescEn : selectedCmd.shortDesc}
+              </p>
+            </div>
+          </div>
+
+          <div className="rounded-xl bg-[#008069]/10 border border-[#008069]/35 p-3.5 space-y-2">
+            <div className="w-11 h-11 rounded-full bg-[#008069] text-white flex items-center justify-center mx-auto text-base font-extrabold tabular-nums animate-pulse">
+              {secDisplay}
+            </div>
+            <p className="text-xs font-bold text-[#005C4B]">
+              {mc.enterArenaCountdown.replace('{sec}', String(secDisplay))}
+            </p>
+            <p className="text-[11px] text-[#54656F]">
+              {mc.commanderEnteringSub.replace('{name}', selectedCmd.name)}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleCancelEntering}
+            className="w-full py-2 px-4 rounded-xl border border-[#D1D7DB] bg-white hover:bg-[#F0F2F5] text-xs font-bold text-[#54656F] transition-colors cursor-pointer"
+          >
+            {mc.commanderCancelEnterBtn}
+          </button>
+        </div>
+      </div>
     );
   }
 
@@ -514,7 +805,10 @@ export const SsmMiniChessFlow: React.FC<SsmMiniChessFlowProps> = ({
           <div className="flex items-center gap-1.5">
             <button
               type="button"
-              onClick={onToggleSound}
+              onClick={() => {
+                unlockMiniChessAudio();
+                onToggleSound();
+              }}
               aria-label={isSoundEnabled ? mc.muteAria : mc.unmuteAria}
               className="w-8 h-8 rounded-full border border-[#E6ECE9] bg-white flex items-center justify-center text-[#54656F] hover:bg-[#F0F2F5] hover:text-[#111B21] transition-colors cursor-pointer"
             >
@@ -617,12 +911,9 @@ export const SsmMiniChessFlow: React.FC<SsmMiniChessFlowProps> = ({
             <button
               type="button"
               onClick={handleOpenVsBot}
-              disabled={enterCountdownSec !== null}
-              className="mt-2 w-full py-2 px-3 rounded-xl bg-[#008069] hover:bg-[#006B57] disabled:opacity-50 text-white text-xs font-bold transition-colors cursor-pointer text-center shadow-2xs"
+              className="mt-2 w-full py-2 px-3 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-xs font-bold transition-colors cursor-pointer text-center shadow-2xs"
             >
-              {enterCountdownSec !== null
-                ? mc.enterArenaCountdown.replace('{sec}', String(enterCountdownSec))
-                : mc.enterGameBtn}
+              {mc.enterGameBtn}
             </button>
           </div>
 
@@ -708,13 +999,51 @@ export const SsmMiniChessFlow: React.FC<SsmMiniChessFlowProps> = ({
         </div>
       </div>
 
-      <div className="rounded-2xl bg-white border border-[#E6ECE9] p-3.5 space-y-1">
-        <h3 className="font-display text-sm font-extrabold text-[#111B21]">
-          {mc.waitingTitle}
-        </h3>
-        <p className="text-[11px] text-[#54656F]">
-          {mc.waitingSubtitle.replace('{count}', String(joinedCount))}
-        </p>
+      <div className="rounded-2xl bg-white border border-[#E6ECE9] p-3.5 space-y-2">
+        <div>
+          <h3 className="font-display text-sm font-extrabold text-[#111B21]">
+            {mc.waitingTitle}
+          </h3>
+          <p className="text-[11px] text-[#54656F]">
+            {mc.waitingSubtitle.replace('{count}', String(joinedCount))}
+          </p>
+        </div>
+        <div className="grid grid-cols-4 gap-1.5 pt-0.5">
+          {COMMANDERS.map((cmd) => {
+            const active = cmd.id === selectedCommanderId;
+            return (
+              <button
+                key={cmd.id}
+                type="button"
+                onClick={() => {
+                  unlockMiniChessAudio();
+                  setSelectedCommanderId(cmd.id);
+                }}
+                className={`rounded-xl border px-1.5 py-1 flex items-center gap-1.5 min-w-0 text-left transition-all cursor-pointer ${
+                  active
+                    ? `${cmd.bgTintClass} ${cmd.borderTintClass} ring-1`
+                    : 'bg-[#F8FAFB] border-[#E6ECE9] hover:border-[#008069]/40'
+                }`}
+                style={
+                  active
+                    ? ({ '--tw-ring-color': cmd.accentHex } as React.CSSProperties)
+                    : undefined
+                }
+                title={language === 'en' ? cmd.shortDescEn : cmd.shortDesc}
+              >
+                <CommanderVectorIcon commanderId={cmd.id} size={20} />
+                <div className="min-w-0">
+                  <p className="text-[10.5px] font-extrabold text-[#111B21] truncate leading-tight">
+                    {cmd.name}
+                  </p>
+                  <p className={`text-[9px] font-semibold truncate leading-tight ${cmd.textAccentClass}`}>
+                    {language === 'en' ? cmd.roleTagEn : cmd.roleTag}
+                  </p>
+                </div>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {waitingError && (

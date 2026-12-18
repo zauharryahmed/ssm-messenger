@@ -1,6 +1,13 @@
 import React from 'react';
 import { FACTIONS, HERO_BY_ID, ROLES } from './constants';
-import type { FactionId, HeroId, RoleId, SpecialUnitId, UnitTeam } from './types';
+import type {
+  CommanderId,
+  FactionId,
+  HeroId,
+  RoleId,
+  SpecialUnitId,
+  UnitTeam,
+} from './types';
 
 export const CoinVectorIcon: React.FC<{ className?: string }> = ({
   className = 'w-4 h-4',
@@ -732,5 +739,112 @@ export const ParticipantVectorAvatar: React.FC<{
         </span>
       )}
     </div>
+  );
+};
+
+export const CommanderVectorIcon: React.FC<{
+  commanderId: CommanderId;
+  size?: number;
+  className?: string;
+}> = ({ commanderId, size = 40, className = '' }) => {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 48 48"
+      className={`shrink-0 ${className}`}
+      fill="none"
+      aria-hidden="true"
+    >
+      {commanderId === 'brave' && (
+        <g>
+          <circle cx="24" cy="24" r="21" fill="#FEE2E2" stroke="#DC2626" strokeWidth="2.2" />
+          {/* Crimson Warlord Crest & Crossed Blades */}
+          <path d="M13 33L33 13" stroke="#991B1B" strokeWidth="2.8" strokeLinecap="round" />
+          <path d="M35 33L15 13" stroke="#DC2626" strokeWidth="2.8" strokeLinecap="round" />
+          <path
+            d="M17 20C17 14.5 20.2 11 24 11C27.8 11 31 14.5 31 20V27L24 34L17 27V20Z"
+            fill="#EF4444"
+            stroke="#7F1D1D"
+            strokeWidth="2"
+            strokeLinejoin="round"
+          />
+          <path d="M24 14L26.2 19.5L31 20.5L26.8 23.8L27.8 29L24 26.2L20.2 29L21.2 23.8L17 20.5L21.8 19.5L24 14Z" fill="#FEF08A" />
+        </g>
+      )}
+      {commanderId === 'lovely' && (
+        <g>
+          <circle cx="24" cy="24" r="21" fill="#FCE7F3" stroke="#DB2777" strokeWidth="2.2" />
+          {/* Golden Crown & Radiant Heart Charm */}
+          <path
+            d="M16 15L19.5 19L24 13L28.5 19L32 15L30.5 22H17.5L16 15Z"
+            fill="#FBBF24"
+            stroke="#B45309"
+            strokeWidth="1.6"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M24 36.5C24 36.5 14 30.2 14 23.5C14 20.3 16.5 18 19.4 18C21.3 18 23 19 24 20.5C25 19 26.7 18 28.6 18C31.5 18 34 20.3 34 23.5C34 30.2 24 36.5 24 36.5Z"
+            fill="#EC4899"
+            stroke="#9D174D"
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
+          <circle cx="20" cy="23.5" r="1.6" fill="#FCE7F3" />
+        </g>
+      )}
+      {commanderId === 'genius' && (
+        <g>
+          <circle cx="24" cy="24" r="21" fill="#EDE9FE" stroke="#7C3AED" strokeWidth="2.2" />
+          {/* Arcane Orbit & Crystal Core */}
+          <ellipse
+            cx="24"
+            cy="24"
+            rx="16"
+            ry="6.5"
+            transform="rotate(-28 24 24)"
+            stroke="#8B5CF6"
+            strokeWidth="1.7"
+          />
+          <ellipse
+            cx="24"
+            cy="24"
+            rx="16"
+            ry="6.5"
+            transform="rotate(28 24 24)"
+            stroke="#6D28D9"
+            strokeWidth="1.7"
+          />
+          <polygon
+            points="24,10 30,22 24,38 18,22"
+            fill="#7C3AED"
+            stroke="#4C1D95"
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
+          <polygon points="24,14 27,22 24,31 21,22" fill="#DDD6FE" />
+        </g>
+      )}
+      {commanderId === 'hardy' && (
+        <g>
+          <circle cx="24" cy="24" r="21" fill="#CCFBF1" stroke="#0F766E" strokeWidth="2.2" />
+          {/* Iron Bastion Greatshield */}
+          <path
+            d="M24 10L35 14.5V23.5C35 30.8 30.2 35.8 24 38.2C17.8 35.8 13 30.8 13 23.5V14.5L24 10Z"
+            fill="#14B8A6"
+            stroke="#115E59"
+            strokeWidth="2"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M24 14V34M16.5 22.5H31.5"
+            stroke="#F0FDFA"
+            strokeWidth="2.6"
+            strokeLinecap="round"
+          />
+          <circle cx="24" cy="22.5" r="3.2" fill="#FDE68A" stroke="#115E59" strokeWidth="1.4" />
+        </g>
+      )}
+    </svg>
   );
 };

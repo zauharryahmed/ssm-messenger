@@ -100,6 +100,25 @@ export interface HeroDef {
   range: number;
 }
 
+export type CommanderId = 'brave' | 'lovely' | 'genius' | 'hardy';
+
+export interface CommanderDef {
+  id: CommanderId;
+  name: string;
+  roleTag: string;
+  roleTagEn: string;
+  skillName: string;
+  skillNameEn: string;
+  shortDesc: string;
+  shortDescEn: string;
+  detailDesc: string;
+  detailDescEn: string;
+  accentHex: string;
+  bgTintClass: string;
+  borderTintClass: string;
+  textAccentClass: string;
+}
+
 export type CreepRoundKind = 'normal' | 'mid_gold_hp' | 'tower' | 'boss';
 
 export interface TeamCreepBuffs {
@@ -199,6 +218,7 @@ export interface BattleUnit {
   isHitFlash: boolean;
   lastActionTick: number;
   atkSpeedBonusPct?: number;
+  ownerCommanderId?: CommanderId;
   activeFactions: Record<FactionId, number>;
   activeRoles: Record<RoleId, number>;
 }
@@ -242,7 +262,12 @@ export interface ParticipantState {
   botTower?: SummonedTower | null;
 }
 
-export type MiniChessScreenMode = 'mode_select' | 'waiting_room' | 'arena';
+export type MiniChessScreenMode =
+  | 'mode_select'
+  | 'commander_select'
+  | 'entering'
+  | 'waiting_room'
+  | 'arena';
 
 export type MiniChessRoomStatus =
   | 'waiting'
@@ -286,6 +311,7 @@ export interface MiniChessRoomParticipantState {
     atkPct: number;
     flatShield: number;
   };
+  commanderId?: CommanderId;
 }
 
 export interface MiniChessRoomBotState {
@@ -364,6 +390,7 @@ export interface RoundBannerSummary {
   goldEarned: number;
   baseGoldEarned?: number;
   interestEarned?: number;
+  commanderGoldEarned?: number;
   otherUpdates: string[];
 }
 

@@ -3,6 +3,7 @@ import { AlertCircle, Grid3x3, Lock, Music, RefreshCw, Shield, Sparkles, Volume2
 import { useTranslation } from '../../i18n/LanguageContext';
 import {
   CoinVectorIcon,
+  CommanderVectorIcon,
   EliminatedVectorIcon,
   FactionVectorIcon,
   MiniChessHeroVector,
@@ -18,6 +19,7 @@ import {
   BOARD_SIZE,
   BOT_PARTICIPANT_TEMPLATES,
   BOSS_SPECIAL_OFFERS,
+  COMMANDER_BY_ID,
   CREEP_BUFF_CHOICES,
   DEPLOY_UPGRADE_COSTS,
   FACTIONS,
@@ -48,6 +50,7 @@ import {
   generateCreepWave,
   getActiveCountsForUnits,
   getArenaRoundTheme,
+  getCommanderEffects,
   getCreepRoundKind,
   getHeroFactions,
   getHeroRoles,
@@ -79,6 +82,7 @@ import {
 } from './orientation';
 import type {
   BattleUnit,
+  CommanderId,
   CreepBuffDef,
   FactionId,
   FloatingCombatPopup,
@@ -104,6 +108,7 @@ interface SsmMiniChessArenaProps {
   playerName: string;
   currentUserUid?: string;
   room?: MiniChessRoom | null;
+  commanderId?: CommanderId;
   isSoundEnabled?: boolean;
   onToggleSound?: () => void;
   onExitToLobby: () => void;
@@ -244,6 +249,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
   playerName,
   currentUserUid,
   room = null,
+  commanderId = 'brave',
   isSoundEnabled: externalSoundEnabled,
   onToggleSound,
   onExitToLobby,
@@ -255,6 +261,13 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
   const mc = MINI_CHESS_UI[language];
   const languageRef = useRef(language);
   languageRef.current = language;
+  const activeCommander = COMMANDER_BY_ID[commanderId];
+  const commanderEffects = useMemo(
+    () => getCommanderEffects(commanderId),
+    [commanderId]
+  );
+  const commanderIdRef = useRef<CommanderId>(commanderId);
+  commanderIdRef.current = commanderId;
 
   // Lock landscape orientation safely on APK / mobile WebView while inside Mini Chess arena
   useMiniChessLandscapeLock(true);
@@ -272,7 +285,9 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
   // Core Match State
   const [round, setRound] = useState<number>(1);
   const [phase, setPhase] = useState<GamePhase>('PREP');
-  const [gold, setGold] = useState<number>(INITIAL_GOLD);
+  const [gold, setGold] = useState<number>(
+    () => INITIAL_GOLD + getCommanderEffects(commanderId).startingGold
+  );
   const goldRef = useRef<number>(gold);
   goldRef.current = gold;
   const [deployCap, setDeployCap] = useState<number>(INITIAL_DEPLOY_CAP);
@@ -464,11 +479,37 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
   }, [room, currentUserUid]);
 
   useEffect(() => {
-    if (phase === 'GAME_OVER') {
-      stopMiniChessBgm();
-      return;
-    }
-    startMiniChessBgm(bgmEnabled, phase === 'BATTLE');
+    const syncBgmPlayback = () => {
+      if (phase === 'GAME_OVER' || !bgmEnabled || document.visibilityState === 'hidden') {
+        stopMiniChessBgm();
+        return;
+      }
+      startMiniChessBgm(true, phase === 'BATTLE');
+    };
+
+    syncBgmPlayback();
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        unlockMiniChessAudio();
+      }
+      syncBgmPlayback();
+    };
+
+    const handleWindowGestureUnlock = () => {
+      if (bgmEnabled && phase !== 'GAME_OVER') {
+        unlockMiniChessAudio();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pointerdown', handleWindowGestureUnlock, { passive: true });
+    window.addEventListener('keydown', handleWindowGestureUnlock, { passive: true });
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pointerdown', handleWindowGestureUnlock);
+      window.removeEventListener('keydown', handleWindowGestureUnlock);
+    };
   }, [bgmEnabled, phase]);
 
   useEffect(() => {
@@ -1544,7 +1585,10 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
             ? ROUND_BASE_GOLD_WIN
             : ROUND_BASE_GOLD_LOSS;
       const interestEarned = calculateGoldInterest(goldRef.current);
-      const goldEarned = baseGoldEarned + interestEarned;
+      const commanderGoldEarned = getCommanderEffects(
+        commanderIdRef.current
+      ).roundGoldBonus;
+      const goldEarned = baseGoldEarned + interestEarned + commanderGoldEarned;
       setParticipants(nextParticipants);
       applyGoldDelta(goldEarned);
 
@@ -1573,6 +1617,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
           round: currentRound,
           army: myBoardArmy,
           buffs: buffsRef.current,
+          commanderId: commanderIdRef.current,
         };
         let botStatesPayload: Record<string, MiniChessRoomBotState> | undefined;
         if (activeRoom.hostUid === myUid && activeRoom.bots.length > 0) {
@@ -1616,6 +1661,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
         goldEarned,
         baseGoldEarned,
         interestEarned,
+        commanderGoldEarned,
         otherUpdates,
       });
 
@@ -1777,6 +1823,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
         round,
         army: myBoardArmy,
         buffs: buffsRef.current,
+        commanderId,
       };
       void syncMiniChessParticipantState(activeRoom.id, myUid, forfeitState, undefined, true).catch(() => {});
     }
@@ -1849,7 +1896,8 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
       'player',
       buffs,
       teamCreepBuffs,
-      summonedTowers
+      summonedTowers,
+      commanderId
     );
 
     const activeCreepKind = getCreepRoundKind(round);
@@ -1858,6 +1906,10 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
       nextOpponentBot?.isHuman && room?.participantStates?.[nextOpponentBot.id]?.buffs
         ? room.participantStates[nextOpponentBot.id].buffs
         : null;
+    const friendRemoteCommanderId =
+      nextOpponentBot?.isHuman && room?.participantStates?.[nextOpponentBot.id]?.commanderId
+        ? room.participantStates[nextOpponentBot.id].commanderId
+        : undefined;
     const botBuffs: TeamPermanentBuffs = friendRemoteBuffs ?? {
       hpPct: Math.max(0, (round - 2) * 0.04),
       atkPct: Math.max(0, (round - 2) * 0.03),
@@ -1865,7 +1917,14 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
     };
     const botBattleUnits = activeCreepKind
       ? generateCreepWave(activeCreepKind, round, languageRef.current)
-      : createBattleUnitsFromTeam(botArmies, 'bot', botBuffs, undefined, activeBotTowers);
+      : createBattleUnitsFromTeam(
+          botArmies,
+          'bot',
+          botBuffs,
+          undefined,
+          activeBotTowers,
+          friendRemoteCommanderId
+        );
 
     if (room && currentUserUid) {
       const myPlayer = participants.find((p) => p.isPlayer);
@@ -1883,6 +1942,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
           col: u.col,
         })),
         buffs,
+        commanderId,
       }).catch(() => {});
     }
 
@@ -1969,10 +2029,11 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
     battleUnitsRef.current = [];
     tickCountRef.current = 0;
 
+    const resetGold = INITIAL_GOLD + commanderEffects.startingGold;
     setRound(1);
     setPhase('PREP');
-    goldRef.current = INITIAL_GOLD;
-    setGold(INITIAL_GOLD);
+    goldRef.current = resetGold;
+    setGold(resetGold);
     setDeployCap(INITIAL_DEPLOY_CAP);
     setExtraSlotCardAppeared(false);
     setExtraSlotCardUsed(false);
@@ -2070,6 +2131,16 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
+          <div
+            className={`hidden md:inline-flex items-center gap-1 h-6 lg:h-7 px-1.5 lg:px-2 rounded-lg border text-[10px] lg:text-[11px] font-bold ${activeCommander.bgTintClass} ${activeCommander.borderTintClass} ${activeCommander.textAccentClass}`}
+            title={`${activeCommander.name} · ${
+              language === 'en' ? activeCommander.detailDescEn : activeCommander.detailDesc
+            }`}
+          >
+            <CommanderVectorIcon commanderId={commanderId} size={15} />
+            <span>{activeCommander.name}</span>
+          </div>
+
           <button
             type="button"
             onClick={() => setShowHeroMatrix(true)}
@@ -2874,11 +2945,19 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                             '{base}',
                             String(
                               roundSummary.baseGoldEarned ??
-                                roundSummary.goldEarned - roundSummary.interestEarned
+                                roundSummary.goldEarned -
+                                  roundSummary.interestEarned -
+                                  (roundSummary.commanderGoldEarned ?? 0)
                             )
                           )
                           .replace('{interest}', String(roundSummary.interestEarned))
                       : mc.roundNextHint.replace('{gold}', String(roundSummary.goldEarned))}
+                    {roundSummary.commanderGoldEarned && roundSummary.commanderGoldEarned > 0
+                      ? ` · ${mc.roundGoldCommanderNote.replace(
+                          '{cmd}',
+                          String(roundSummary.commanderGoldEarned)
+                        )}`
+                      : ''}
                   </p>
                 </div>
               )}
@@ -2993,6 +3072,37 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
 
         {/* Right Panel: Standings + Active Buffs + Inspector + Controls + 2x2 Shop (Non-overlapping wrap & safe scroll) */}
         <div className="shrink-0 w-full landscape:w-[240px] sm:landscape:w-[254px] md:landscape:w-[290px] lg:w-[376px] flex flex-col gap-1 lg:gap-1.5 min-w-0 min-h-0 landscape:overflow-y-auto ssm-scroll pr-0.5">
+          {/* Active Commander Badge Card */}
+          <div
+            className={`shrink-0 rounded-xl border px-2 py-1 flex items-center gap-1.5 min-w-0 ${activeCommander.bgTintClass} ${activeCommander.borderTintClass}`}
+            title={
+              language === 'en'
+                ? activeCommander.detailDescEn
+                : activeCommander.detailDesc
+            }
+          >
+            <CommanderVectorIcon commanderId={commanderId} size={22} />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center justify-between gap-1 leading-tight">
+                <span className="text-[9.5px] lg:text-[11px] font-extrabold text-[#111B21] truncate">
+                  {mc.commanderActiveLabel}: {activeCommander.name}
+                </span>
+                <span
+                  className={`text-[8px] lg:text-[9.5px] font-bold shrink-0 ${activeCommander.textAccentClass}`}
+                >
+                  {language === 'en'
+                    ? activeCommander.skillNameEn
+                    : activeCommander.skillName}
+                </span>
+              </div>
+              <p className="text-[8.5px] lg:text-[10px] font-semibold text-[#54656F] truncate leading-tight">
+                {language === 'en'
+                  ? activeCommander.shortDescEn
+                  : activeCommander.shortDesc}
+              </p>
+            </div>
+          </div>
+
           {/* Top Block: 4-Participant Standings + Active Creep Buffs / Tower Badges */}
           <div className="shrink-0 space-y-1">
             <div className="grid grid-cols-4 landscape:grid-cols-2 lg:grid-cols-2 gap-1">
@@ -3090,7 +3200,8 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                     boardActiveCounts.factions,
                     boardActiveCounts.roles,
                     buffs,
-                    teamCreepBuffs
+                    teamCreepBuffs,
+                    commanderId
                   );
                   const sellVal = getUnitSellValue(selectedUnit);
                   const windCount = boardActiveCounts.factions.bayu_angin ?? 0;
@@ -3099,7 +3210,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                   const effCd = Math.max(1, def.attackCooldownTicks - windReduction);
                   const atkPerSec = (
                     (1000 / (effCd * BATTLE_TICK_MS)) *
-                    (1 + teamCreepBuffs.atkSpeedPct)
+                    (1 + teamCreepBuffs.atkSpeedPct + commanderEffects.atkSpeedPct)
                   ).toFixed(1);
                   const defenderCount = boardActiveCounts.roles.defender ?? 0;
                   const dmgRedPct =

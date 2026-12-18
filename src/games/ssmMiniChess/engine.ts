@@ -28,6 +28,7 @@ import type {
   ArenaRoundTheme,
   BattleTickOutcome,
   BattleUnit,
+  CommanderId,
   CreepRoundKind,
   FactionId,
   FloatingCombatPopup,
@@ -195,6 +196,9 @@ let bgmTimer: number | null = null;
 let bgmGainNode: GainNode | null = null;
 let bgmStep = 0;
 let bgmBattleMode: boolean | null = null;
+let bgmShouldPlay = false;
+let bgmTickFn: (() => void) | null = null;
+let bgmUnlockBufferPlayed = false;
 
 export function createUnitUid(prefix = 'mc'): string {
   uidSeq += 1;
@@ -210,13 +214,15 @@ export function createUnitUid(prefix = 'mc'): string {
 function getOrCreateAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
   try {
-    if (!audioCtx) {
+    if (!audioCtx || audioCtx.state === 'closed') {
       const Ctx =
         window.AudioContext ||
         (window as unknown as { webkitAudioContext?: typeof AudioContext })
           .webkitAudioContext;
       if (!Ctx) return null;
       audioCtx = new Ctx();
+      bgmGainNode = null;
+      bgmUnlockBufferPlayed = false;
     }
     return audioCtx;
   } catch {
@@ -227,8 +233,35 @@ function getOrCreateAudioContext(): AudioContext | null {
 export function unlockMiniChessAudio(): void {
   try {
     const ctx = getOrCreateAudioContext();
-    if (ctx && ctx.state === 'suspended') {
-      void ctx.resume().catch(() => {});
+    if (!ctx) return;
+
+    if (!bgmUnlockBufferPlayed) {
+      try {
+        const silentBuf = ctx.createBuffer(1, 1, 22050);
+        const src = ctx.createBufferSource();
+        src.buffer = silentBuf;
+        src.connect(ctx.destination);
+        src.start(0);
+        bgmUnlockBufferPlayed = true;
+      } catch {
+        // Ignore silent unlock buffer errors
+      }
+    }
+
+    if (ctx.state === 'suspended') {
+      void ctx
+        .resume()
+        .then(() => {
+          if (
+            bgmShouldPlay &&
+            bgmTickFn &&
+            bgmTimer !== null &&
+            audioCtx?.state === 'running'
+          ) {
+            bgmTickFn();
+          }
+        })
+        .catch(() => {});
     }
   } catch {
     // Ignore audio context errors on restricted browsers
@@ -269,13 +302,44 @@ function scheduleTone(
   }
 }
 
-export function stopMiniChessBgm(): void {
+function scheduleBgmVoice(
+  ctx: AudioContext,
+  destination: AudioNode,
+  freq: number,
+  startAt: number,
+  durationSec: number,
+  type: OscillatorType,
+  peakGain: number
+): void {
+  const osc = ctx.createOscillator();
+  const env = ctx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, startAt);
+
+  env.gain.setValueAtTime(0.0001, startAt);
+  env.gain.linearRampToValueAtTime(peakGain, startAt + 0.015);
+  env.gain.exponentialRampToValueAtTime(0.0001, startAt + durationSec);
+
+  osc.connect(env);
+  env.connect(destination);
+  osc.start(startAt);
+  osc.stop(startAt + durationSec + 0.03);
+}
+
+function clearBgmTimerOnly(): void {
   if (bgmTimer !== null) {
     window.clearInterval(bgmTimer);
     bgmTimer = null;
   }
+}
+
+export function stopMiniChessBgm(): void {
+  bgmShouldPlay = false;
   bgmBattleMode = null;
-  if (bgmGainNode && audioCtx) {
+  bgmTickFn = null;
+  clearBgmTimerOnly();
+
+  if (bgmGainNode && audioCtx && audioCtx.state !== 'closed') {
     try {
       const now = audioCtx.currentTime;
       bgmGainNode.gain.cancelScheduledValues(now);
@@ -292,65 +356,134 @@ export function startMiniChessBgm(enabled: boolean, isBattlePhase: boolean): voi
     return;
   }
 
-  if (bgmTimer !== null && bgmBattleMode === isBattlePhase) {
-    return;
-  }
-
-  stopMiniChessBgm();
-  bgmBattleMode = isBattlePhase;
+  bgmShouldPlay = true;
 
   try {
     const ctx = getOrCreateAudioContext();
     if (!ctx) return;
-    if (ctx.state === 'suspended') {
-      void ctx.resume().catch(() => {});
-    }
 
     if (!bgmGainNode || bgmGainNode.context !== ctx) {
       bgmGainNode = ctx.createGain();
-      bgmGainNode.gain.setValueAtTime(1, ctx.currentTime);
+      bgmGainNode.gain.setValueAtTime(0.45, ctx.currentTime);
       bgmGainNode.connect(ctx.destination);
     } else {
-      bgmGainNode.gain.cancelScheduledValues(ctx.currentTime);
-      bgmGainNode.gain.setValueAtTime(1, ctx.currentTime);
+      const now = ctx.currentTime;
+      bgmGainNode.gain.cancelScheduledValues(now);
+      bgmGainNode.gain.setTargetAtTime(0.45, now, 0.04);
     }
 
-    // Soft strategic fantasy arpeggio loop (low gain so SFX remains clear)
-    const intervalMs = isBattlePhase ? 720 : 1280;
-    const notes = isBattlePhase
-      ? [220, 261.63, 329.63, 392, 440, 392, 329.63, 293.66]
-      : [196, 246.94, 293.66, 392, 329.63, 293.66, 246.94, 220];
+    if (bgmTimer !== null && bgmBattleMode === isBattlePhase) {
+      if (ctx.state === 'suspended') {
+        void ctx
+          .resume()
+          .then(() => {
+            if (bgmShouldPlay && bgmTickFn && audioCtx?.state === 'running') {
+              bgmTickFn();
+            }
+          })
+          .catch(() => {});
+      }
+      return;
+    }
+
+    clearBgmTimerOnly();
+    bgmBattleMode = isBattlePhase;
+
+    // Strategic fantasy marimba/lute BGM: calm progression during Prep, upbeat tactical pulse during Battle
+    const intervalMs = isBattlePhase ? 240 : 380;
+    const melodyNotes = isBattlePhase
+      ? [
+          440.0, 523.25, 659.25, 523.25,
+          587.33, 659.25, 783.99, 659.25,
+          698.46, 659.25, 587.33, 523.25,
+          587.33, 523.25, 493.88, 392.0,
+        ]
+      : [
+          392.0, 493.88, 587.33, 659.25,
+          587.33, 493.88, 440.0, 523.25,
+          349.23, 440.0, 523.25, 659.25,
+          587.33, 523.25, 493.88, 392.0,
+        ];
+    const bassNotes = isBattlePhase
+      ? [
+          220.0, 0, 329.63, 220.0,
+          196.0, 0, 293.66, 196.0,
+          174.61, 0, 261.63, 174.61,
+          196.0, 246.94, 293.66, 0,
+        ]
+      : [
+          196.0, 0, 293.66, 0,
+          220.0, 0, 261.63, 0,
+          174.61, 0, 261.63, 0,
+          196.0, 0, 246.94, 0,
+        ];
 
     const playTick = () => {
       try {
         const c = getOrCreateAudioContext();
-        if (!c || c.state !== 'running' || !bgmGainNode) return;
-        const freq = notes[bgmStep % notes.length];
+        if (!c || c.state !== 'running' || !bgmGainNode || !bgmShouldPlay) return;
+        const idx = bgmStep % melodyNotes.length;
         bgmStep += 1;
 
-        const now = c.currentTime;
-        const osc = c.createOscillator();
-        const env = c.createGain();
-        osc.type = isBattlePhase ? 'triangle' : 'sine';
-        osc.frequency.setValueAtTime(freq, now);
+        const now = c.currentTime + 0.015;
+        const melFreq = melodyNotes[idx];
+        const bassFreq = bassNotes[idx];
 
-        const peak = isBattlePhase ? 0.015 : 0.011;
-        const dur = isBattlePhase ? 0.52 : 0.92;
-        env.gain.setValueAtTime(0.0001, now);
-        env.gain.exponentialRampToValueAtTime(peak, now + 0.035);
-        env.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+        if (melFreq > 0) {
+          scheduleBgmVoice(
+            c,
+            bgmGainNode,
+            melFreq,
+            now,
+            isBattlePhase ? 0.21 : 0.34,
+            'triangle',
+            isBattlePhase ? 0.1 : 0.09
+          );
+          if (!isBattlePhase) {
+            scheduleBgmVoice(
+              c,
+              bgmGainNode,
+              melFreq * 2,
+              now,
+              0.14,
+              'sine',
+              0.024
+            );
+          }
+        }
 
-        osc.connect(env);
-        env.connect(bgmGainNode);
-        osc.start(now);
-        osc.stop(now + dur + 0.04);
+        if (bassFreq > 0) {
+          scheduleBgmVoice(
+            c,
+            bgmGainNode,
+            bassFreq,
+            now,
+            isBattlePhase ? 0.22 : 0.48,
+            'triangle',
+            isBattlePhase ? 0.08 : 0.07
+          );
+        }
       } catch {
         // Ignore BGM tick errors
       }
     };
 
     bgmStep = 0;
-    playTick();
+    bgmTickFn = playTick;
+
+    if (ctx.state === 'suspended') {
+      void ctx
+        .resume()
+        .then(() => {
+          if (bgmShouldPlay && bgmTickFn === playTick && audioCtx?.state === 'running') {
+            playTick();
+          }
+        })
+        .catch(() => {});
+    } else {
+      playTick();
+    }
+
     bgmTimer = window.setInterval(playTick, intervalMs);
   } catch {
     // Ignore BGM initialization errors
@@ -958,20 +1091,101 @@ export interface TeamPermanentBuffs {
   flatShield: number;
 }
 
+export interface CommanderPassiveEffects {
+  atkPct: number;
+  atkSpeedPct: number;
+  hpPct: number;
+  flatShield: number;
+  startingGold: number;
+  roundGoldBonus: number;
+  cooldownHasteChance: number;
+  skillBurstInterval: number;
+  skillBurstBonusPct: number;
+}
+
+export function getCommanderEffects(
+  commanderId?: CommanderId
+): CommanderPassiveEffects {
+  switch (commanderId) {
+    case 'brave':
+      return {
+        atkPct: 0.12,
+        atkSpeedPct: 0.12,
+        hpPct: 0,
+        flatShield: 0,
+        startingGold: 0,
+        roundGoldBonus: 0,
+        cooldownHasteChance: 0,
+        skillBurstInterval: 0,
+        skillBurstBonusPct: 0,
+      };
+    case 'lovely':
+      return {
+        atkPct: 0,
+        atkSpeedPct: 0,
+        hpPct: 0,
+        flatShield: 0,
+        startingGold: 2,
+        roundGoldBonus: 1,
+        cooldownHasteChance: 0,
+        skillBurstInterval: 0,
+        skillBurstBonusPct: 0,
+      };
+    case 'genius':
+      return {
+        atkPct: 0,
+        atkSpeedPct: 0,
+        hpPct: 0,
+        flatShield: 0,
+        startingGold: 0,
+        roundGoldBonus: 0,
+        cooldownHasteChance: 0.25,
+        skillBurstInterval: 3,
+        skillBurstBonusPct: 0.22,
+      };
+    case 'hardy':
+      return {
+        atkPct: 0,
+        atkSpeedPct: 0,
+        hpPct: 0.12,
+        flatShield: 65,
+        startingGold: 0,
+        roundGoldBonus: 0,
+        cooldownHasteChance: 0,
+        skillBurstInterval: 0,
+        skillBurstBonusPct: 0,
+      };
+    default:
+      return {
+        atkPct: 0,
+        atkSpeedPct: 0,
+        hpPct: 0,
+        flatShield: 0,
+        startingGold: 0,
+        roundGoldBonus: 0,
+        cooldownHasteChance: 0,
+        skillBurstInterval: 0,
+        skillBurstBonusPct: 0,
+      };
+  }
+}
+
 export function previewUnitCombatStats(
   unit: { heroId: HeroId; star: StarLevel },
   factions: Record<FactionId, number>,
   roles: Record<RoleId, number>,
   buffs: TeamPermanentBuffs,
-  creepBuffs?: TeamCreepBuffs
+  creepBuffs?: TeamCreepBuffs,
+  commanderId?: CommanderId
 ): { maxHp: number; atk: number; shield: number; range: number } {
   const def = HERO_BY_ID[unit.heroId];
+  const cmdEffects = getCommanderEffects(commanderId);
   const hpStarMult = unit.star === 1 ? 1 : unit.star === 2 ? 1.75 : 3.0;
   const atkStarMult = unit.star === 1 ? 1 : unit.star === 2 ? 1.65 : 2.75;
 
-  let hpMult = 1 + buffs.hpPct + (creepBuffs?.hpPct ?? 0);
-  let atkMult = 1 + buffs.atkPct + (creepBuffs?.atkPct ?? 0);
-  let shield = buffs.flatShield;
+  let hpMult = 1 + buffs.hpPct + (creepBuffs?.hpPct ?? 0) + cmdEffects.hpPct;
+  let atkMult = 1 + buffs.atkPct + (creepBuffs?.atkPct ?? 0) + cmdEffects.atkPct;
+  let shield = buffs.flatShield + cmdEffects.flatShield;
 
   // Check all factions possessed by this hero (supports Hybrid 2-Faction heroes)
   for (const fid of getHeroFactions(def)) {
@@ -1028,14 +1242,23 @@ export function createBattleUnitsFromTeam(
   team: UnitTeam,
   buffs: TeamPermanentBuffs,
   creepBuffs?: TeamCreepBuffs,
-  towers: SummonedTower[] = []
+  towers: SummonedTower[] = [],
+  commanderId?: CommanderId
 ): BattleUnit[] {
   const { factions, roles } = getActiveCountsForUnits(units, towers);
-  const atkSpeedPct = creepBuffs?.atkSpeedPct ?? 0;
+  const cmdEffects = getCommanderEffects(commanderId);
+  const atkSpeedPct = (creepBuffs?.atkSpeedPct ?? 0) + cmdEffects.atkSpeedPct;
 
   const battleHeroes: BattleUnit[] = units.map((u) => {
     const def = HERO_BY_ID[u.heroId];
-    const stats = previewUnitCombatStats(u, factions, roles, buffs, creepBuffs);
+    const stats = previewUnitCombatStats(
+      u,
+      factions,
+      roles,
+      buffs,
+      creepBuffs,
+      commanderId
+    );
     const windTier = factions.bayu_angin ?? 0;
     const speedReduction =
       heroHasFaction(def, 'bayu_angin') && windTier >= 2 ? 1 : 0;
@@ -1054,7 +1277,7 @@ export function createBattleUnitsFromTeam(
       atk: stats.atk,
       range: stats.range,
       attackCooldownTicks: cd,
-      ticksUntilAction: Math.floor(Math.random() * 2),
+      ticksUntilAction: commanderId === 'genius' ? 0 : Math.floor(Math.random() * 2),
       attackCount: 0,
       firstStrikeUsed: false,
       bruiserStacks: 0,
@@ -1063,6 +1286,7 @@ export function createBattleUnitsFromTeam(
       isHitFlash: false,
       lastActionTick: -1,
       atkSpeedBonusPct: atkSpeedPct,
+      ownerCommanderId: commanderId,
       activeFactions: factions,
       activeRoles: roles,
     };
@@ -1075,12 +1299,12 @@ export function createBattleUnitsFromTeam(
       units.map((u) => ({ row: u.row, col: u.col })),
       team
     );
-    const hpMult = 1 + buffs.hpPct + (creepBuffs?.hpPct ?? 0);
-    const atkMult = 1 + buffs.atkPct + (creepBuffs?.atkPct ?? 0);
+    const hpMult = 1 + buffs.hpPct + (creepBuffs?.hpPct ?? 0) + cmdEffects.hpPct;
+    const atkMult = 1 + buffs.atkPct + (creepBuffs?.atkPct ?? 0) + cmdEffects.atkPct;
     for (const { tower, row, col } of placements) {
       let tHpMult = hpMult;
       let tAtkMult = atkMult;
-      let tShield = buffs.flatShield;
+      let tShield = buffs.flatShield + cmdEffects.flatShield;
       const fCnt = factions[tower.faction] ?? 0;
       const rCnt = roles[tower.role] ?? 0;
       if (tower.faction === 'rim_rimba') {
@@ -1141,6 +1365,7 @@ export function createBattleUnitsFromTeam(
         isHitFlash: false,
         lastActionTick: -1,
         atkSpeedBonusPct: atkSpeedPct,
+        ownerCommanderId: commanderId,
         activeFactions: factions,
         activeRoles: roles,
       });
@@ -1926,6 +2151,16 @@ export function stepBattleTick(
         }
       }
 
+      const cmdEffects = getCommanderEffects(actor.ownerCommanderId);
+      let isSkillBurst = false;
+      if (
+        cmdEffects.skillBurstInterval > 0 &&
+        actor.attackCount % cmdEffects.skillBurstInterval === 0
+      ) {
+        dmg *= 1 + cmdEffects.skillBurstBonusPct;
+        isSkillBurst = true;
+      }
+
       sfxEvents.push(isCrit ? 'crit' : 'attack');
       const dealt = applyDamageToUnit(
         target,
@@ -1937,7 +2172,7 @@ export function stepBattleTick(
         },
         popups,
         sfxEvents,
-        isCrit ? 'crit' : 'damage'
+        isSkillBurst ? 'arcane' : isCrit ? 'crit' : 'damage'
       );
 
       // Embunnusa: Lifesteal (3/4 of 25% / 18%) + 3/3 overheal -> Shield
@@ -1966,9 +2201,13 @@ export function stepBattleTick(
         }
       }
 
-      // Mage 4/6 & 6/6: Arcane AoE explosion (4/6 every 3rd hit 34%, 6/6 every 2nd hit 52%)
+      // Mage 4/6 & 6/6: Arcane AoE explosion (4/6 every 3rd hit 34%, 6/6 every 2nd hit 52%; Genius reduces proc interval by 1)
       const mageCount = actor.activeRoles.mage ?? 0;
-      const mageProcInterval = mageCount >= 6 ? 2 : mageCount >= 4 ? 3 : 0;
+      const baseMageInterval = mageCount >= 6 ? 2 : mageCount >= 4 ? 3 : 0;
+      const mageProcInterval =
+        baseMageInterval > 0
+          ? Math.max(1, baseMageInterval - (actor.ownerCommanderId === 'genius' ? 1 : 0))
+          : 0;
       if (
         actorRoles.includes('mage') &&
         mageProcInterval > 0 &&
@@ -2014,7 +2253,7 @@ export function stepBattleTick(
       }
     }
 
-    // Bayu Angin 3/3 + Creep Attack Speed% quick follow-up recovery
+    // Bayu Angin 3/3 + Creep Attack Speed% + Commander Haste recovery
     const windTier = actor.activeFactions.bayu_angin ?? 0;
     const windBonus =
       actorFactions.includes('bayu_angin') && windTier >= 3 && Math.random() < 0.21
@@ -2025,9 +2264,15 @@ export function stepBattleTick(
       Math.random() < Math.min(0.75, actor.atkSpeedBonusPct ?? 0)
         ? 1
         : 0;
+    const actorCmdEffects = getCommanderEffects(actor.ownerCommanderId);
+    const commanderCdBonus =
+      actorCmdEffects.cooldownHasteChance > 0 &&
+      Math.random() < actorCmdEffects.cooldownHasteChance
+        ? 1
+        : 0;
     actor.ticksUntilAction = Math.max(
       0,
-      actor.attackCooldownTicks - 1 - windBonus - creepHasteBonus
+      actor.attackCooldownTicks - 1 - windBonus - creepHasteBonus - commanderCdBonus
     );
   }
 

@@ -1269,6 +1269,10 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
       setRound(nextRound);
       if (!shopLocked) {
         setShopSlots(rollShopSlots(nextRound));
+      } else {
+        window.setTimeout(() => {
+          setShopLocked(false);
+        }, 300);
       }
       setBattleUnits([]);
       setPopups([]);

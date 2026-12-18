@@ -86,6 +86,34 @@ export interface RoleDef {
   tierDescs: RoleTierDesc[];
 }
 
+export type HeroSkillKind =
+  | 'shield_bash'
+  | 'heal_self'
+  | 'heal_ally'
+  | 'heavy_strike'
+  | 'double_flurry'
+  | 'burn_strike'
+  | 'lifesteal_strike'
+  | 'pierce_shot'
+  | 'crit_shot'
+  | 'haste_bolt'
+  | 'aoe_splash'
+  | 'execute_strike';
+
+export interface HeroSkillDef {
+  name: string;
+  nameEn: string;
+  basicName: string;
+  basicNameEn: string;
+  basicDesc: string;
+  basicDescEn: string;
+  skillDesc: string;
+  skillDescEn: string;
+  isAoe?: boolean;
+  maxMana: number;
+  kind: HeroSkillKind;
+}
+
 export interface HeroDef {
   id: HeroId;
   name: string;
@@ -98,6 +126,7 @@ export interface HeroDef {
   baseAtk: number;
   attackCooldownTicks: number; // lower = faster attacks (2..4)
   range: number;
+  combatKit: HeroSkillDef;
 }
 
 export type CommanderId = 'brave' | 'lovely' | 'genius' | 'hardy';
@@ -217,6 +246,9 @@ export interface BattleUnit {
   bleedDamage: number;
   isHitFlash: boolean;
   lastActionTick: number;
+  lastSkillTick?: number;
+  mana: number;
+  maxMana: number;
   atkSpeedBonusPct?: number;
   ownerCommanderId?: CommanderId;
   activeFactions: Record<FactionId, number>;
@@ -355,9 +387,21 @@ export interface GoGoCardDef {
   accentHex: string;
 }
 
+export interface CombatVisualEffect {
+  id: string;
+  kind: 'basic' | 'skill' | 'aoe_splash';
+  fromRow: number;
+  fromCol: number;
+  toRow: number;
+  toCol: number;
+  team: UnitTeam;
+  accentHex: string;
+}
+
 export interface BattleTickOutcome {
   units: BattleUnit[];
   popups: FloatingCombatPopup[];
+  effects: CombatVisualEffect[];
   logs: string[];
   sfxEvents: MiniChessSfxKind[];
   winner: UnitTeam | null;
@@ -370,6 +414,7 @@ export type MiniChessSfxKind =
   | 'merge'
   | 'attack'
   | 'crit'
+  | 'skill'
   | 'ko'
   | 'cardPick'
   | 'roundWin'

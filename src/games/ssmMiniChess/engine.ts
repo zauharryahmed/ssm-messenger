@@ -28,6 +28,7 @@ import type {
   ArenaRoundTheme,
   BattleTickOutcome,
   BattleUnit,
+  CombatVisualEffect,
   CommanderId,
   CreepRoundKind,
   FactionId,
@@ -521,6 +522,9 @@ export function playMiniChessSfx(kind: MiniChessSfxKind, enabled: boolean): void
       case 'crit':
         scheduleTone(ctx, 440, 190, 0.11, 'sawtooth', 0.045);
         scheduleTone(ctx, 880, 620, 0.08, 'triangle', 0.05, 0.02);
+        break;
+      case 'skill':
+        scheduleTone(ctx, 560, 880, 0.09, 'triangle', 0.045);
         break;
       case 'ko':
         scheduleTone(ctx, 210, 85, 0.16, 'sawtooth', 0.05);
@@ -1101,6 +1105,8 @@ export interface CommanderPassiveEffects {
   cooldownHasteChance: number;
   skillBurstInterval: number;
   skillBurstBonusPct: number;
+  startingMana: number;
+  manaGainBonusPct: number;
 }
 
 export function getCommanderEffects(
@@ -1118,6 +1124,8 @@ export function getCommanderEffects(
         cooldownHasteChance: 0,
         skillBurstInterval: 0,
         skillBurstBonusPct: 0,
+        startingMana: 0,
+        manaGainBonusPct: 0,
       };
     case 'lovely':
       return {
@@ -1130,6 +1138,8 @@ export function getCommanderEffects(
         cooldownHasteChance: 0,
         skillBurstInterval: 0,
         skillBurstBonusPct: 0,
+        startingMana: 0,
+        manaGainBonusPct: 0,
       };
     case 'genius':
       return {
@@ -1142,6 +1152,8 @@ export function getCommanderEffects(
         cooldownHasteChance: 0.25,
         skillBurstInterval: 3,
         skillBurstBonusPct: 0.22,
+        startingMana: 30,
+        manaGainBonusPct: 0.35,
       };
     case 'hardy':
       return {
@@ -1154,6 +1166,8 @@ export function getCommanderEffects(
         cooldownHasteChance: 0,
         skillBurstInterval: 0,
         skillBurstBonusPct: 0,
+        startingMana: 0,
+        manaGainBonusPct: 0,
       };
     default:
       return {
@@ -1166,6 +1180,8 @@ export function getCommanderEffects(
         cooldownHasteChance: 0,
         skillBurstInterval: 0,
         skillBurstBonusPct: 0,
+        startingMana: 0,
+        manaGainBonusPct: 0,
       };
   }
 }
@@ -1285,6 +1301,9 @@ export function createBattleUnitsFromTeam(
       bleedDamage: 0,
       isHitFlash: false,
       lastActionTick: -1,
+      lastSkillTick: -1,
+      mana: cmdEffects.startingMana,
+      maxMana: def.combatKit.maxMana,
       atkSpeedBonusPct: atkSpeedPct,
       ownerCommanderId: commanderId,
       activeFactions: factions,
@@ -1364,6 +1383,9 @@ export function createBattleUnitsFromTeam(
         bleedDamage: 0,
         isHitFlash: false,
         lastActionTick: -1,
+        lastSkillTick: -1,
+        mana: 0,
+        maxMana: 100,
         atkSpeedBonusPct: atkSpeedPct,
         ownerCommanderId: commanderId,
         activeFactions: factions,
@@ -1427,6 +1449,8 @@ export function generateCreepWave(
         bleedDamage: 0,
         isHitFlash: false,
         lastActionTick: -1,
+        mana: 0,
+        maxMana: 100,
         activeFactions: emptyFactions,
         activeRoles: emptyRoles,
       },
@@ -1455,6 +1479,8 @@ export function generateCreepWave(
         bleedDamage: 0,
         isHitFlash: false,
         lastActionTick: -1,
+        mana: 0,
+        maxMana: 100,
         activeFactions: emptyFactions,
         activeRoles: emptyRoles,
       },
@@ -1490,6 +1516,8 @@ export function generateCreepWave(
         bleedDamage: 0,
         isHitFlash: false,
         lastActionTick: -1,
+        mana: 0,
+        maxMana: 100,
         activeFactions: emptyFactions,
         activeRoles: emptyRoles,
       },
@@ -1518,6 +1546,8 @@ export function generateCreepWave(
         bleedDamage: 0,
         isHitFlash: false,
         lastActionTick: -1,
+        mana: 0,
+        maxMana: 100,
         activeFactions: emptyFactions,
         activeRoles: emptyRoles,
       },
@@ -1546,6 +1576,8 @@ export function generateCreepWave(
         bleedDamage: 0,
         isHitFlash: false,
         lastActionTick: -1,
+        mana: 0,
+        maxMana: 100,
         activeFactions: emptyFactions,
         activeRoles: emptyRoles,
       },
@@ -1582,6 +1614,8 @@ export function generateCreepWave(
         bleedDamage: 0,
         isHitFlash: false,
         lastActionTick: -1,
+        mana: 0,
+        maxMana: 100,
         activeFactions: emptyFactions,
         activeRoles: emptyRoles,
       },
@@ -1610,6 +1644,8 @@ export function generateCreepWave(
         bleedDamage: 0,
         isHitFlash: false,
         lastActionTick: -1,
+        mana: 0,
+        maxMana: 100,
         activeFactions: emptyFactions,
         activeRoles: emptyRoles,
       },
@@ -1638,6 +1674,8 @@ export function generateCreepWave(
         bleedDamage: 0,
         isHitFlash: false,
         lastActionTick: -1,
+        mana: 0,
+        maxMana: 100,
         activeFactions: emptyFactions,
         activeRoles: emptyRoles,
       },
@@ -1674,6 +1712,8 @@ export function generateCreepWave(
       bleedDamage: 0,
       isHitFlash: false,
       lastActionTick: -1,
+      mana: 0,
+      maxMana: 100,
       activeFactions: emptyFactions,
       activeRoles: emptyRoles,
     },
@@ -1702,6 +1742,8 @@ export function generateCreepWave(
       bleedDamage: 0,
       isHitFlash: false,
       lastActionTick: -1,
+      mana: 0,
+      maxMana: 100,
       activeFactions: emptyFactions,
       activeRoles: emptyRoles,
     },
@@ -1730,6 +1772,8 @@ export function generateCreepWave(
       bleedDamage: 0,
       isHitFlash: false,
       lastActionTick: -1,
+      mana: 0,
+      maxMana: 100,
       activeFactions: emptyFactions,
       activeRoles: emptyRoles,
     },
@@ -1934,6 +1978,12 @@ function applyDamageToUnit(
     }
   }
 
+  if (defender.currentHp > 0 && !defender.specialKind) {
+    const defCmd = getCommanderEffects(defender.ownerCommanderId);
+    const hitMana = Math.round(8 * (1 + defCmd.manaGainBonusPct));
+    defender.mana = Math.min(defender.maxMana, defender.mana + hitMana);
+  }
+
   if (defender.currentHp <= 0) {
     sfxEvents.push('ko');
   }
@@ -1951,8 +2001,17 @@ export function stepBattleTick(
     isHitFlash: false,
   }));
   const popups: FloatingCombatPopup[] = [];
+  const effects: CombatVisualEffect[] = [];
   const logs: string[] = [];
   const sfxEvents: MiniChessSfxKind[] = [];
+
+  const pushEffect = (effect: Omit<CombatVisualEffect, 'id'>) => {
+    if (effects.length >= 10) return;
+    effects.push({
+      id: createUnitUid('fx'),
+      ...effect,
+    });
+  };
 
   // 1. Periodic start-of-tick effects ONLY for alive units
   for (const unit of units) {
@@ -1997,7 +2056,7 @@ export function stepBattleTick(
 
   const earlyWinner = checkWinner();
   if (earlyWinner) {
-    return { units, popups, logs, sfxEvents, winner: earlyWinner };
+    return { units, popups, effects, logs, sfxEvents, winner: earlyWinner };
   }
 
   // Assassin 2/2 opening backline leap on tick 1
@@ -2100,14 +2159,28 @@ export function stepBattleTick(
       continue;
     }
 
-    const performSingleHit = (damageScale: number) => {
-      if (actor.currentHp <= 0 || target.currentHp <= 0) return;
+    const actorCmdEffects = getCommanderEffects(actor.ownerCommanderId);
+    const actorDef = HERO_BY_ID[actor.heroId];
+    const primaryRole = actorRoles[0] ?? actorDef.role;
+    const roleAccent = ROLES[primaryRole]?.colorHex ?? '#008069';
+
+    const performSingleHit = (
+      damageScale: number,
+      options: {
+        isSkillAction?: boolean;
+        forceCrit?: boolean;
+        forceBypassShield?: boolean;
+        extraLifestealPct?: number;
+        inflictBurn?: boolean;
+      } = {}
+    ): number => {
+      if (actor.currentHp <= 0 || target.currentHp <= 0) return 0;
 
       actor.attackCount += 1;
       actor.lastActionTick = tickIndex;
 
       let dmg = actor.atk * damageScale;
-      let isCrit = false;
+      let isCrit = Boolean(options.forceCrit);
 
       // Bara Senja 3/3: First strike +37.5% burst (3/4 of 50%)
       if (
@@ -2122,8 +2195,9 @@ export function stepBattleTick(
 
       // Marksman 3/3: +25% focus dmg vs lowest HP + bypass shield
       const bypassShield =
-        actorRoles.includes('marksman') && marksmanCount >= 3;
-      if (bypassShield) {
+        Boolean(options.forceBypassShield) ||
+        (actorRoles.includes('marksman') && marksmanCount >= 3);
+      if (actorRoles.includes('marksman') && marksmanCount >= 3) {
         dmg *= 1.25;
       }
 
@@ -2140,7 +2214,7 @@ export function stepBattleTick(
               : 0.06
           : 0.06;
       const critChance = baseCritChance + assassinBonusCrit;
-      if (Math.random() < critChance) {
+      if (isCrit || Math.random() < critChance) {
         const critMult =
           actorRoles.includes('assassin') && assassinCount >= 2 ? 1.6625 : 1.4125;
         dmg *= critMult;
@@ -2151,17 +2225,24 @@ export function stepBattleTick(
         }
       }
 
-      const cmdEffects = getCommanderEffects(actor.ownerCommanderId);
-      let isSkillBurst = false;
+      if (options.inflictBurn) {
+        target.bleedTicks = Math.max(target.bleedTicks, 2);
+        target.bleedDamage = Math.max(
+          target.bleedDamage,
+          Math.max(6, Math.round(actor.atk * 0.2))
+        );
+      }
+
+      let isSkillBurst = Boolean(options.isSkillAction);
       if (
-        cmdEffects.skillBurstInterval > 0 &&
-        actor.attackCount % cmdEffects.skillBurstInterval === 0
+        actorCmdEffects.skillBurstInterval > 0 &&
+        actor.attackCount % actorCmdEffects.skillBurstInterval === 0
       ) {
-        dmg *= 1 + cmdEffects.skillBurstBonusPct;
+        dmg *= 1 + actorCmdEffects.skillBurstBonusPct;
         isSkillBurst = true;
       }
 
-      sfxEvents.push(isCrit ? 'crit' : 'attack');
+      sfxEvents.push(options.isSkillAction ? 'skill' : isCrit ? 'crit' : 'attack');
       const dealt = applyDamageToUnit(
         target,
         dmg,
@@ -2172,21 +2253,20 @@ export function stepBattleTick(
         },
         popups,
         sfxEvents,
-        isSkillBurst ? 'arcane' : isCrit ? 'crit' : 'damage'
+        options.isSkillAction || isSkillBurst ? 'arcane' : isCrit ? 'crit' : 'damage'
       );
 
-      // Embunnusa: Lifesteal (3/4 of 25% / 18%) + 3/3 overheal -> Shield
+      // Embunnusa + skill lifesteal
       const embunCount = actor.activeFactions.embunnusa ?? 0;
-      if (
-        actorFactions.includes('embunnusa') &&
-        embunCount >= 2 &&
-        dealt > 0 &&
-        actor.currentHp > 0
-      ) {
-        const healAmt = Math.max(
-          3,
-          Math.round(dealt * (embunCount >= 3 ? 0.1875 : 0.135))
-        );
+      const embunRatio =
+        actorFactions.includes('embunnusa') && embunCount >= 2
+          ? embunCount >= 3
+            ? 0.1875
+            : 0.135
+          : 0;
+      const totalLifestealRatio = embunRatio + (options.extraLifestealPct ?? 0);
+      if (totalLifestealRatio > 0 && dealt > 0 && actor.currentHp > 0) {
+        const healAmt = Math.max(3, Math.round(dealt * totalLifestealRatio));
         const missing = actor.maxHp - actor.currentHp;
         const actualHeal = Math.min(missing, healAmt);
         const overheal = healAmt - actualHeal;
@@ -2201,7 +2281,7 @@ export function stepBattleTick(
         }
       }
 
-      // Mage 4/6 & 6/6: Arcane AoE explosion (4/6 every 3rd hit 34%, 6/6 every 2nd hit 52%; Genius reduces proc interval by 1)
+      // Mage 4/6 & 6/6 synergy passive: Arcane AoE explosion
       const mageCount = actor.activeRoles.mage ?? 0;
       const baseMageInterval = mageCount >= 6 ? 2 : mageCount >= 4 ? 3 : 0;
       const mageProcInterval =
@@ -2228,28 +2308,225 @@ export function stepBattleTick(
             );
           }
         }
+        pushEffect({
+          kind: 'aoe_splash',
+          fromRow: actor.row,
+          fromCol: actor.col,
+          toRow: target.row,
+          toCol: target.col,
+          team: actor.team,
+          accentHex: '#7C3AED',
+        });
         logs.push(
           lang === 'en'
             ? `${actorName} triggered Arcane Blast!`
             : `${actorName} memicu Ledakan Arcane!`
         );
       }
+
+      return dealt;
     };
 
-    performSingleHit(1);
+    let skillCooldownBonus = 0;
+    const canCastHeroSkill = !actor.specialKind && actor.mana >= actor.maxMana;
 
-    // Swordsman: Double Strike (2/4: 14% w/ 55% dmg · 4/4: 32% w/ 75% dmg)
-    const swordsmanCount = actor.activeRoles.swordsman ?? 0;
-    if (
-      actor.currentHp > 0 &&
-      target.currentHp > 0 &&
-      actorRoles.includes('swordsman') &&
-      swordsmanCount >= 2
-    ) {
-      const doubleChance = swordsmanCount >= 4 ? 0.32 : 0.14;
-      const doubleScale = swordsmanCount >= 4 ? 0.75 : 0.55;
-      if (Math.random() < doubleChance) {
-        performSingleHit(doubleScale);
+    if (canCastHeroSkill) {
+      actor.mana = 0;
+      actor.lastSkillTick = tickIndex;
+      const kit = actorDef.combatKit;
+      const skillTitle = lang === 'en' ? kit.nameEn : kit.name;
+
+      if (kit.kind === 'aoe_splash') {
+        const primaryScale = actor.heroId === 'drake' ? 1.45 : 1.35;
+        const splashScale = actor.heroId === 'drake' ? 0.75 : 0.65;
+        performSingleHit(primaryScale, { isSkillAction: true });
+        const splashDmg = Math.max(10, Math.round(actor.atk * splashScale));
+        for (const splashTarget of enemies) {
+          if (splashTarget.uid === target.uid || splashTarget.currentHp <= 0) continue;
+          if (chebyshevDist(target, splashTarget) <= 1) {
+            applyDamageToUnit(
+              splashTarget,
+              splashDmg,
+              { isMelee: false },
+              popups,
+              sfxEvents,
+              'arcane'
+            );
+          }
+        }
+        pushEffect({
+          kind: 'aoe_splash',
+          fromRow: actor.row,
+          fromCol: actor.col,
+          toRow: target.row,
+          toCol: target.col,
+          team: actor.team,
+          accentHex: actor.heroId === 'phoenix' ? '#EA580C' : '#7C3AED',
+        });
+        appendPopup(popups, actor.row, actor.col, `${skillTitle} [AoE]`, 'arcane');
+        logs.push(
+          lang === 'en'
+            ? `${actorName} cast ${skillTitle} (AoE)!`
+            : `${actorName} memakai ${skillTitle} (AoE)!`
+        );
+      } else {
+        pushEffect({
+          kind: 'skill',
+          fromRow: actor.row,
+          fromCol: actor.col,
+          toRow: target.row,
+          toCol: target.col,
+          team: actor.team,
+          accentHex: roleAccent,
+        });
+
+        switch (kit.kind) {
+          case 'shield_bash': {
+            const scale =
+              actor.heroId === 'armadillo'
+                ? 1.4
+                : actor.heroId === 'turtle'
+                  ? 1.25
+                  : 1.35;
+            const shieldRatio =
+              actor.heroId === 'turtle'
+                ? 0.22
+                : actor.heroId === 'gorilla' || actor.heroId === 'armadillo'
+                  ? 0.2
+                  : 0.18;
+            performSingleHit(scale, { isSkillAction: true });
+            const gainShield = Math.max(24, Math.round(actor.maxHp * shieldRatio));
+            actor.shield += gainShield;
+            appendPopup(popups, actor.row, actor.col, `+${gainShield} 🛡`, 'shield');
+            break;
+          }
+          case 'heal_self': {
+            const scale = actor.heroId === 'orangutan' ? 1.45 : 1.25;
+            const healRatio = actor.heroId === 'axolotl' ? 0.13 : 0.12;
+            performSingleHit(scale, { isSkillAction: true });
+            const healAmt = Math.max(16, Math.round(actor.maxHp * healRatio));
+            actor.currentHp = Math.min(actor.maxHp, actor.currentHp + healAmt);
+            appendPopup(popups, actor.row, actor.col, `+${healAmt}`, 'heal');
+            break;
+          }
+          case 'heal_ally': {
+            performSingleHit(1.4, { isSkillAction: true });
+            const allies = units
+              .filter((u) => u.team === actor.team && u.currentHp > 0)
+              .sort((a, b) => a.currentHp / a.maxHp - b.currentHp / b.maxHp);
+            const lowestAlly = allies[0] ?? actor;
+            const healAmt = Math.max(18, Math.round(lowestAlly.maxHp * 0.12));
+            lowestAlly.currentHp = Math.min(
+              lowestAlly.maxHp,
+              lowestAlly.currentHp + healAmt
+            );
+            appendPopup(
+              popups,
+              lowestAlly.row,
+              lowestAlly.col,
+              `+${healAmt}`,
+              'heal'
+            );
+            break;
+          }
+          case 'heavy_strike': {
+            performSingleHit(actor.heroId === 'salamander' ? 1.6 : 1.5, {
+              isSkillAction: true,
+            });
+            if (actor.heroId === 'badger') {
+              const bonusAtk = Math.max(4, Math.round(actor.atk * 0.1));
+              actor.atk += bonusAtk;
+              appendPopup(popups, actor.row, actor.col, `+${bonusAtk} ATK`, 'crit');
+            }
+            break;
+          }
+          case 'double_flurry': {
+            performSingleHit(0.95, { isSkillAction: true });
+            if (actor.currentHp > 0 && target.currentHp > 0) {
+              performSingleHit(0.85, { isSkillAction: true });
+            }
+            break;
+          }
+          case 'burn_strike': {
+            performSingleHit(actor.heroId === 'wolf' ? 1.55 : 1.5, {
+              isSkillAction: true,
+              inflictBurn: true,
+            });
+            break;
+          }
+          case 'lifesteal_strike': {
+            performSingleHit(1.5, {
+              isSkillAction: true,
+              extraLifestealPct: 0.35,
+            });
+            break;
+          }
+          case 'pierce_shot': {
+            performSingleHit(1.6, {
+              isSkillAction: true,
+              forceBypassShield: true,
+            });
+            break;
+          }
+          case 'haste_bolt': {
+            performSingleHit(actor.heroId === 'falcon' ? 1.6 : 1.5, {
+              isSkillAction: true,
+              forceBypassShield: actor.heroId === 'falcon',
+            });
+            skillCooldownBonus = 1;
+            break;
+          }
+          case 'crit_shot': {
+            performSingleHit(1.65, {
+              isSkillAction: true,
+              forceCrit: true,
+            });
+            if (actor.heroId === 'kitsune') {
+              const gainShield = Math.max(20, Math.round(actor.maxHp * 0.12));
+              actor.shield += gainShield;
+              appendPopup(popups, actor.row, actor.col, `+${gainShield} 🛡`, 'shield');
+            }
+            break;
+          }
+          case 'execute_strike': {
+            const lowTarget = target.currentHp <= target.maxHp * 0.5;
+            performSingleHit(lowTarget ? 1.85 : 1.6, {
+              isSkillAction: true,
+              forceCrit: lowTarget,
+            });
+            break;
+          }
+        }
+      }
+    } else {
+      performSingleHit(1);
+      pushEffect({
+        kind: 'basic',
+        fromRow: actor.row,
+        fromCol: actor.col,
+        toRow: target.row,
+        toCol: target.col,
+        team: actor.team,
+        accentHex: actor.team === 'player' ? '#059669' : '#DC2626',
+      });
+      if (!actor.specialKind && actor.currentHp > 0) {
+        const gainMana = Math.round(34 * (1 + actorCmdEffects.manaGainBonusPct));
+        actor.mana = Math.min(actor.maxMana, actor.mana + gainMana);
+      }
+
+      // Swordsman: Double Strike (2/4: 14% w/ 55% dmg · 4/4: 32% w/ 75% dmg)
+      const swordsmanCount = actor.activeRoles.swordsman ?? 0;
+      if (
+        actor.currentHp > 0 &&
+        target.currentHp > 0 &&
+        actorRoles.includes('swordsman') &&
+        swordsmanCount >= 2
+      ) {
+        const doubleChance = swordsmanCount >= 4 ? 0.32 : 0.14;
+        const doubleScale = swordsmanCount >= 4 ? 0.75 : 0.55;
+        if (Math.random() < doubleChance) {
+          performSingleHit(doubleScale);
+        }
       }
     }
 
@@ -2264,7 +2541,6 @@ export function stepBattleTick(
       Math.random() < Math.min(0.75, actor.atkSpeedBonusPct ?? 0)
         ? 1
         : 0;
-    const actorCmdEffects = getCommanderEffects(actor.ownerCommanderId);
     const commanderCdBonus =
       actorCmdEffects.cooldownHasteChance > 0 &&
       Math.random() < actorCmdEffects.cooldownHasteChance
@@ -2272,13 +2548,19 @@ export function stepBattleTick(
         : 0;
     actor.ticksUntilAction = Math.max(
       0,
-      actor.attackCooldownTicks - 1 - windBonus - creepHasteBonus - commanderCdBonus
+      actor.attackCooldownTicks -
+        1 -
+        windBonus -
+        creepHasteBonus -
+        commanderCdBonus -
+        skillCooldownBonus
     );
   }
 
   return {
     units,
     popups,
+    effects,
     logs: logs.slice(0, 2),
     sfxEvents,
     winner: checkWinner(),

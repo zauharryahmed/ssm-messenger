@@ -82,6 +82,7 @@ import {
 } from './orientation';
 import type {
   BattleUnit,
+  CombatVisualEffect,
   CommanderId,
   CreepBuffDef,
   FactionId,
@@ -89,6 +90,7 @@ import type {
   GamePhase,
   GoGoCardDef,
   HeroDef,
+  HeroId,
   OwnedUnit,
   ParticipantState,
   RoleId,
@@ -359,10 +361,12 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
   const [prepSecondsLeft, setPrepSecondsLeft] = useState<number>(prepSecondsDefault);
   const [showForfeitConfirm, setShowForfeitConfirm] = useState<boolean>(false);
   const [showHeroMatrix, setShowHeroMatrix] = useState<boolean>(false);
+  const [heroTableSelectedId, setHeroTableSelectedId] = useState<HeroId>('phoenix');
 
   // Live Battle State
   const [battleUnits, setBattleUnits] = useState<BattleUnit[]>([]);
   const [popups, setPopups] = useState<FloatingCombatPopup[]>([]);
+  const [combatEffects, setCombatEffects] = useState<CombatVisualEffect[]>([]);
   const [roundSummary, setRoundSummary] = useState<RoundBannerSummary | null>(null);
   const [activeOpponentBotId, setActiveOpponentBotId] = useState<string>(
     () =>
@@ -375,6 +379,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
   const battleIntervalRef = useRef<number | null>(null);
   const roundAdvanceTimeoutRef = useRef<number | null>(null);
   const popupTimerRef = useRef<number | null>(null);
+  const fxTimerRef = useRef<number | null>(null);
   const mergeTimerRef = useRef<number | null>(null);
   const noticeTimerRef = useRef<number | null>(null);
   const prepCountdownIntervalRef = useRef<number | null>(null);
@@ -426,6 +431,10 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
     if (popupTimerRef.current !== null) {
       window.clearTimeout(popupTimerRef.current);
       popupTimerRef.current = null;
+    }
+    if (fxTimerRef.current !== null) {
+      window.clearTimeout(fxTimerRef.current);
+      fxTimerRef.current = null;
     }
     if (mergeTimerRef.current !== null) {
       window.clearTimeout(mergeTimerRef.current);
@@ -1712,6 +1721,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
         if (isCreepRound && playerWon) {
           setBattleUnits([]);
           setPopups([]);
+          setCombatEffects([]);
           setRoundSummary(null);
           if (creepRoundKind === 'tower') {
             if (summonedTowersRef.current.length >= 1) {
@@ -1951,6 +1961,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
     tickCountRef.current = 0;
     setBattleUnits(combined);
     setPopups([]);
+    setCombatEffects([]);
     setRoundSummary(null);
     setPhase('BATTLE');
     markGameplayActiveOnce();
@@ -1981,11 +1992,23 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
         }, 760);
       }
 
+      if (outcome.effects.length > 0) {
+        setCombatEffects(outcome.effects);
+        if (fxTimerRef.current !== null) {
+          window.clearTimeout(fxTimerRef.current);
+        }
+        fxTimerRef.current = window.setTimeout(() => {
+          setCombatEffects([]);
+          fxTimerRef.current = null;
+        }, Math.max(260, BATTLE_TICK_MS + 40));
+      }
+
       for (const sfx of outcome.sfxEvents.slice(0, 2)) {
         playMiniChessSfx(sfx, soundEnabledRef.current);
       }
 
       if (outcome.winner) {
+        setCombatEffects([]);
         finalizeBattleRound(outcome.units, outcome.winner);
         return;
       }
@@ -2057,6 +2080,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
     setNoticeText(null);
     setBattleUnits([]);
     setPopups([]);
+    setCombatEffects([]);
     setRoundSummary(null);
     setActiveOpponentBotId(BOT_PARTICIPANT_TEMPLATES[0].id);
     playMiniChessSfx('place', soundEnabled);
@@ -2656,17 +2680,17 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                                   kind={activeBattleUnit.specialKind}
                                   team={activeBattleUnit.team}
                                   size={24}
-                                  className="mt-0.5 w-4 h-4 md:w-5 md:h-5 lg:w-6 lg:h-6 xl:w-7 xl:h-7 shrink-0"
+                                  className="relative z-[16] mt-0.5 w-4 h-4 md:w-5 md:h-5 lg:w-6 lg:h-6 xl:w-7 xl:h-7 shrink-0"
                                 />
                               ) : (
                                 <MiniChessHeroVector
                                   heroId={activeBattleUnit.heroId}
                                   team={activeBattleUnit.team}
                                   size={24}
-                                  className="mt-0.5 w-4 h-4 md:w-5 md:h-5 lg:w-6 lg:h-6 xl:w-7 xl:h-7 shrink-0"
+                                  className="relative z-[16] mt-0.5 w-4 h-4 md:w-5 md:h-5 lg:w-6 lg:h-6 xl:w-7 xl:h-7 shrink-0"
                                 />
                               )}
-                              <div className="flex items-center justify-center gap-0.5 leading-none shrink-0">
+                              <div className="relative z-[16] flex items-center justify-center gap-0.5 leading-none shrink-0">
                                 {battleFactions.map((fid) => (
                                   <FactionVectorIcon
                                     key={fid}
@@ -2685,7 +2709,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                                 ))}
                               </div>
                               {/* Uniform Thin HP Line (Green = Player, Red = Enemy/Creep; visible & unclipped on all screens, cleared when HP <= 0) */}
-                              <div className="pointer-events-none absolute bottom-[2px] inset-x-[3px] z-10 flex flex-col gap-[1px]">
+                              <div className="pointer-events-none absolute bottom-[2px] inset-x-[3px] z-20 flex flex-col gap-[1px]">
                                 {activeBattleUnit.shield > 0 && activeBattleUnit.currentHp > 0 && (
                                   <div className="h-[1.5px] w-full bg-slate-900/15 rounded-full overflow-hidden">
                                     <div
@@ -2921,6 +2945,90 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                     </button>
                   );
                 })}
+
+                {/* Minimalist Low-Opacity Combat Visual Effects (Thin Lines, Skill Rings, & 2-Mage AoE Ripples; No Screen Shake) */}
+                {(phase === 'BATTLE' || phase === 'ROUND_RESULT') &&
+                  combatEffects.length > 0 && (
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 600 600"
+                      preserveAspectRatio="none"
+                      className="pointer-events-none absolute inset-0 w-full h-full z-[12] overflow-visible"
+                    >
+                      {combatEffects.map((fx) => {
+                        const sx = fx.fromCol * 100 + 50;
+                        const sy = fx.fromRow * 100 + 50;
+                        const tx = fx.toCol * 100 + 50;
+                        const ty = fx.toRow * 100 + 50;
+
+                        return (
+                          <g key={fx.id}>
+                            <line
+                              x1={sx}
+                              y1={sy}
+                              x2={tx}
+                              y2={ty}
+                              stroke={fx.accentHex}
+                              strokeWidth={fx.kind === 'basic' ? 2.2 : 2.8}
+                              strokeOpacity={fx.kind === 'basic' ? 0.42 : 0.46}
+                              strokeLinecap="round"
+                              strokeDasharray={fx.kind === 'skill' ? '7 4' : undefined}
+                              className="ssm-mc-fx-line"
+                            />
+                            {fx.kind === 'basic' && (
+                              <circle
+                                cx={tx}
+                                cy={ty}
+                                r={18}
+                                fill="none"
+                                stroke={fx.accentHex}
+                                strokeWidth={1.6}
+                                strokeOpacity={0.38}
+                                className="ssm-mc-fx-ring"
+                              />
+                            )}
+                            {(fx.kind === 'skill' || fx.kind === 'aoe_splash') && (
+                              <circle
+                                cx={sx}
+                                cy={sy}
+                                r={34}
+                                fill="none"
+                                stroke={fx.accentHex}
+                                strokeWidth={2}
+                                strokeOpacity={0.44}
+                                className="ssm-mc-fx-ring"
+                              />
+                            )}
+                            {fx.kind === 'skill' && (
+                              <circle
+                                cx={tx}
+                                cy={ty}
+                                r={24}
+                                fill="none"
+                                stroke={fx.accentHex}
+                                strokeWidth={1.8}
+                                strokeOpacity={0.4}
+                                className="ssm-mc-fx-ring"
+                              />
+                            )}
+                            {fx.kind === 'aoe_splash' && (
+                              <circle
+                                cx={tx}
+                                cy={ty}
+                                r={126}
+                                fill={fx.accentHex}
+                                fillOpacity={0.07}
+                                stroke={fx.accentHex}
+                                strokeWidth={2.4}
+                                strokeOpacity={0.42}
+                                className="ssm-mc-fx-aoe-ripple"
+                              />
+                            )}
+                          </g>
+                        );
+                      })}
+                    </svg>
+                  )}
               </div>
 
               {/* Round Result Quick Banner */}
@@ -3265,6 +3373,38 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                           <p className="text-[8.5px] lg:text-[10px] font-bold text-[#008069] tabular-nums leading-tight truncate">
                             HP {stats.maxHp} · ATK {stats.atk} · DEF {defLabel} · SPD {atkPerSec}/s
                           </p>
+                          <div className="mt-0.5 space-y-[1px] text-[8px] lg:text-[9.5px] leading-tight text-[#54656F]">
+                            <p className="truncate">
+                              <span className="font-bold text-[#111B21]">
+                                {mc.basicAtkLabel}:
+                              </span>{' '}
+                              {language === 'en'
+                                ? def.combatKit.basicNameEn
+                                : def.combatKit.basicName}{' '}
+                              ({language === 'en'
+                                ? def.combatKit.basicDescEn
+                                : def.combatKit.basicDesc})
+                            </p>
+                            <p className="truncate flex items-center gap-1">
+                              <span className="font-bold text-violet-700 shrink-0">
+                                {mc.skillLabel}:
+                              </span>
+                              <span className="truncate">
+                                {language === 'en'
+                                  ? def.combatKit.nameEn
+                                  : def.combatKit.name}{' '}
+                                —{' '}
+                                {language === 'en'
+                                  ? def.combatKit.skillDescEn
+                                  : def.combatKit.skillDesc}
+                              </span>
+                              {def.combatKit.isAoe && (
+                                <span className="shrink-0 px-1 py-[0.5px] rounded bg-violet-100 border border-violet-300 text-violet-800 text-[7px] lg:text-[8px] font-black leading-none">
+                                  {mc.aoeTag}
+                                </span>
+                              )}
+                            </p>
+                          </div>
                         </div>
                       </div>
                       <div className="flex items-center gap-1 shrink-0">
@@ -3888,10 +4028,22 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                                     return (
                                       <div
                                         key={hero.id}
-                                        className={`w-full rounded border px-1 py-[2px] sm:px-1.5 sm:py-[3px] flex items-center gap-1 min-w-[66px] sm:min-w-[82px] lg:min-w-[96px] ${
-                                          isOwned
-                                            ? 'bg-[#E7F8F2] border-[#008069]'
-                                            : 'bg-[#F8FAFB] border-[#E6ECE9]'
+                                        role="button"
+                                        tabIndex={0}
+                                        onClick={() => setHeroTableSelectedId(hero.id)}
+                                        onMouseEnter={() => setHeroTableSelectedId(hero.id)}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter' || e.key === ' ') {
+                                            e.preventDefault();
+                                            setHeroTableSelectedId(hero.id);
+                                          }
+                                        }}
+                                        className={`w-full rounded border px-1 py-[2px] sm:px-1.5 sm:py-[3px] flex items-center gap-1 min-w-[66px] sm:min-w-[82px] lg:min-w-[96px] cursor-pointer transition-colors ${
+                                          heroTableSelectedId === hero.id
+                                            ? 'bg-violet-50 border-violet-400 ring-1 ring-violet-300'
+                                            : isOwned
+                                              ? 'bg-[#E7F8F2] border-[#008069]'
+                                              : 'bg-[#F8FAFB] border-[#E6ECE9] hover:border-[#008069]/45'
                                         }`}
                                       >
                                         <MiniChessHeroVector
@@ -3902,7 +4054,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                                         />
                                         <div className="min-w-0 flex-1 text-left">
                                           <div className="flex items-center justify-between gap-0.5 leading-none">
-                                            <span className="font-bold text-[7.5px] sm:text-[9px] lg:text-[10px] text-[#111B21] truncate max-w-[56px] sm:max-w-[70px]">
+                                            <span className="font-bold text-[7.5px] sm:text-[9px] lg:text-[10px] text-[#111B21] truncate max-w-[46px] sm:max-w-[64px]">
                                               {hero.name}
                                             </span>
                                             <span className="inline-flex items-center gap-[1px] text-[7px] sm:text-[8.5px] font-extrabold text-amber-700 leading-none shrink-0 tabular-nums">
@@ -3927,6 +4079,11 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                                                 className="w-2 h-2 sm:w-2.5 sm:h-2.5"
                                               />
                                             ))}
+                                            {hero.combatKit.isAoe && (
+                                              <span className="ml-auto px-1 py-[0.5px] rounded bg-violet-100 border border-violet-300 text-violet-800 text-[6px] sm:text-[7px] font-black leading-none shrink-0">
+                                                {mc.aoeTag}
+                                              </span>
+                                            )}
                                           </div>
                                         </div>
                                       </div>
@@ -3943,6 +4100,56 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                 </tbody>
               </table>
             </div>
+
+            {/* Compact Selected Hero Basic Attack & Skill Summary Footer */}
+            {(() => {
+              const inspected = HERO_BY_ID[heroTableSelectedId] ?? HERO_ROSTER[0];
+              const isOwned = (copyCountByHero[inspected.id] ?? 0) > 0;
+              return (
+                <div className="shrink-0 border-t border-[#E6ECE9] bg-[#F8FAFB] px-2.5 py-1.5 sm:px-3.5 flex flex-wrap items-center justify-between gap-2 text-[9.5px] sm:text-[11px]">
+                  <div className="flex items-center gap-2 min-w-0 flex-1">
+                    <MiniChessHeroVector
+                      heroId={inspected.id}
+                      team={isOwned ? 'player' : 'neutral'}
+                      size={22}
+                      className="w-5 h-5 sm:w-6 sm:h-6 shrink-0"
+                    />
+                    <div className="min-w-0 flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                      <span className="font-extrabold text-[#111B21] inline-flex items-center gap-1 shrink-0">
+                        <span>{inspected.name}</span>
+                        <span className="text-[9px] font-bold text-amber-700">
+                          {inspected.cost}G
+                        </span>
+                        {inspected.combatKit.isAoe && (
+                          <span className="px-1 py-[0.5px] rounded bg-violet-100 border border-violet-300 text-violet-800 text-[8px] font-black leading-none">
+                            {mc.aoeTag}
+                          </span>
+                        )}
+                      </span>
+                      <span className="text-[#54656F] truncate">
+                        <strong className="text-[#111B21]">
+                          {mc.basicAtkLabel}:
+                        </strong>{' '}
+                        {language === 'en'
+                          ? `${inspected.combatKit.basicNameEn} (${inspected.combatKit.basicDescEn})`
+                          : `${inspected.combatKit.basicName} (${inspected.combatKit.basicDesc})`}
+                      </span>
+                      <span className="text-[#54656F] truncate">
+                        <strong className="text-violet-700">
+                          {mc.skillLabel}:
+                        </strong>{' '}
+                        {language === 'en'
+                          ? `${inspected.combatKit.nameEn} — ${inspected.combatKit.skillDescEn}`
+                          : `${inspected.combatKit.name} — ${inspected.combatKit.skillDesc}`}
+                      </span>
+                    </div>
+                  </div>
+                  <span className="hidden lg:inline text-[9.5px] text-[#667781] shrink-0">
+                    {mc.heroTableSkillHint}
+                  </span>
+                </div>
+              );
+            })()}
           </div>
         </div>
       )}

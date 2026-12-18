@@ -624,7 +624,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
     return idx >= 0 ? idx + 1 : 4;
   }, [rankedParticipants]);
 
-  const isLocked = phase !== 'PREP';
+  const isLocked = phase !== 'PREP' && phase !== 'BATTLE';
   const canInteractBenchAndShop = phase === 'PREP' || phase === 'BATTLE';
 
   const activeOpponentName = useMemo(() => {

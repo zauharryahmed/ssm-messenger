@@ -69,7 +69,9 @@ export const SsmMiniChessFlow: React.FC<SsmMiniChessFlowProps> = ({
   );
   const [waitingRoomId, setWaitingRoomId] = useState<string | null>(activeRoomId);
   const [room, setRoom] = useState<MiniChessRoom | null>(null);
-  const [secondsLeft, setSecondsLeft] = useState<number>(MINI_CHESS_WAITING_SECONDS);
+  const [secondsLeft, setSecondsLeft] = useState<number>(15);
+  const [enterCountdownSec, setEnterCountdownSec] = useState<number | null>(null);
+  const [noPlayerNotice, setNoPlayerNotice] = useState<boolean>(false);
   const [creatingRoom, setCreatingRoom] = useState(false);
   const [invitingUid, setInvitingUid] = useState<string | null>(null);
   const [waitingError, setWaitingError] = useState<string | null>(null);
@@ -77,6 +79,7 @@ export const SsmMiniChessFlow: React.FC<SsmMiniChessFlowProps> = ({
   const [transitionMessage, setTransitionMessage] = useState<string | null>(null);
 
   const countdownIntervalRef = useRef<number | null>(null);
+  const enterCountdownRef = useRef<number | null>(null);
   const transitionTimeoutRef = useRef<number | null>(null);
   const handlingTimeoutRef = useRef<boolean>(false);
   const roomRef = useRef<MiniChessRoom | null>(null);
@@ -90,6 +93,10 @@ export const SsmMiniChessFlow: React.FC<SsmMiniChessFlowProps> = ({
     if (countdownIntervalRef.current !== null) {
       window.clearInterval(countdownIntervalRef.current);
       countdownIntervalRef.current = null;
+    }
+    if (enterCountdownRef.current !== null) {
+      window.clearInterval(enterCountdownRef.current);
+      enterCountdownRef.current = null;
     }
     if (transitionTimeoutRef.current !== null) {
       window.clearTimeout(transitionTimeoutRef.current);
@@ -197,8 +204,26 @@ export const SsmMiniChessFlow: React.FC<SsmMiniChessFlowProps> = ({
     setWaitingError(null);
     setWaitingRoomId(null);
     setRoom(null);
+    setNoPlayerNotice(false);
     onClearRoom();
-    setScreenMode('arena');
+    setEnterCountdownSec(10);
+    if (enterCountdownRef.current !== null) {
+      window.clearInterval(enterCountdownRef.current);
+    }
+    enterCountdownRef.current = window.setInterval(() => {
+      setEnterCountdownSec((prev) => {
+        if (prev === null || prev <= 1) {
+          if (enterCountdownRef.current !== null) {
+            window.clearInterval(enterCountdownRef.current);
+            enterCountdownRef.current = null;
+          }
+          setEnterCountdownSec(null);
+          setScreenMode('arena');
+          return null;
+        }
+        return prev - 1;
+      });
+    }, 1000);
   };
 
   const startFreshWaitingRoom = useCallback(async () => {
@@ -215,10 +240,10 @@ export const SsmMiniChessFlow: React.FC<SsmMiniChessFlowProps> = ({
     setCreatingRoom(true);
 
     try {
-      const expiresAtMs = Date.now() + MINI_CHESS_WAITING_SECONDS * 1000;
+      const expiresAtMs = Date.now() + 15000;
       const newRoomId = await createMiniChessRoom(currentUser, expiresAtMs);
       setWaitingRoomId(newRoomId);
-      setSecondsLeft(MINI_CHESS_WAITING_SECONDS);
+      setSecondsLeft(15);
       setScreenMode('waiting_room');
     } catch (err) {
       setWaitingError(
@@ -414,6 +439,7 @@ export const SsmMiniChessFlow: React.FC<SsmMiniChessFlowProps> = ({
           }
         } else if (humanCount <= 1) {
           setTransitionMessage(null);
+          setNoPlayerNotice(true);
           setFailureReason('timeout');
           if (currentRoom.hostUid === currentUser.uid) {
             const pendingIds = getRoomPendingInviteIds(currentRoom.id);
@@ -527,14 +553,53 @@ export const SsmMiniChessFlow: React.FC<SsmMiniChessFlowProps> = ({
           </div>
         )}
 
+        {enterCountdownSec !== null && (
+          <div className="rounded-2xl bg-[#008069]/10 border border-[#008069]/40 p-4 text-center space-y-3 animate-fade-in">
+            <div className="w-10 h-10 rounded-full bg-[#008069] text-white flex items-center justify-center mx-auto text-sm font-extrabold tabular-nums animate-pulse">
+              {enterCountdownSec}
+            </div>
+            <p className="text-xs font-bold text-[#005C4B]">
+              {mc.enterArenaCountdown.replace('{sec}', String(enterCountdownSec))}
+            </p>
+          </div>
+        )}
+
+        {noPlayerNotice && (
+          <div className="rounded-2xl bg-amber-50 border border-amber-300 p-4 text-center space-y-2.5">
+            <p className="text-xs font-extrabold text-amber-900">
+              {mc.noPlayersNotice}
+            </p>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setNoPlayerNotice(false);
+                  void handleOpenVsFriend();
+                }}
+                className="flex-1 py-2 px-3 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-xs font-bold transition-colors cursor-pointer"
+              >
+                {mc.waitingReinviteBtn}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setNoPlayerNotice(false);
+                  setWaitingRoomId(null);
+                  setRoom(null);
+                  onClearRoom();
+                }}
+                className="flex-1 py-2 px-3 rounded-xl border border-[#D1D7DB] bg-white hover:bg-[#F0F2F5] text-[#111B21] text-xs font-bold transition-colors cursor-pointer"
+              >
+                {mc.waitingBackModeBtn}
+              </button>
+            </div>
+          </div>
+        )}
+
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <button
-            type="button"
-            onClick={handleOpenVsBot}
-            className="group rounded-2xl border border-[#D8E3DF] bg-white hover:bg-[#F4FBF7] hover:border-[#008069] p-4 text-left flex flex-col gap-2.5 transition-all cursor-pointer shadow-2xs active:scale-[0.98]"
-          >
+          <div className="group rounded-2xl border border-[#D8E3DF] bg-white hover:bg-[#F4FBF7] hover:border-[#008069] p-4 text-left flex flex-col gap-2.5 transition-all shadow-2xs">
             <div className="flex items-center justify-between gap-2">
-              <div className="w-10 h-10 rounded-xl bg-[#008069]/12 text-[#008069] group-hover:bg-[#008069] group-hover:text-white flex items-center justify-center transition-colors">
+              <div className="w-10 h-10 rounded-xl bg-[#008069]/12 text-[#008069] flex items-center justify-center">
                 <Bot className="w-5 h-5" />
               </div>
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#E7F8F2] text-[#005C4B]">
@@ -549,16 +614,21 @@ export const SsmMiniChessFlow: React.FC<SsmMiniChessFlowProps> = ({
                 {mc.modeVsBotDesc}
               </p>
             </div>
-          </button>
+            <button
+              type="button"
+              onClick={handleOpenVsBot}
+              disabled={enterCountdownSec !== null}
+              className="mt-2 w-full py-2 px-3 rounded-xl bg-[#008069] hover:bg-[#006B57] disabled:opacity-50 text-white text-xs font-bold transition-colors cursor-pointer text-center shadow-2xs"
+            >
+              {enterCountdownSec !== null
+                ? mc.enterArenaCountdown.replace('{sec}', String(enterCountdownSec))
+                : mc.enterGameBtn}
+            </button>
+          </div>
 
-          <button
-            type="button"
-            disabled={creatingRoom}
-            onClick={handleOpenVsFriend}
-            className="group rounded-2xl border border-[#D8E3DF] bg-white hover:bg-sky-50/70 hover:border-sky-500 disabled:opacity-60 p-4 text-left flex flex-col gap-2.5 transition-all cursor-pointer shadow-2xs active:scale-[0.98]"
-          >
+          <div className="group rounded-2xl border border-[#D8E3DF] bg-white hover:bg-sky-50/70 hover:border-sky-500 p-4 text-left flex flex-col gap-2.5 transition-all shadow-2xs">
             <div className="flex items-center justify-between gap-2">
-              <div className="w-10 h-10 rounded-xl bg-sky-500/12 text-sky-700 group-hover:bg-sky-600 group-hover:text-white flex items-center justify-center transition-colors">
+              <div className="w-10 h-10 rounded-xl bg-sky-500/12 text-sky-700 flex items-center justify-center">
                 <Users className="w-5 h-5" />
               </div>
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 tabular-nums">
@@ -573,7 +643,15 @@ export const SsmMiniChessFlow: React.FC<SsmMiniChessFlowProps> = ({
                 {mc.modeVsFriendDesc}
               </p>
             </div>
-          </button>
+            <button
+              type="button"
+              disabled={creatingRoom}
+              onClick={handleOpenVsFriend}
+              className="mt-2 w-full py-2 px-3 rounded-xl bg-sky-600 hover:bg-sky-700 disabled:opacity-50 text-white text-xs font-bold transition-colors cursor-pointer text-center shadow-2xs"
+            >
+              {creatingRoom ? mc.waitingInvitedPending : mc.enterGameBtn}
+            </button>
+          </div>
         </div>
 
         <button

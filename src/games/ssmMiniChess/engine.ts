@@ -1,4 +1,8 @@
 import {
+  ARCHER_TOWER_BASE_ATK,
+  ARCHER_TOWER_BASE_COOLDOWN_TICKS,
+  ARCHER_TOWER_BASE_HP,
+  ARCHER_TOWER_RANGE,
   BENCH_CAPACITY,
   BOARD_SIZE,
   BOSS_CREEP_ROUNDS,
@@ -921,8 +925,8 @@ export function createBattleUnitsFromTeam(
 
       const windTier = factions.bayu_angin ?? 0;
       const speedReduction = tower.faction === 'bayu_angin' && windTier >= 2 ? 1 : 0;
-      const towerHp = Math.round(540 * tHpMult);
-      const towerAtk = Math.round(62 * tAtkMult);
+      const towerHp = Math.round(ARCHER_TOWER_BASE_HP * tHpMult);
+      const towerAtk = Math.round(ARCHER_TOWER_BASE_ATK * tAtkMult);
 
       battleHeroes.push({
         uid: tower.id,
@@ -940,8 +944,8 @@ export function createBattleUnitsFromTeam(
         currentHp: towerHp,
         shield: tShield,
         atk: towerAtk,
-        range: 4,
-        attackCooldownTicks: Math.max(1, 2 - speedReduction),
+        range: ARCHER_TOWER_RANGE,
+        attackCooldownTicks: Math.max(2, ARCHER_TOWER_BASE_COOLDOWN_TICKS - speedReduction),
         ticksUntilAction: 0,
         attackCount: 0,
         firstStrikeUsed: false,

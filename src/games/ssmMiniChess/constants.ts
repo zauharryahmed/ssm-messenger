@@ -29,6 +29,10 @@ export const MAX_BATTLE_TICKS = 60;
 export const MAX_ACTIVE_POPUPS = 6;
 export const MINI_CHESS_WAITING_SECONDS = 20;
 export const MINI_CHESS_MAX_PLAYERS = 4;
+export const ARCHER_TOWER_BASE_HP = 660;
+export const ARCHER_TOWER_BASE_ATK = 72;
+export const ARCHER_TOWER_BASE_COOLDOWN_TICKS = 3;
+export const ARCHER_TOWER_RANGE = BOARD_SIZE;
 
 export interface ShopOddsTier {
   minRound: number;
@@ -791,7 +795,7 @@ export const MINI_CHESS_UI = {
     creepBossBonusBuffTitle: 'Tower Guardian Kalah! Bonus Buff (+5 Gold)',
     creepBossBonusBuffSub: 'Kamu sudah memiliki 1 Archer Tower (maks. 1). Pilih 1 buff tim tambahan:',
     creepBossRewardTitle: 'Menang Creep R9! Dapat Archer Tower',
-    creepBossRewardSub: 'Archer Tower (maks. 1) otomatis muncul di papan tanpa memakan slot deploy/bench & ikut menambah sinergi!',
+    creepBossRewardSub: 'Archer Tower (maks. 1) otomatis muncul di papan tanpa memakan slot deploy/bench, menyerang seluruh arena & ikut menambah sinergi!',
     creepSpecialOfferTitle: 'Boss R13 Kalah! Special Offer Late Game',
     creepSpecialOfferSub: 'Pilih 1 hadiah spesial akhir pertandingan untuk menuntaskan duel:',
     creepSpecialAppliedNotice: 'Special Offer aktif: {title}',
@@ -816,6 +820,11 @@ export const MINI_CHESS_UI = {
     towerEmptyTileOnly: 'Archer Tower hanya bisa dipindahkan ke petak papan pemain yang kosong.',
     dragHintText: 'Seret hero/tower ke petak target · Ketuk untuk info',
     shopOddsLabel: 'Rate {tier}: 1G {c1}% · 2G {c2}% · 3G {c3}%',
+    enterGameBtn: 'Mulai Masuk Game (Enter Game)',
+    scanningTitle: 'Mencari Pemain Real-Time...',
+    scanningDesc: 'Menghubungkan ke arena publik Mini Chess ({sec} dtk tersisa)...',
+    noPlayersNotice: 'Tidak ada pemain saat ini (No player at the moment)',
+    enterArenaCountdown: 'Memasuki Battle Arena dalam {sec} detik...',
   },
   en: {
     lobby: 'Lobby',
@@ -937,7 +946,7 @@ export const MINI_CHESS_UI = {
     creepBossBonusBuffTitle: 'Tower Guardian Defeated! Bonus Buff (+5 Gold)',
     creepBossBonusBuffSub: 'You already have 1 Archer Tower (max 1). Choose 1 additional team buff:',
     creepBossRewardTitle: 'R9 Victory! Bonus Unit: Archer Tower',
-    creepBossRewardSub: 'Archer Tower (max 1) deploys without taking hero/bench slots & adds synergy!',
+    creepBossRewardSub: 'Archer Tower (max 1) deploys without taking hero/bench slots, attacks across the entire arena & adds synergy!',
     creepSpecialOfferTitle: 'R13 Boss Defeated! Late-Game Special Offer',
     creepSpecialOfferSub: 'Choose 1 special late-game reward to close out the match:',
     creepSpecialAppliedNotice: 'Special Offer active: {title}',
@@ -962,5 +971,10 @@ export const MINI_CHESS_UI = {
     towerEmptyTileOnly: 'Archer Tower can only be moved onto an empty green player board tile.',
     dragHintText: 'Drag hero/tower to target tile · Tap to inspect',
     shopOddsLabel: 'Odds {tier}: 1G {c1}% · 2G {c2}% · 3G {c3}%',
+    enterGameBtn: 'Enter Game',
+    scanningTitle: 'Scanning Real-Time Players...',
+    scanningDesc: 'Connecting to public Mini Chess queue ({sec}s remaining)...',
+    noPlayersNotice: 'No player at the moment',
+    enterArenaCountdown: 'Entering Battle Arena in {sec}s...',
   },
 } as const;

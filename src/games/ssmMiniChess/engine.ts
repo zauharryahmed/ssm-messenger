@@ -351,6 +351,8 @@ export function stopMiniChessBgm(): void {
   }
 }
 
+const DEFAULT_BGM_GAIN = 0.78;
+
 export function startMiniChessBgm(enabled: boolean, isBattlePhase: boolean): void {
   if (!enabled) {
     stopMiniChessBgm();
@@ -365,12 +367,12 @@ export function startMiniChessBgm(enabled: boolean, isBattlePhase: boolean): voi
 
     if (!bgmGainNode || bgmGainNode.context !== ctx) {
       bgmGainNode = ctx.createGain();
-      bgmGainNode.gain.setValueAtTime(0.45, ctx.currentTime);
+      bgmGainNode.gain.setValueAtTime(DEFAULT_BGM_GAIN, ctx.currentTime);
       bgmGainNode.connect(ctx.destination);
     } else {
       const now = ctx.currentTime;
       bgmGainNode.gain.cancelScheduledValues(now);
-      bgmGainNode.gain.setTargetAtTime(0.45, now, 0.04);
+      bgmGainNode.gain.setTargetAtTime(DEFAULT_BGM_GAIN, now, 0.04);
     }
 
     if (bgmTimer !== null && bgmBattleMode === isBattlePhase) {
@@ -438,7 +440,7 @@ export function startMiniChessBgm(enabled: boolean, isBattlePhase: boolean): voi
             now,
             isBattlePhase ? 0.21 : 0.34,
             'triangle',
-            isBattlePhase ? 0.1 : 0.09
+            isBattlePhase ? 0.19 : 0.17
           );
           if (!isBattlePhase) {
             scheduleBgmVoice(
@@ -448,7 +450,7 @@ export function startMiniChessBgm(enabled: boolean, isBattlePhase: boolean): voi
               now,
               0.14,
               'sine',
-              0.024
+              0.045
             );
           }
         }
@@ -461,7 +463,7 @@ export function startMiniChessBgm(enabled: boolean, isBattlePhase: boolean): voi
             now,
             isBattlePhase ? 0.22 : 0.48,
             'triangle',
-            isBattlePhase ? 0.08 : 0.07
+            isBattlePhase ? 0.15 : 0.13
           );
         }
       } catch {

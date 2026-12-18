@@ -3,6 +3,9 @@ import {
   ARCHER_TOWER_BASE_COOLDOWN_TICKS,
   ARCHER_TOWER_BASE_HP,
   ARCHER_TOWER_RANGE,
+  ARENA_CREEP_THEMES,
+  ARENA_PEAK_THEMES,
+  ARENA_STANDARD_THEMES,
   BENCH_CAPACITY,
   BOARD_SIZE,
   BOSS_CREEP_ROUNDS,
@@ -20,6 +23,7 @@ import {
   type ShopOddsTier,
 } from './constants';
 import type {
+  ArenaRoundTheme,
   BattleTickOutcome,
   BattleUnit,
   CreepRoundKind,
@@ -81,6 +85,21 @@ export function getCreepRoundKind(round: number): CreepRoundKind | null {
   if ((MID_CREEP_ROUNDS as readonly number[]).includes(round)) return 'mid_gold_hp';
   if ((NORMAL_CREEP_ROUNDS as readonly number[]).includes(round)) return 'normal';
   return null;
+}
+
+export function getArenaRoundTheme(
+  round: number,
+  creepKind?: CreepRoundKind | null
+): ArenaRoundTheme {
+  const safeRound = Math.max(1, Math.floor(round));
+  const resolvedCreep = creepKind === undefined ? getCreepRoundKind(safeRound) : creepKind;
+  if (resolvedCreep) {
+    return ARENA_CREEP_THEMES[resolvedCreep];
+  }
+  if (safeRound >= 14) {
+    return ARENA_PEAK_THEMES[(safeRound - 14) % ARENA_PEAK_THEMES.length];
+  }
+  return ARENA_STANDARD_THEMES[(safeRound - 1) % ARENA_STANDARD_THEMES.length];
 }
 
 export function createRandomSummonedTower(): SummonedTower {

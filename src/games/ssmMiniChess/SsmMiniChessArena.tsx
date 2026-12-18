@@ -44,6 +44,7 @@ import {
   generateBotArmy,
   generateCreepWave,
   getActiveCountsForUnits,
+  getArenaRoundTheme,
   getCreepRoundKind,
   getHeroFactions,
   getHeroRoles,
@@ -513,6 +514,11 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
   );
 
   const creepKind = useMemo(() => getCreepRoundKind(round), [round]);
+  const arenaTheme = useMemo(
+    () => getArenaRoundTheme(round, creepKind),
+    [round, creepKind]
+  );
+  const arenaThemeName = language === 'en' ? arenaTheme.nameEn : arenaTheme.name;
   const previewCreepUnits = useMemo(
     () => (creepKind ? generateCreepWave(creepKind, round, language) : []),
     [creepKind, round, language]
@@ -2200,9 +2206,105 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
 
             {/* Enlarged 6x6 Tactical Board + Horizontal 6-Slot Bench */}
             <div className="flex-1 min-w-0 min-h-0 flex flex-col justify-between gap-1">
-              <div className="flex-1 min-h-0 flex items-center justify-center">
-                <div className="relative w-full max-w-[min(100%,390px)] landscape:max-w-[min(100%,calc(100dvh-7.75rem),510px)] lg:max-w-[min(100%,calc(100dvh-9.5rem),540px)] mx-auto bg-white border border-[#D8E3DF] rounded-xl p-1 lg:p-1.5 shadow-2xs">
-                  <div className="grid grid-cols-6 gap-0.5 sm:gap-1">
+              <div
+                className={`relative flex-1 min-h-0 flex items-center justify-center rounded-xl pt-1.5 px-1 transition-colors duration-700 ${arenaTheme.stageTintClass}`}
+              >
+                <div
+                  className={`relative w-full max-w-[min(100%,390px)] landscape:max-w-[min(100%,calc(100dvh-7.75rem),510px)] lg:max-w-[min(100%,calc(100dvh-9.5rem),540px)] mx-auto border rounded-xl p-1 lg:p-1.5 shadow-2xs transition-all duration-700 ${arenaTheme.boardFrameClass}`}
+                >
+                  {/* Decorative Dynamic Round Background Layer (Non-interactive, preserves unit & HP bar contrast) */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 rounded-xl overflow-hidden z-0"
+                  >
+                    <div
+                      className={`absolute -top-6 -left-6 w-28 h-28 rounded-full blur-2xl transition-colors duration-700 ${arenaTheme.topGlowClass}`}
+                    />
+                    <div
+                      className={`absolute -bottom-6 -right-6 w-32 h-32 rounded-full blur-2xl transition-colors duration-700 ${arenaTheme.bottomGlowClass}`}
+                    />
+                    <svg className="w-full h-full opacity-25" xmlns="http://www.w3.org/2000/svg">
+                      <defs>
+                        {arenaTheme.patternType === 'dots' && (
+                          <pattern
+                            id={`ssm-mc-pat-${arenaTheme.id}`}
+                            width="16"
+                            height="16"
+                            patternUnits="userSpaceOnUse"
+                          >
+                            <circle cx="4" cy="4" r="1.2" fill={arenaTheme.patternStrokeHex} />
+                            <circle cx="12" cy="12" r="1" fill={arenaTheme.patternStrokeHex} />
+                          </pattern>
+                        )}
+                        {arenaTheme.patternType === 'grid' && (
+                          <pattern
+                            id={`ssm-mc-pat-${arenaTheme.id}`}
+                            width="18"
+                            height="18"
+                            patternUnits="userSpaceOnUse"
+                          >
+                            <path
+                              d="M 18 0 L 0 0 0 18"
+                              fill="none"
+                              stroke={arenaTheme.patternStrokeHex}
+                              strokeWidth="0.7"
+                            />
+                          </pattern>
+                        )}
+                        {arenaTheme.patternType === 'diamond' && (
+                          <pattern
+                            id={`ssm-mc-pat-${arenaTheme.id}`}
+                            width="18"
+                            height="18"
+                            patternUnits="userSpaceOnUse"
+                          >
+                            <path
+                              d="M 9 1 L 17 9 L 9 17 L 1 9 Z"
+                              fill="none"
+                              stroke={arenaTheme.patternStrokeHex}
+                              strokeWidth="0.65"
+                            />
+                          </pattern>
+                        )}
+                        {arenaTheme.patternType === 'waves' && (
+                          <pattern
+                            id={`ssm-mc-pat-${arenaTheme.id}`}
+                            width="24"
+                            height="12"
+                            patternUnits="userSpaceOnUse"
+                          >
+                            <path
+                              d="M 0 6 Q 6 1, 12 6 T 24 6"
+                              fill="none"
+                              stroke={arenaTheme.patternStrokeHex}
+                              strokeWidth="0.75"
+                            />
+                          </pattern>
+                        )}
+                      </defs>
+                      <rect
+                        width="100%"
+                        height="100%"
+                        fill={`url(#ssm-mc-pat-${arenaTheme.id})`}
+                      />
+                    </svg>
+                  </div>
+
+                  {/* Subtle Corner Round Theme Indicator */}
+                  <div
+                    aria-hidden="true"
+                    className={`pointer-events-none absolute -top-2 right-2 z-20 inline-flex items-center gap-1 px-1.5 py-[1px] rounded-md border text-[7.5px] lg:text-[9px] font-bold leading-tight shadow-2xs transition-colors duration-700 ${arenaTheme.badgeClass}`}
+                  >
+                    <span
+                      className="w-1.5 h-1.5 rounded-full shrink-0"
+                      style={{ backgroundColor: arenaTheme.patternStrokeHex }}
+                    />
+                    <span className="truncate max-w-[130px] lg:max-w-[180px]">
+                      R{round} · {arenaThemeName}
+                    </span>
+                  </div>
+
+                  <div className="relative z-10 grid grid-cols-6 gap-0.5 sm:gap-1">
                     {Array.from({ length: BOARD_SIZE * BOARD_SIZE }).map((_, idx) => {
                       const row = Math.floor(idx / BOARD_SIZE);
                       const col = idx % BOARD_SIZE;
@@ -2311,8 +2413,8 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                                 : isValidDragDropZone
                                   ? 'border-[#008069]/60 bg-[#ECFDF5]'
                                   : isEnemyZone
-                                    ? 'border-rose-200/75 bg-rose-50/55'
-                                    : 'border-[#CFE3DC] bg-[#F4FBF7] hover:bg-[#E7F8F2] cursor-pointer'
+                                    ? arenaTheme.enemyTileClass
+                                    : `${arenaTheme.playerTileClass} cursor-pointer`
                           } ${row === 2 ? 'border-b-2 border-b-rose-300/80' : ''} ${
                             row === 3 ? 'border-t-2 border-t-[#008069]/45' : ''
                           } ${isDragSource ? 'opacity-35' : ''} ${
@@ -2331,7 +2433,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                             !prepBotTower &&
                             row === 0 &&
                             col === 0 && (
-                              <span className="text-[6.5px] md:text-[8.5px] font-bold text-rose-400">
+                              <span className="text-[6.5px] md:text-[8.5px] font-bold text-rose-500/85">
                                 {creepKind
                                   ? 'PvE'
                                   : nextOpponentBot?.isHuman
@@ -2347,7 +2449,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                             !prepBotTower &&
                             row === 3 &&
                             col === 0 && (
-                              <span className="text-[6.5px] md:text-[8.5px] font-bold text-[#008069]/60">
+                              <span className="text-[6.5px] md:text-[8.5px] font-bold text-[#008069]/75">
                                 {mc.zonePlayer}
                               </span>
                             )}

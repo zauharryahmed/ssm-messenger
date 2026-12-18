@@ -356,3 +356,19 @@ export interface RoundBannerSummary {
   goldEarned: number;
   otherUpdates: string[];
 }
+
+export interface ArenaRoundTheme {
+  id: string;
+  name: string;
+  nameEn: string;
+  boardFrameClass: string;
+  stageTintClass: string;
+  patternType: 'dots' | 'grid' | 'diamond' | 'waves';
+  patternStrokeHex: string;
+  topGlowClass: string;
+  bottomGlowClass: string;
+  badgeClass: string;
+  enemyTileClass: string;
+  playerTileClass: string;
+}
+

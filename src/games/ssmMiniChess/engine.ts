@@ -10,6 +10,8 @@ import {
   BOARD_SIZE,
   BOSS_CREEP_ROUNDS,
   FACTIONS,
+  GOLD_INTEREST_PER_STEP,
+  GOLD_INTEREST_STEP,
   GO_GO_CARDS,
   HERO_BY_ID,
   HERO_ROSTER,
@@ -778,6 +780,171 @@ export function tryBuyHeroFromShop(params: {
     mergedUnitUids: mergeAttempt.mergedUnitUids,
     boughtUid,
     pendingMergeReady: false,
+  };
+}
+
+export function calculateGoldInterest(currentGold: number): number {
+  if (!Number.isFinite(currentGold) || currentGold < GOLD_INTEREST_STEP) {
+    return 0;
+  }
+  return Math.floor(currentGold / GOLD_INTEREST_STEP) * GOLD_INTEREST_PER_STEP;
+}
+
+export function rollOneCostHeroRewardChoices(count = 3): HeroDef[] {
+  const pool = HERO_ROSTER.filter((h) => h.cost === 1);
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  return pool.slice(0, count);
+}
+
+export function findFreePlayerBoardCell(
+  ownedUnits: OwnedUnit[],
+  summonedTowers: SummonedTower[] = []
+): { row: number; col: number } | null {
+  const occupied = new Set<string>();
+  const boardUnits = ownedUnits.filter((u) => u.location === 'board');
+  for (const u of boardUnits) {
+    occupied.add(`${u.row},${u.col}`);
+  }
+  if (summonedTowers.length > 0) {
+    const towerPlacements = getTowerPositions(summonedTowers, boardUnits, 'player');
+    for (const tp of towerPlacements) {
+      occupied.add(`${tp.row},${tp.col}`);
+    }
+  }
+  for (let r = 3; r < BOARD_SIZE; r++) {
+    for (let c = 0; c < BOARD_SIZE; c++) {
+      if (!occupied.has(`${r},${c}`)) {
+        return { row: r, col: c };
+      }
+    }
+  }
+  return null;
+}
+
+export function grantTwoStarHeroReward(
+  ownedUnits: OwnedUnit[],
+  chosenHeroId?: HeroId,
+  summonedTowers: SummonedTower[] = []
+): {
+  hero: HeroDef;
+  granted: boolean;
+  placedOnBoardTemporarily: boolean;
+  fallbackGold: number;
+  units: OwnedUnit[];
+  mergedStar: StarLevel | null;
+  mergedUnitUids: string[];
+  grantedUid: string | null;
+} {
+  const oneCostPool = HERO_ROSTER.filter((h) => h.cost === 1);
+  const pool = oneCostPool.length > 0 ? oneCostPool : HERO_ROSTER;
+  const hero = chosenHeroId
+    ? HERO_BY_ID[chosenHeroId]
+    : pool[Math.floor(Math.random() * pool.length)];
+  const freeBench = findFreeBenchIndex(ownedUnits);
+  const candidateUid = createUnitUid('r5_hero');
+  const candidateUnit: OwnedUnit = {
+    uid: candidateUid,
+    heroId: hero.id,
+    star: 2,
+    location: 'bench',
+    row: -1,
+    col: -1,
+    benchIndex: freeBench >= 0 ? freeBench : BENCH_CAPACITY,
+  };
+
+  const mergeAttempt = resolveAutoMerges([...ownedUnits, candidateUnit]);
+
+  if (mergeAttempt.mergedUnitUids.length === 0 && freeBench < 0) {
+    const freeBoardCell = findFreePlayerBoardCell(ownedUnits, summonedTowers);
+    if (freeBoardCell) {
+      const boardCandidate: OwnedUnit = {
+        uid: candidateUid,
+        heroId: hero.id,
+        star: 2,
+        location: 'board',
+        row: freeBoardCell.row,
+        col: freeBoardCell.col,
+        benchIndex: -1,
+      };
+      return {
+        hero,
+        granted: true,
+        placedOnBoardTemporarily: true,
+        fallbackGold: 0,
+        units: [...ownedUnits, boardCandidate],
+        mergedStar: null,
+        mergedUnitUids: [],
+        grantedUid: candidateUid,
+      };
+    }
+
+    const fallbackGold = Math.max(3, getUnitSellValue({ heroId: hero.id, star: 2 }));
+    return {
+      hero,
+      granted: false,
+      placedOnBoardTemporarily: false,
+      fallbackGold,
+      units: ownedUnits,
+      mergedStar: null,
+      mergedUnitUids: [],
+      grantedUid: null,
+    };
+  }
+
+  const normalized = normalizeBenchSlots(mergeAttempt.units);
+  return {
+    hero,
+    granted: true,
+    placedOnBoardTemporarily: false,
+    fallbackGold: 0,
+    units: normalized,
+    mergedStar: mergeAttempt.highestMergedStar,
+    mergedUnitUids: mergeAttempt.mergedUnitUids,
+    grantedUid: mergeAttempt.mergedUnitUids[0] ?? candidateUid,
+  };
+}
+
+export function trimExcessBoardUnitsForBattle(
+  ownedUnits: OwnedUnit[],
+  deployCap: number
+): {
+  units: OwnedUnit[];
+  removedUnits: OwnedUnit[];
+  goldGained: number;
+} {
+  const boardUnits = ownedUnits.filter((u) => u.location === 'board');
+  const safeCap = Math.max(1, deployCap);
+  if (boardUnits.length <= safeCap) {
+    return {
+      units: ownedUnits,
+      removedUnits: [],
+      goldGained: 0,
+    };
+  }
+
+  const excessCount = boardUnits.length - safeCap;
+  const sortedCheapest = [...boardUnits].sort((a, b) => {
+    const valDiff = getUnitSellValue(a) - getUnitSellValue(b);
+    if (valDiff !== 0) return valDiff;
+    const costDiff = HERO_BY_ID[a.heroId].cost - HERO_BY_ID[b.heroId].cost;
+    if (costDiff !== 0) return costDiff;
+    const starDiff = a.star - b.star;
+    if (starDiff !== 0) return starDiff;
+    if (a.row !== b.row) return a.row - b.row;
+    return a.col - b.col;
+  });
+
+  const removedUnits = sortedCheapest.slice(0, excessCount);
+  const removedUids = new Set(removedUnits.map((u) => u.uid));
+  const goldGained = removedUnits.reduce((sum, u) => sum + getUnitSellValue(u), 0);
+
+  return {
+    units: ownedUnits.filter((u) => !removedUids.has(u.uid)),
+    removedUnits,
+    goldGained,
   };
 }
 

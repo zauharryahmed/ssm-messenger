@@ -29,13 +29,16 @@ import {
   MAX_ACTIVE_POPUPS,
   MAX_BATTLE_TICKS,
   MAX_DEPLOY_CAP,
-  MID_CREEP_REWARD_CHOICES,
   MINI_CHESS_UI,
   REROLL_COST,
   ROLES,
+  ROUND_BASE_GOLD_BOSS_WIN,
+  ROUND_BASE_GOLD_LOSS,
+  ROUND_BASE_GOLD_WIN,
   TACTICIAN_MAX_HP,
 } from './constants';
 import {
+  calculateGoldInterest,
   computeSynergies,
   createBattleUnitsFromTeam,
   createRandomSummonedTower,
@@ -51,6 +54,7 @@ import {
   getShopCostOdds,
   getTowerPositions,
   getUnitSellValue,
+  grantTwoStarHeroReward,
   heroHasFaction,
   heroHasRole,
   normalizeBenchSlots,
@@ -59,10 +63,12 @@ import {
   resolveAutoMerges,
   resolveBotMirrorPairing,
   rollGoGoCardOptions,
+  rollOneCostHeroRewardChoices,
   rollShopSlots,
   startMiniChessBgm,
   stepBattleTick,
   stopMiniChessBgm,
+  trimExcessBoardUnitsForBattle,
   tryBuyHeroFromShop,
   unlockMiniChessAudio,
   type TeamPermanentBuffs,
@@ -78,7 +84,7 @@ import type {
   FloatingCombatPopup,
   GamePhase,
   GoGoCardDef,
-  MidCreepRewardDef,
+  HeroDef,
   OwnedUnit,
   ParticipantState,
   RoleId,
@@ -267,6 +273,8 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
   const [round, setRound] = useState<number>(1);
   const [phase, setPhase] = useState<GamePhase>('PREP');
   const [gold, setGold] = useState<number>(INITIAL_GOLD);
+  const goldRef = useRef<number>(gold);
+  goldRef.current = gold;
   const [deployCap, setDeployCap] = useState<number>(INITIAL_DEPLOY_CAP);
   const [extraSlotCardAppeared, setExtraSlotCardAppeared] = useState<boolean>(false);
   const [extraSlotCardUsed, setExtraSlotCardUsed] = useState<boolean>(false);
@@ -293,6 +301,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
     | null
   >(null);
   const [pendingBossTower, setPendingBossTower] = useState<SummonedTower | null>(null);
+  const [midCreepHeroChoices, setMidCreepHeroChoices] = useState<HeroDef[]>([]);
 
   const [participants, setParticipants] = useState<ParticipantState[]>(() =>
     createInitialParticipants(playerName, room, currentUserUid, mc.you)
@@ -671,6 +680,12 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
   // Prep Actions (Buy, Reroll, Upgrade, Move/Swap, Sell)
   // ==========================================
 
+  const applyGoldDelta = useCallback((delta: number) => {
+    const next = Math.max(0, goldRef.current + delta);
+    goldRef.current = next;
+    setGold(next);
+  }, []);
+
   const setShopLockImmediate = useCallback((nextValue: boolean) => {
     shopLockedRef.current = nextValue;
     setShopLocked(nextValue);
@@ -695,7 +710,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
       showNotice(mc.noticeNeedGoldReroll.replace('{cost}', String(REROLL_COST)));
       return;
     }
-    setGold((prev) => prev - REROLL_COST);
+    applyGoldDelta(-REROLL_COST);
     setShopSlots(rollShopSlots(round));
     playMiniChessSfx('buy', soundEnabled);
   };
@@ -723,7 +738,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
       return;
     }
     const nextCap = Math.min(effectiveMaxDeployCap, deployCap + 1);
-    setGold((prev) => prev - cost);
+    applyGoldDelta(-cost);
     setDeployCap(nextCap);
     playMiniChessSfx('place', soundEnabled);
     showNotice(
@@ -758,6 +773,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
 
     ownedUnitsRef.current = result.units;
     setOwnedUnits(result.units);
+    goldRef.current = result.gold;
     setGold(result.gold);
     setShopSlots((prev) =>
       prev.map((s) => (s.slotId === slot.slotId ? { ...s, sold: true } : s))
@@ -801,7 +817,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
     const nextOwned = ownedUnits.filter((u) => u.uid !== selectedUnit.uid);
     ownedUnitsRef.current = nextOwned;
     setOwnedUnits(nextOwned);
-    setGold((prev) => prev + sellVal);
+    applyGoldDelta(sellVal);
     setSelectedUid(null);
     playMiniChessSfx('sell', soundEnabled);
     showNotice(
@@ -1214,14 +1230,14 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
 
     switch (card.id) {
       case 'gold_surge':
-        setGold((prev) => prev + 7);
+        applyGoldDelta(7);
         showNotice(mc.cardGoldSurge);
         break;
       case 'extra_slot':
         setExtraSlotCardAppeared(true);
         setExtraSlotCardUsed(true);
         setDeployCap((prev) => Math.min(MAX_DEPLOY_CAP + 1, prev + 1));
-        setGold((prev) => prev + 2);
+        applyGoldDelta(2);
         showNotice(mc.cardExtraSlot);
         break;
       case 'vitality_aura':
@@ -1234,7 +1250,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
         break;
       case 'free_rerolls':
         setFreeRerolls((prev) => prev + 3);
-        setGold((prev) => prev + 2);
+        applyGoldDelta(2);
         showNotice(mc.cardRerolls);
         break;
       case 'iron_bulwark':
@@ -1334,35 +1350,55 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
     showNotice(mc.creepBuffAppliedNotice.replace('{title}', buffTitle));
     setCreepRewardMode(null);
     setPendingBossTower(null);
+    setMidCreepHeroChoices([]);
     advanceFromRound(round, participants);
   };
 
-  const handlePickMidCreepReward = (reward: MidCreepRewardDef) => {
+  const handlePickMidCreepHero = (chosenHero: HeroDef) => {
     if (phase !== 'CREEP_REWARD' || creepRewardMode !== 'mid_gold_hp') return;
     unlockMiniChessAudio();
-    playMiniChessSfx('cardPick', soundEnabled);
 
-    let updatedParticipants = participants;
-    if (reward.id === 'mid_gold') {
-      setGold((prev) => prev + 8);
-    } else if (reward.id === 'mid_hp') {
-      updatedParticipants = participants.map((p) =>
-        p.isPlayer ? { ...p, hp: Math.min(p.maxHp, p.hp + 14) } : p
-      );
-      setParticipants(updatedParticipants);
+    const rewardResult = grantTwoStarHeroReward(
+      ownedUnitsRef.current,
+      chosenHero.id,
+      summonedTowersRef.current
+    );
+    if (rewardResult.granted) {
+      ownedUnitsRef.current = rewardResult.units;
+      setOwnedUnits(rewardResult.units);
+      if (rewardResult.mergedStar) {
+        triggerMergeHighlight(rewardResult.mergedUnitUids);
+        playMiniChessSfx('merge', soundEnabled);
+      } else {
+        playMiniChessSfx('cardPick', soundEnabled);
+      }
+      if (rewardResult.grantedUid) {
+        setSelectedUid(rewardResult.grantedUid);
+      }
     } else {
-      setGold((prev) => prev + 4);
-      updatedParticipants = participants.map((p) =>
-        p.isPlayer ? { ...p, hp: Math.min(p.maxHp, p.hp + 7) } : p
-      );
-      setParticipants(updatedParticipants);
+      applyGoldDelta(rewardResult.fallbackGold);
+      playMiniChessSfx('sell', soundEnabled);
     }
 
-    const rewardTitle = language === 'en' ? reward.titleEn : reward.title;
-    showNotice(mc.creepMidAppliedNotice.replace('{title}', rewardTitle));
+    const summaryMsg = rewardResult.granted
+      ? rewardResult.mergedStar === 3
+        ? mc.creepMidHeroMerged.replace('{hero}', chosenHero.name)
+        : rewardResult.placedOnBoardTemporarily
+          ? mc.creepMidHeroBoardTemp.replace('{hero}', chosenHero.name)
+          : mc.creepMidHeroAdded.replace('{hero}', chosenHero.name)
+      : mc.creepMidHeroBenchFull
+          .replace('{hero}', chosenHero.name)
+          .replace('{gold}', String(rewardResult.fallbackGold));
+    showNotice(
+      rewardResult.placedOnBoardTemporarily
+        ? summaryMsg
+        : mc.creepMidAppliedNotice.replace('{title}', summaryMsg)
+    );
+
     setCreepRewardMode(null);
     setPendingBossTower(null);
-    advanceFromRound(round, updatedParticipants);
+    setMidCreepHeroChoices([]);
+    advanceFromRound(round, participants);
   };
 
   const handleConfirmBossTower = () => {
@@ -1371,6 +1407,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
     playMiniChessSfx('cardPick', soundEnabled);
     setCreepRewardMode(null);
     setPendingBossTower(null);
+    setMidCreepHeroChoices([]);
     advanceFromRound(round, participants);
   };
 
@@ -1381,7 +1418,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
 
     switch (offer.id) {
       case 'offer_treasury':
-        setGold((prev) => prev + 12);
+        applyGoldDelta(12);
         setFreeRerolls((prev) => prev + 2);
         break;
       case 'offer_titan':
@@ -1396,7 +1433,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
           setExtraSlotCardAppeared(true);
           setExtraSlotCardUsed(true);
           setDeployCap((prev) => Math.min(MAX_DEPLOY_CAP + 1, prev + 1));
-          setGold((prev) => prev + 4);
+          applyGoldDelta(4);
         } else {
           setBuffs((prev) => ({ ...prev, flatShield: prev.flatShield + 220 }));
         }
@@ -1414,6 +1451,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
     showNotice(mc.creepSpecialAppliedNotice.replace('{title}', offerTitle));
     setCreepRewardMode(null);
     setPendingBossTower(null);
+    setMidCreepHeroChoices([]);
     advanceFromRound(round, participants);
   };
 
@@ -1497,16 +1535,18 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
             languageRef.current
           );
 
-      const goldEarned =
+      const baseGoldEarned =
         isCreepRound &&
         (creepRoundKind === 'boss' || creepRoundKind === 'tower') &&
         playerWon
-          ? 7
+          ? ROUND_BASE_GOLD_BOSS_WIN
           : playerWon
-            ? 6
-            : 5;
+            ? ROUND_BASE_GOLD_WIN
+            : ROUND_BASE_GOLD_LOSS;
+      const interestEarned = calculateGoldInterest(goldRef.current);
+      const goldEarned = baseGoldEarned + interestEarned;
       setParticipants(nextParticipants);
-      setGold((prev) => prev + goldEarned);
+      applyGoldDelta(goldEarned);
 
       const aliveCount = nextParticipants.filter(
         (p) => !p.eliminated && p.hp > 0
@@ -1574,6 +1614,8 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
         opponentName: opponentDisplayName,
         hpDelta,
         goldEarned,
+        baseGoldEarned,
+        interestEarned,
         otherUpdates,
       });
 
@@ -1628,23 +1670,28 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
           if (creepRoundKind === 'tower') {
             if (summonedTowersRef.current.length >= 1) {
               // Max 1 Archer Tower per match: grant +5 bonus Gold + 3-choice global Team Buff
-              setGold((prev) => prev + 5);
+              applyGoldDelta(5);
               setPendingBossTower(null);
+              setMidCreepHeroChoices([]);
               setCreepRewardMode('tower_bonus_buff');
             } else {
               const newTower = createRandomSummonedTower();
               setSummonedTowers((prev) => (prev.length >= 1 ? prev : [...prev, newTower]));
               setPendingBossTower(newTower);
+              setMidCreepHeroChoices([]);
               setCreepRewardMode('tower_gain');
             }
           } else if (creepRoundKind === 'mid_gold_hp') {
             setPendingBossTower(null);
+            setMidCreepHeroChoices(rollOneCostHeroRewardChoices(3));
             setCreepRewardMode('mid_gold_hp');
           } else if (creepRoundKind === 'boss') {
             setPendingBossTower(null);
+            setMidCreepHeroChoices([]);
             setCreepRewardMode('boss_special_offer');
           } else {
             setPendingBossTower(null);
+            setMidCreepHeroChoices([]);
             setCreepRewardMode('normal_buff');
           }
           setPhase('CREEP_REWARD');
@@ -1653,7 +1700,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
         advanceFromRound(currentRound, nextParticipants);
       }, 1700);
     },
-    [advanceFromRound, clearBattleTimer, markGameplayActiveOnce]
+    [advanceFromRound, applyGoldDelta, clearBattleTimer, markGameplayActiveOnce, triggerMergeHighlight]
   );
 
   // Continuous preparation countdown starting right after battle (active during PREP, GO_GO_CARD, and CREEP_REWARD)
@@ -1740,17 +1787,48 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
     unlockMiniChessAudio();
 
     // Auto-deploy 1 unit from bench if board is empty so player never enters battle with 0 units unnecessarily
-    let effectiveOwned = ownedUnits;
-    if (boardUnits.length === 0 && benchUnits.length > 0) {
-      const firstBench = benchUnits[0];
-      effectiveOwned = ownedUnits.map((u) =>
+    let effectiveOwned = ownedUnitsRef.current;
+    const initialBoard = effectiveOwned.filter((u) => u.location === 'board');
+    const initialBench = effectiveOwned
+      .filter((u) => u.location === 'bench')
+      .sort((a, b) => a.benchIndex - b.benchIndex);
+
+    if (initialBoard.length === 0 && initialBench.length > 0) {
+      const firstBench = initialBench[0];
+      effectiveOwned = effectiveOwned.map((u) =>
         u.uid === firstBench.uid
           ? { ...u, location: 'board', row: 4, col: 2, benchIndex: -1 }
           : u
       );
+      ownedUnitsRef.current = effectiveOwned;
       setOwnedUnits(effectiveOwned);
       showNotice(
         mc.noticeAutoDeploy.replace('{hero}', HERO_BY_ID[firstBench.heroId].name)
+      );
+    }
+
+    // If preparation countdown ended with more heroes on board than deployCap (e.g. temporary R5 overflow),
+    // automatically delete the cheapest hero(es) on the board and refund their hero gold value.
+    const capLimit = deployCapRef.current;
+    const excessTrim = trimExcessBoardUnitsForBattle(effectiveOwned, capLimit);
+    if (excessTrim.removedUnits.length > 0) {
+      effectiveOwned = excessTrim.units;
+      ownedUnitsRef.current = effectiveOwned;
+      setOwnedUnits(effectiveOwned);
+      if (excessTrim.goldGained > 0) {
+        applyGoldDelta(excessTrim.goldGained);
+        playMiniChessSfx('sell', soundEnabledRef.current);
+      }
+      const removedLabel = excessTrim.removedUnits
+        .map((u) => `${HERO_BY_ID[u.heroId].name} ${renderStarsText(u.star)}`)
+        .join(', ');
+      const capLabel =
+        capLimit > MAX_DEPLOY_CAP ? `${MAX_DEPLOY_CAP}+1` : String(capLimit);
+      showNotice(
+        mc.noticeExcessAutoSold
+          .replace('{max}', capLabel)
+          .replace('{heroes}', removedLabel)
+          .replace('{gold}', String(excessTrim.goldGained))
       );
     }
 
@@ -1893,6 +1971,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
 
     setRound(1);
     setPhase('PREP');
+    goldRef.current = INITIAL_GOLD;
     setGold(INITIAL_GOLD);
     setDeployCap(INITIAL_DEPLOY_CAP);
     setExtraSlotCardAppeared(false);
@@ -1903,6 +1982,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
     setSummonedTowers([]);
     setCreepRewardMode(null);
     setPendingBossTower(null);
+    setMidCreepHeroChoices([]);
     setDragState(null);
     setParticipants(freshParticipants);
     setOwnedUnits(freshUnits);
@@ -1976,7 +2056,11 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
           <span className="text-[#CBD5E1]" aria-hidden="true">·</span>
           <span className="truncate">{phaseLabel}</span>
           <span className="text-[#CBD5E1]" aria-hidden="true">·</span>
-          <span className="text-[#008069] font-bold shrink-0">
+          <span
+            className={`font-bold shrink-0 ${
+              boardUnits.length > deployCap ? 'text-amber-600' : 'text-[#008069]'
+            }`}
+          >
             {mc.teamLabel} {boardUnits.length}/{deployCapDisplay}
           </span>
           <span className="hidden sm:inline text-[#CBD5E1]" aria-hidden="true">·</span>
@@ -2064,23 +2148,29 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                   className={`truncate font-medium ${
                     noticeText
                       ? 'text-[#008069] font-semibold'
-                      : creepKind
+                      : boardUnits.length > deployCap
                         ? 'text-amber-700 font-bold'
-                        : ''
+                        : creepKind
+                          ? 'text-amber-700 font-bold'
+                          : ''
                   }`}
                 >
                   {noticeText ??
-                    (creepKind === 'boss'
-                      ? mc.creepBossPrepBanner.replace('{round}', String(round))
-                      : creepKind === 'tower'
-                        ? mc.creepTowerPrepBanner.replace('{round}', String(round))
-                        : creepKind === 'mid_gold_hp'
-                          ? mc.creepMidPrepBanner.replace('{round}', String(round))
-                          : creepKind === 'normal'
-                            ? mc.creepNormalPrepBanner.replace('{round}', String(round))
-                            : mc.top2Banner
-                                .replace('{alive}', String(aliveParticipantsCount))
-                                .replace('{name}', nextOpponentBot?.name ?? '-'))}
+                    (boardUnits.length > deployCap
+                      ? mc.noticeOverCapPrep
+                          .replace('{cur}', String(boardUnits.length))
+                          .replace('{max}', deployCapDisplay)
+                      : creepKind === 'boss'
+                        ? mc.creepBossPrepBanner.replace('{round}', String(round))
+                        : creepKind === 'tower'
+                          ? mc.creepTowerPrepBanner.replace('{round}', String(round))
+                          : creepKind === 'mid_gold_hp'
+                            ? mc.creepMidPrepBanner.replace('{round}', String(round))
+                            : creepKind === 'normal'
+                              ? mc.creepNormalPrepBanner.replace('{round}', String(round))
+                              : mc.top2Banner
+                                  .replace('{alive}', String(aliveParticipantsCount))
+                                  .replace('{name}', nextOpponentBot?.name ?? '-'))}
                 </span>
                 <span className="sm:hidden shrink-0 ml-1.5 font-semibold text-[#008069] tabular-nums">
                   GoGo: {goGoScheduleLabel}
@@ -2777,7 +2867,18 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                           .replace('{hp}', String(roundSummary.hpDelta))}
                   </p>
                   <p className="text-[10.5px] md:text-xs font-semibold text-[#54656F] tabular-nums">
-                    {mc.roundNextHint.replace('{gold}', String(roundSummary.goldEarned))}
+                    {roundSummary.interestEarned && roundSummary.interestEarned > 0
+                      ? mc.roundNextHintWithInterest
+                          .replace('{gold}', String(roundSummary.goldEarned))
+                          .replace(
+                            '{base}',
+                            String(
+                              roundSummary.baseGoldEarned ??
+                                roundSummary.goldEarned - roundSummary.interestEarned
+                            )
+                          )
+                          .replace('{interest}', String(roundSummary.interestEarned))
+                      : mc.roundNextHint.replace('{gold}', String(roundSummary.goldEarned))}
                   </p>
                 </div>
               )}
@@ -3093,6 +3194,10 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
               <div
                 className="inline-flex items-center gap-1 px-2 py-0.5 lg:px-2.5 lg:py-1 rounded-xl bg-amber-50 border border-amber-300 text-amber-800 text-[10px] lg:text-xs font-extrabold tabular-nums shrink-0 min-h-[30px] lg:min-h-[36px]"
                 aria-label={`Gold ${gold}`}
+                title={mc.goldInterestTooltip.replace(
+                  '{interest}',
+                  String(calculateGoldInterest(gold))
+                )}
               >
                 <CoinVectorIcon className="w-3 h-3 lg:w-3.5 lg:h-3.5 shrink-0" />
                 <span>{gold}</span>
@@ -3352,28 +3457,51 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
               <>
                 <div className="text-center space-y-1">
                   <div className="inline-flex items-center gap-1.5 text-amber-700 font-display text-sm font-extrabold">
-                    <CoinVectorIcon className="w-4 h-4" />
+                    <Sparkles className="w-4 h-4" />
                     <span>{mc.creepMidRewardTitle}</span>
                   </div>
                   <p className="text-xs text-[#54656F]">{mc.creepMidRewardSub}</p>
                 </div>
-                <div className="space-y-2">
-                  {MID_CREEP_REWARD_CHOICES.map((reward) => (
+                <div className="grid grid-cols-3 gap-2">
+                  {midCreepHeroChoices.map((hero) => (
                     <button
-                      key={reward.id}
+                      key={hero.id}
                       type="button"
-                      onClick={() => handlePickMidCreepReward(reward)}
-                      className="w-full text-left rounded-xl border border-[#D8E3DF] bg-[#F8FAFB] hover:bg-[#E7F8F2] hover:border-[#008069] p-3 transition-colors cursor-pointer"
+                      onClick={() => handlePickMidCreepHero(hero)}
+                      className="flex flex-col items-center gap-1.5 rounded-xl border border-[#D8E3DF] bg-[#F8FAFB] hover:bg-[#E7F8F2] hover:border-[#008069] p-2.5 transition-colors cursor-pointer text-center"
                     >
-                      <p
-                        className="font-display text-xs font-extrabold"
-                        style={{ color: reward.accentHex }}
-                      >
-                        {language === 'en' ? reward.titleEn : reward.title}
-                      </p>
-                      <p className="text-[11px] text-[#54656F] mt-0.5">
-                        {language === 'en' ? reward.descEn : reward.desc}
-                      </p>
+                      <span className="text-[10px] font-black text-sky-600 leading-none">
+                        ★★
+                      </span>
+                      <MiniChessHeroVector heroId={hero.id} team="player" size={42} />
+                      <div className="space-y-0.5 w-full">
+                        <p className="font-display text-xs font-extrabold text-[#111B21] truncate">
+                          {hero.name}
+                        </p>
+                        <p className="text-[10px] font-bold text-amber-700 tabular-nums">
+                          {hero.cost}G
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center justify-center gap-1">
+                        {getHeroFactions(hero).map((fid) => (
+                          <span
+                            key={fid}
+                            className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-white border border-[#E6ECE9] text-[9.5px] font-semibold text-[#54656F]"
+                          >
+                            <FactionVectorIcon factionId={fid} size={10} />
+                            <span className="truncate max-w-[64px]">{FACTIONS[fid].name}</span>
+                          </span>
+                        ))}
+                        {getHeroRoles(hero).map((rid) => (
+                          <span
+                            key={rid}
+                            className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-white border border-[#E6ECE9] text-[9.5px] font-semibold text-[#54656F]"
+                          >
+                            <RoleVectorIcon roleId={rid} size={10} />
+                            <span className="truncate max-w-[64px]">{ROLES[rid].name}</span>
+                          </span>
+                        ))}
+                      </div>
                     </button>
                   ))}
                 </div>

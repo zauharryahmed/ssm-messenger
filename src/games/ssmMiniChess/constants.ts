@@ -16,6 +16,11 @@ import type {
 export const BOARD_SIZE = 6;
 export const BENCH_CAPACITY = 6;
 export const INITIAL_GOLD = 10;
+export const ROUND_BASE_GOLD_LOSS = 3;
+export const ROUND_BASE_GOLD_WIN = 4;
+export const ROUND_BASE_GOLD_BOSS_WIN = 5;
+export const GOLD_INTEREST_STEP = 10;
+export const GOLD_INTEREST_PER_STEP = 2;
 export const INITIAL_DEPLOY_CAP = 3;
 export const MAX_DEPLOY_CAP = 6;
 export const REROLL_COST = 2;
@@ -705,6 +710,8 @@ export const MINI_CHESS_UI = {
     roundWon: 'Menang vs {name}!',
     roundLost: 'Kalah vs {name} ({hp} HP)',
     roundNextHint: '+{gold} Gold · Menyiapkan ronde berikutnya...',
+    roundNextHintWithInterest: '+{gold} Gold ({base} Base + {interest} Interest) · Menyiapkan ronde berikutnya...',
+    goldInterestTooltip: 'Interest: +{interest} Gold (+2 per 10 Gold)',
     toBench: 'Ke Bangku',
     toBoard: 'Ke Papan',
     sellBtn: 'Jual +{val}',
@@ -787,13 +794,19 @@ export const MINI_CHESS_UI = {
     creepTowerName: 'Penjaga Menara (PvE)',
     creepBossName: 'Monster Boss (PvE)',
     creepNormalPrepBanner: 'Creep R{round}: Monster Biasa · Hadiah Buff Tim!',
-    creepMidPrepBanner: 'Creep R{round}: Monster Rimba · Hadiah Gold / HP Commander!',
+    creepMidPrepBanner: 'Creep R{round}: Monster Rimba · Pilih 1 Hero ★2 (1G) Acak!',
     creepTowerPrepBanner: 'Creep R{round}: Penjaga Menara · Hadiah Archer Tower!',
     creepBossPrepBanner: 'Boss R{round}: Monster Boss · Hadiah Special Offer!',
     creepNormalRewardTitle: 'Menang Creep R1! Pilih Buff Tim',
     creepNormalRewardSub: 'Pilih 1 buff global permanen untuk seluruh unit timmu:',
-    creepMidRewardTitle: 'Menang Creep R5! Pilih Hadiah Sumber Daya',
-    creepMidRewardSub: 'Pilih hadiah Gold atau pemulihan HP Commander:',
+    creepMidRewardTitle: 'Menang Creep R5! Pilih 1 Hero ★2 (1G)',
+    creepMidRewardSub: 'Pilih 1 dari 3 Hero ★★ harga 1 Gold acak ke bangku (jika bangku penuh, sementara masuk area papan):',
+    creepMidHeroAdded: 'Hero ★2 {hero} masuk ke bangku!',
+    creepMidHeroBoardTemp: 'Bangku penuh! {hero} ★2 sementara masuk area papan (kelebihan slot dijual saat battle).',
+    creepMidHeroMerged: '{hero} bergabung otomatis menjadi ★★★!',
+    creepMidHeroBenchFull: 'Bangku & papan penuh! {hero} ★2 dikonversi menjadi +{gold} Gold.',
+    noticeOverCapPrep: 'Kelebihan unit di papan ({cur}/{max})! Pindahkan ke bangku atau hero termurah otomatis jadi Gold saat battle.',
+    noticeExcessAutoSold: 'Slot penuh ({max})! {heroes} dihapus dari papan & menjadi +{gold} Gold.',
     creepBossBonusBuffTitle: 'Tower Guardian Kalah! Bonus Buff (+5 Gold)',
     creepBossBonusBuffSub: 'Kamu sudah memiliki 1 Archer Tower (maks. 1). Pilih 1 buff tim tambahan:',
     creepBossRewardTitle: 'Menang Creep R9! Dapat Archer Tower',
@@ -858,6 +871,8 @@ export const MINI_CHESS_UI = {
     roundWon: 'Won vs {name}!',
     roundLost: 'Lost vs {name} ({hp} HP)',
     roundNextHint: '+{gold} Gold · Preparing next round...',
+    roundNextHintWithInterest: '+{gold} Gold ({base} Base + {interest} Interest) · Preparing next round...',
+    goldInterestTooltip: 'Interest: +{interest} Gold (+2 per 10 Gold)',
     toBench: 'To Bench',
     toBoard: 'Deploy',
     sellBtn: 'Sell +{val}',
@@ -940,13 +955,19 @@ export const MINI_CHESS_UI = {
     creepTowerName: 'Tower Guardian (PvE)',
     creepBossName: 'Monster Boss (PvE)',
     creepNormalPrepBanner: 'Creep R{round}: Normal Creeps · Reward: Team Buff!',
-    creepMidPrepBanner: 'Creep R{round}: Forest Monster · Reward: Gold / Commander HP!',
+    creepMidPrepBanner: 'Creep R{round}: Forest Monster · Pick 1 Random 2-Star (1G) Hero!',
     creepTowerPrepBanner: 'Creep R{round}: Tower Guardian · Reward: Archer Tower!',
     creepBossPrepBanner: 'Boss R{round}: Monster Boss · Reward: Special Offer!',
     creepNormalRewardTitle: 'R1 Creep Victory! Choose a Team Buff',
     creepNormalRewardSub: 'Pick 1 permanent global buff for all your units:',
-    creepMidRewardTitle: 'R5 Creep Victory! Choose Resource Reward',
-    creepMidRewardSub: 'Choose Gold or Commander HP recovery:',
+    creepMidRewardTitle: 'R5 Creep Victory! Pick 1 Random 2-Star (1G) Hero',
+    creepMidRewardSub: 'Choose 1 of 3 random 2-Star (1G) Heroes for your bench (if bench is full, temporarily enters the prep board):',
+    creepMidHeroAdded: '2-Star {hero} joined your bench!',
+    creepMidHeroBoardTemp: 'Bench full! 2-Star {hero} temporarily placed on board (excess sold at battle start).',
+    creepMidHeroMerged: '{hero} auto-merged into ★★★!',
+    creepMidHeroBenchFull: 'Bench & board full! 2-Star {hero} converted into +{gold} Gold.',
+    noticeOverCapPrep: 'Board over capacity ({cur}/{max})! Move a unit to bench or cheapest unit auto-sells at battle.',
+    noticeExcessAutoSold: 'Board cap ({max}) exceeded! {heroes} removed from board & converted into +{gold} Gold.',
     creepBossBonusBuffTitle: 'Tower Guardian Defeated! Bonus Buff (+5 Gold)',
     creepBossBonusBuffSub: 'You already have 1 Archer Tower (max 1). Choose 1 additional team buff:',
     creepBossRewardTitle: 'R9 Victory! Bonus Unit: Archer Tower',

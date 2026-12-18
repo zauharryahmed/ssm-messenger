@@ -119,6 +119,14 @@ export interface CreepBuffDef {
   accentHex: string;
 }
 
+export interface MidCreepHeroRewardOutcome {
+  heroId: HeroId;
+  granted: boolean;
+  fallbackGold: number;
+  mergedToThreeStar: boolean;
+  grantedUid: string | null;
+}
+
 export type MidCreepRewardId = 'mid_gold' | 'mid_hp' | 'mid_balanced';
 
 export interface MidCreepRewardDef {
@@ -354,6 +362,8 @@ export interface RoundBannerSummary {
   opponentName: string;
   hpDelta: number;
   goldEarned: number;
+  baseGoldEarned?: number;
+  interestEarned?: number;
   otherUpdates: string[];
 }
 

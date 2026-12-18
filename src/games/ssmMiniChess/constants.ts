@@ -825,6 +825,8 @@ export const MINI_CHESS_UI = {
     scanningDesc: 'Menghubungkan ke arena publik Mini Chess ({sec} dtk tersisa)...',
     noPlayersNotice: 'Tidak ada pemain saat ini (No player at the moment)',
     enterArenaCountdown: 'Memasuki Battle Arena dalam {sec} detik...',
+    lockShopBtn: 'Kunci Toko',
+    lockShopActive: 'Toko Terkunci',
   },
   en: {
     lobby: 'Lobby',
@@ -976,5 +978,7 @@ export const MINI_CHESS_UI = {
     scanningDesc: 'Connecting to public Mini Chess queue ({sec}s remaining)...',
     noPlayersNotice: 'No player at the moment',
     enterArenaCountdown: 'Entering Battle Arena in {sec}s...',
+    lockShopBtn: 'Lock Shop',
+    lockShopActive: 'Shop Locked',
   },
 } as const;

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, Grid3x3, Music, RefreshCw, Shield, Sparkles, Volume2, VolumeX, X } from 'lucide-react';
+import { AlertCircle, Grid3x3, Lock, Music, RefreshCw, Shield, Sparkles, Volume2, VolumeX, X } from 'lucide-react';
 import { useTranslation } from '../../i18n/LanguageContext';
 import {
   CoinVectorIcon,
@@ -301,6 +301,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
   );
   const [shopSlots, setShopSlots] = useState<ShopSlot[]>(() => rollShopSlots(1));
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
+  const [shopLocked, setShopLocked] = useState<boolean>(false);
   const [mergedHighlightUids, setMergedHighlightUids] = useState<string[]>([]);
   const [goGoChoices, setGoGoChoices] = useState<GoGoCardDef[]>([]);
   const [offeredGoGoRounds, setOfferedGoGoRounds] = useState<number[]>([]);
@@ -1266,7 +1267,10 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
 
       setSelectedUid(null);
       setRound(nextRound);
-      setShopSlots(rollShopSlots(nextRound));
+      if (!shopLocked) {
+        setShopSlots(rollShopSlots(nextRound));
+      }
+      setShopLocked(false);
       setBattleUnits([]);
       setPopups([]);
       setRoundSummary(null);
@@ -1636,15 +1640,16 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
     [advanceFromRound, clearBattleTimer, markGameplayActiveOnce]
   );
 
-  // Preparation phase 20s (round 1) or 15s (subsequent rounds) auto-start countdown
+  // Continuous preparation countdown starting right after battle (active during PREP, GO_GO_CARD, and CREEP_REWARD)
   useEffect(() => {
-    if (phase !== 'PREP') {
+    if (phase !== 'PREP' && phase !== 'GO_GO_CARD' && phase !== 'CREEP_REWARD') {
       clearPrepCountdownTimer();
       return;
     }
 
-    const initialSec = 25;
-    setPrepSecondsLeft(initialSec);
+    if (phase === 'PREP' && prepSecondsLeft <= 0) {
+      setPrepSecondsLeft(25);
+    }
     clearPrepCountdownTimer();
 
     prepCountdownIntervalRef.current = window.setInterval(() => {
@@ -1652,7 +1657,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
         if (prev <= 1) {
           clearPrepCountdownTimer();
           window.setTimeout(() => {
-            if (phaseRef.current === 'PREP') {
+            if (phaseRef.current === 'PREP' || phaseRef.current === 'GO_GO_CARD' || phaseRef.current === 'CREEP_REWARD') {
               handleStartBattleRef.current();
             }
           }, 50);
@@ -1665,7 +1670,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
     return () => {
       clearPrepCountdownTimer();
     };
-  }, [phase, round, clearPrepCountdownTimer]);
+  }, [phase, round, clearPrepCountdownTimer, prepSecondsLeft]);
 
   const phaseRef = useRef<GamePhase>(phase);
   phaseRef.current = phase;
@@ -3009,9 +3014,20 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                 </span>
               </button>
 
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 lg:px-2.5 lg:py-1 rounded-xl border border-[#E6ECE9] bg-slate-50 text-[#54656F] text-[9.5px] lg:text-[11px] font-bold tabular-nums whitespace-nowrap shrink-0 min-h-[30px] lg:min-h-[36px]">
-                {phase === 'PREP' ? `${prepSecondsLeft}s` : mc.autoBattleHint}
-              </span>
+              <button
+                type="button"
+                onClick={() => setShopLocked((prev) => !prev)}
+                className={`flex-1 min-w-[78px] px-2 py-0.5 lg:px-2.5 lg:py-1 rounded-xl border text-[10px] lg:text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap min-h-[30px] lg:min-h-[36px] transition-colors ${
+                  shopLocked
+                    ? 'bg-amber-500 border-amber-600 text-white'
+                    : 'border-[#D1D7DB] bg-white hover:bg-[#F0F2F5] text-[#111B21]'
+                }`}
+              >
+                <Lock className="w-3 h-3 shrink-0" />
+                <span className="truncate">
+                  {shopLocked ? mc.lockShopActive : mc.lockShopBtn}
+                </span>
+              </button>
             </div>
 
             <div className="flex items-center justify-between text-[8.5px] lg:text-[10px] font-bold text-[#54656F] tabular-nums px-0.5">

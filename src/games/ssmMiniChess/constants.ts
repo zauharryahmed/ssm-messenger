@@ -42,6 +42,9 @@ export const ARCHER_TOWER_BASE_HP = 660;
 export const ARCHER_TOWER_BASE_ATK = 72;
 export const ARCHER_TOWER_BASE_COOLDOWN_TICKS = 3;
 export const ARCHER_TOWER_RANGE = BOARD_SIZE;
+export const SUMMON_ACTION_INTERVAL = 5;
+export const SUMMON_INHERIT_RATIO = 0.1;
+export const SUMMON_STAR2_MULT = 2.2;
 
 export interface ShopOddsTier {
   minRound: number;
@@ -145,6 +148,17 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
     bonus3Desc: '2/2: +18% ATK & +100 Shield awal ronde (Kilau Fajar)',
     bonus2DescEn: '2/2: +18% ATK & +100 Round-start Shield (Kilau Fajar)',
     bonus3DescEn: '2/2: +18% ATK & +100 Round-start Shield (Kilau Fajar)',
+  },
+  summoner: {
+    id: 'summoner',
+    name: 'Summoner',
+    colorHex: '#7E22CE',
+    bgTint: '#F3E8FF',
+    borderTint: '#D8B4FE',
+    bonus2Desc: '2/3: +12% ATK Summoner & panggil monster kecil (10% ATK/HP) tiap 5 aksi',
+    bonus3Desc: '3/3: +18% ATK & +18% SPD Summoner + Monster ★2 dapat Shield 25% HP',
+    bonus2DescEn: '2/3: +12% Summoner ATK & summon mini monster (10% ATK/HP) every 5 actions',
+    bonus3DescEn: '3/3: +18% ATK & +18% SPD Summoners + ★2 Monster gains 25% HP Shield',
   },
 };
 
@@ -797,6 +811,80 @@ export const HERO_ROSTER: HeroDef[] = [
       kind: 'aoe_splash',
     },
   },
+
+  // 9. Summoner (3 Heroes distributed across existing roles: Defender, Marksman, Mage)
+  {
+    id: 'beetle',
+    name: 'Beetle',
+    faction: 'summoner',
+    role: 'defender',
+    cost: 1,
+    baseHp: 465,
+    baseAtk: 39,
+    attackCooldownTicks: 3,
+    range: 1,
+    summonKind: 'summon_beetle',
+    combatKit: {
+      basicName: 'Tanduk Baja',
+      basicNameEn: 'Iron Horn',
+      basicDesc: '100% ATK jarak dekat',
+      basicDescEn: '100% ATK melee hit',
+      name: 'Panggil Kumbang',
+      nameEn: 'Beetle Call',
+      skillDesc: '125% ATK & +18% HP Shield · Summon/5 aksi',
+      skillDescEn: '125% ATK & +18% HP Shield · Summon/5 act',
+      maxMana: 100,
+      kind: 'shield_bash',
+    },
+  },
+  {
+    id: 'toad',
+    name: 'Toad',
+    faction: 'summoner',
+    role: 'marksman',
+    cost: 2,
+    baseHp: 350,
+    baseAtk: 56,
+    attackCooldownTicks: 3,
+    range: 4,
+    summonKind: 'summon_tadpole',
+    combatKit: {
+      basicName: 'Lontar Spora',
+      basicNameEn: 'Spore Spit',
+      basicDesc: '100% ATK jarak jauh',
+      basicDescEn: '100% ATK ranged shot',
+      name: 'Panah Berudu',
+      nameEn: 'Tadpole Volley',
+      skillDesc: '160% ATK tembus Shield · Summon/5 aksi',
+      skillDescEn: '160% ATK pierces Shield · Summon/5 act',
+      maxMana: 100,
+      kind: 'pierce_shot',
+    },
+  },
+  {
+    id: 'raven',
+    name: 'Raven',
+    faction: 'summoner',
+    role: 'mage',
+    cost: 3,
+    baseHp: 380,
+    baseAtk: 66,
+    attackCooldownTicks: 3,
+    range: 3,
+    summonKind: 'summon_crow',
+    combatKit: {
+      basicName: 'Sihir Bulu',
+      basicNameEn: 'Feather Bolt',
+      basicDesc: '100% ATK sihir jarak jauh',
+      basicDescEn: '100% ATK ranged bolt',
+      name: 'Pakta Gagak',
+      nameEn: 'Crow Pact',
+      skillDesc: '140% ATK & Heal sekutu · Summon/5 aksi',
+      skillDescEn: '140% ATK & Heal ally · Summon/5 act',
+      maxMana: 100,
+      kind: 'heal_ally',
+    },
+  },
 ];
 
 export const HERO_BY_ID: Record<HeroId, HeroDef> = Object.fromEntries(
@@ -943,6 +1031,8 @@ export const BOSS_SPECIAL_OFFERS: SpecialOfferDef[] = [
   },
 ];
 
+export const LOVELY_MAX_GOLD_ROUND = 10;
+
 export const COMMANDERS: CommanderDef[] = [
   {
     id: 'brave',
@@ -967,10 +1057,10 @@ export const COMMANDERS: CommanderDef[] = [
     roleTagEn: 'Economy',
     skillName: 'Pesona Emas',
     skillNameEn: 'Golden Charm',
-    shortDesc: '+2 Gold awal & +1 Gold/ronde',
-    shortDescEn: '+2 Start Gold & +1 Gold/round',
-    detailDesc: 'Mulai dengan +2 Gold ekstra dan dapatkan +1 Gold tambahan setiap selesai ronde.',
-    detailDescEn: 'Start with +2 extra Gold and earn +1 bonus Gold after every round.',
+    shortDesc: '+2 Gold awal & +1 Gold/ronde (R1–R10)',
+    shortDescEn: '+2 Start Gold & +1 Gold/round (R1–R10)',
+    detailDesc: 'Mulai dengan +2 Gold ekstra dan dapatkan +1 Gold tambahan tiap selesai ronde (aktif Ronde 1–10; berakhir mulai Ronde 11).',
+    detailDescEn: 'Start with +2 extra Gold and earn +1 bonus Gold after each round (active Rounds 1–10; ends starting Round 11).',
     accentHex: '#DB2777',
     bgTintClass: 'bg-pink-50/90',
     borderTintClass: 'border-pink-300',
@@ -1195,6 +1285,14 @@ export const MINI_CHESS_UI = {
     skillLabel: 'Skill',
     aoeTag: 'AoE',
     heroTableSkillHint: 'Ketuk/arahkan ke hero di tabel untuk melihat Basic Attack & Skill',
+    targetPrefix: 'Target',
+    targetNearest: 'Nearest',
+    targetLowestHp: 'Lowest HP',
+    targetPrepOnly: 'Prep only',
+    targetToggleTooltip: 'Prioritas target Basic Attack & Skill saat Battle (hanya bisa diubah di fase Prep)',
+    lovelyActiveBadge: 'Aktif R1–R10',
+    lovelyExpiredBadge: 'Selesai (R10)',
+    lovelyExpiredDesc: 'Bonus +1 Gold/ronde telah berakhir mulai R11 (interest tetap aktif).',
   },
   en: {
     lobby: 'Lobby',
@@ -1370,6 +1468,14 @@ export const MINI_CHESS_UI = {
     skillLabel: 'Skill',
     aoeTag: 'AoE',
     heroTableSkillHint: 'Tap/hover any hero in the table to inspect Basic Attack & Skill',
+    targetPrefix: 'Target',
+    targetNearest: 'Nearest',
+    targetLowestHp: 'Lowest HP',
+    targetPrepOnly: 'Prep only',
+    targetToggleTooltip: 'Basic Attack & Skill target priority during Battle (can only be changed during Prep)',
+    lovelyActiveBadge: 'Active R1–R10',
+    lovelyExpiredBadge: 'Ended (R10)',
+    lovelyExpiredDesc: 'Bonus +1 Gold/round ended starting R11 (interest remains active).',
   },
 } as const;
 

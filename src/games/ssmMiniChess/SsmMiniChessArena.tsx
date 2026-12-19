@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, Grid3x3, Lock, Music, RefreshCw, Shield, Sparkles, Volume2, VolumeX, X } from 'lucide-react';
+import { AlertCircle, Crosshair, Grid3x3, Lock, Music, RefreshCw, Shield, Sparkles, Volume2, VolumeX, X } from 'lucide-react';
 import { useTranslation } from '../../i18n/LanguageContext';
 import {
   CoinVectorIcon,
@@ -28,6 +28,7 @@ import {
   HERO_ROSTER,
   INITIAL_DEPLOY_CAP,
   INITIAL_GOLD,
+  LOVELY_MAX_GOLD_ROUND,
   MAX_ACTIVE_POPUPS,
   MAX_BATTLE_TICKS,
   MAX_DEPLOY_CAP,
@@ -99,6 +100,7 @@ import type {
   SpecialOfferDef,
   StarLevel,
   SummonedTower,
+  TargetPriorityMode,
   TeamCreepBuffs,
   MiniChessRoom,
   MiniChessRoomBotState,
@@ -271,6 +273,19 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
   const commanderIdRef = useRef<CommanderId>(commanderId);
   commanderIdRef.current = commanderId;
 
+  // Prep-only Target Priority preference (persisted for the browser session)
+  const [targetPriority, setTargetPriority] = useState<TargetPriorityMode>(() => {
+    if (typeof window === 'undefined') return 'nearest';
+    try {
+      const saved = window.sessionStorage.getItem('ssm_mini_chess_target_priority');
+      return saved === 'lowest_hp' ? 'lowest_hp' : 'nearest';
+    } catch {
+      return 'nearest';
+    }
+  });
+  const targetPriorityRef = useRef<TargetPriorityMode>(targetPriority);
+  targetPriorityRef.current = targetPriority;
+
   // Lock landscape orientation safely on APK / mobile WebView while inside Mini Chess arena
   useMiniChessLandscapeLock(true);
 
@@ -286,6 +301,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
 
   // Core Match State
   const [round, setRound] = useState<number>(1);
+  const isLovelyExpired = commanderId === 'lovely' && round > LOVELY_MAX_GOLD_ROUND;
   const [phase, setPhase] = useState<GamePhase>('PREP');
   const [gold, setGold] = useState<number>(
     () => INITIAL_GOLD + getCommanderEffects(commanderId).startingGold
@@ -1514,10 +1530,10 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
       const isCreepRound = creepRoundKind !== null;
       const opponent = activeOpponentRef.current;
       const survivingEnemyUnits = finalUnits.filter(
-        (u) => u.team === 'bot' && u.currentHp > 0
+        (u) => u.team === 'bot' && u.currentHp > 0 && !u.isSummonedMinion
       );
       const survivingAllyUnits = finalUnits.filter(
-        (u) => u.team === 'player' && u.currentHp > 0
+        (u) => u.team === 'player' && u.currentHp > 0 && !u.isSummonedMinion
       );
 
       const allyBoardValue = survivingAllyUnits.reduce(
@@ -1595,7 +1611,8 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
             : ROUND_BASE_GOLD_LOSS;
       const interestEarned = calculateGoldInterest(goldRef.current);
       const commanderGoldEarned = getCommanderEffects(
-        commanderIdRef.current
+        commanderIdRef.current,
+        currentRound
       ).roundGoldBonus;
       const goldEarned = baseGoldEarned + interestEarned + commanderGoldEarned;
       setParticipants(nextParticipants);
@@ -1907,7 +1924,8 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
       buffs,
       teamCreepBuffs,
       summonedTowers,
-      commanderId
+      commanderId,
+      targetPriorityRef.current
     );
 
     const activeCreepKind = getCreepRoundKind(round);
@@ -2156,14 +2174,76 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
 
         <div className="flex items-center gap-1 shrink-0">
           <div
-            className={`hidden md:inline-flex items-center gap-1 h-6 lg:h-7 px-1.5 lg:px-2 rounded-lg border text-[10px] lg:text-[11px] font-bold ${activeCommander.bgTintClass} ${activeCommander.borderTintClass} ${activeCommander.textAccentClass}`}
+            className={`hidden md:inline-flex items-center gap-1 h-6 lg:h-7 px-1.5 lg:px-2 rounded-lg border text-[10px] lg:text-[11px] font-bold ${
+              isLovelyExpired
+                ? 'bg-slate-100 border-slate-300 text-slate-500'
+                : `${activeCommander.bgTintClass} ${activeCommander.borderTintClass} ${activeCommander.textAccentClass}`
+            }`}
             title={`${activeCommander.name} · ${
-              language === 'en' ? activeCommander.detailDescEn : activeCommander.detailDesc
+              isLovelyExpired
+                ? mc.lovelyExpiredDesc
+                : language === 'en'
+                  ? activeCommander.detailDescEn
+                  : activeCommander.detailDesc
             }`}
           >
             <CommanderVectorIcon commanderId={commanderId} size={15} />
             <span>{activeCommander.name}</span>
+            {commanderId === 'lovely' && (
+              <span className="text-[8px] font-bold opacity-80">
+                ({isLovelyExpired ? `R${LOVELY_MAX_GOLD_ROUND}` : `R1–${LOVELY_MAX_GOLD_ROUND}`})
+              </span>
+            )}
           </div>
+
+          <button
+            type="button"
+            disabled={phase !== 'PREP'}
+            onClick={() => {
+              if (phase !== 'PREP') return;
+              setTargetPriority((prev) => {
+                const next: TargetPriorityMode =
+                  prev === 'nearest' ? 'lowest_hp' : 'nearest';
+                try {
+                  window.sessionStorage.setItem(
+                    'ssm_mini_chess_target_priority',
+                    next
+                  );
+                } catch {
+                  // Ignore storage errors
+                }
+                return next;
+              });
+            }}
+            aria-label={`${mc.targetPrefix}: ${
+              targetPriority === 'lowest_hp' ? mc.targetLowestHp : mc.targetNearest
+            }${phase !== 'PREP' ? ` (${mc.targetPrepOnly})` : ''}`}
+            title={`${mc.targetToggleTooltip}${
+              phase !== 'PREP' ? ` · ${mc.targetPrepOnly}` : ''
+            }`}
+            className={`inline-flex items-center gap-1 h-6 lg:h-7 px-1.5 lg:px-2 rounded-lg border text-[9px] lg:text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 ${
+              phase !== 'PREP'
+                ? 'bg-slate-100 border-slate-200 text-slate-500 opacity-70 cursor-not-allowed'
+                : targetPriority === 'lowest_hp'
+                  ? 'bg-rose-50 border-rose-300 text-rose-700 hover:bg-rose-100 cursor-pointer'
+                  : 'bg-[#F4FBF7] border-[#008069]/35 text-[#008069] hover:bg-[#E7F8F2] cursor-pointer'
+            }`}
+          >
+            {phase !== 'PREP' ? (
+              <Lock className="w-2.5 h-2.5 lg:w-3 lg:h-3 shrink-0" />
+            ) : (
+              <Crosshair className="w-2.5 h-2.5 lg:w-3 lg:h-3 shrink-0" />
+            )}
+            <span>
+              <span className="hidden sm:inline">{mc.targetPrefix}: </span>
+              {targetPriority === 'lowest_hp' ? mc.targetLowestHp : mc.targetNearest}
+            </span>
+            {phase !== 'PREP' && (
+              <span className="text-[7.5px] lg:text-[9px] font-semibold text-slate-500 border-l border-slate-300 pl-1">
+                {mc.targetPrepOnly}
+              </span>
+            )}
+          </button>
 
           <button
             type="button"
@@ -2662,11 +2742,15 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                                       ? activeBattleUnit.team === 'bot'
                                         ? 'text-rose-700'
                                         : 'text-amber-600'
-                                      : activeBattleUnit.star === 3
-                                        ? 'text-amber-500'
-                                        : activeBattleUnit.star === 2
-                                          ? 'text-sky-600'
-                                          : 'text-[#54656F]'
+                                      : activeBattleUnit.isSummonedMinion
+                                        ? activeBattleUnit.star >= 2
+                                          ? 'text-violet-700'
+                                          : 'text-purple-600'
+                                        : activeBattleUnit.star === 3
+                                          ? 'text-amber-500'
+                                          : activeBattleUnit.star === 2
+                                            ? 'text-sky-600'
+                                            : 'text-[#54656F]'
                                 }`}
                               >
                                 {activeBattleUnit.isBoss
@@ -3231,31 +3315,55 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
         <div className="shrink-0 w-full landscape:w-[228px] sm:landscape:w-[244px] md:landscape:w-[280px] lg:w-[372px] flex flex-col gap-1 lg:gap-1.5 min-w-0 min-h-0 landscape:overflow-y-auto lg:overflow-y-auto ssm-scroll pr-0.5">
           {/* Active Commander Badge Card */}
           <div
-            className={`shrink-0 rounded-xl border px-1.5 py-0.5 lg:px-2 lg:py-1 flex items-center gap-1.5 min-w-0 ${activeCommander.bgTintClass} ${activeCommander.borderTintClass}`}
+            className={`shrink-0 rounded-xl border px-1.5 py-0.5 lg:px-2 lg:py-1 flex items-center gap-1.5 min-w-0 ${
+              isLovelyExpired
+                ? 'bg-slate-100/90 border-slate-300'
+                : `${activeCommander.bgTintClass} ${activeCommander.borderTintClass}`
+            }`}
             title={
-              language === 'en'
-                ? activeCommander.detailDescEn
-                : activeCommander.detailDesc
+              isLovelyExpired
+                ? mc.lovelyExpiredDesc
+                : language === 'en'
+                  ? activeCommander.detailDescEn
+                  : activeCommander.detailDesc
             }
           >
             <CommanderVectorIcon commanderId={commanderId} size={20} className="w-5 h-5 lg:w-6 lg:h-6 shrink-0" />
             <div className="min-w-0 flex-1">
               <div className="flex items-center justify-between gap-1 leading-none">
-                <span className="text-[9px] lg:text-[11px] font-extrabold text-[#111B21] truncate">
+                <span className={`text-[9px] lg:text-[11px] font-extrabold truncate ${
+                  isLovelyExpired ? 'text-slate-600' : 'text-[#111B21]'
+                }`}>
                   {mc.commanderActiveLabel}: {activeCommander.name}
                 </span>
-                <span
-                  className={`text-[7.5px] lg:text-[9.5px] font-bold shrink-0 ${activeCommander.textAccentClass}`}
-                >
-                  {language === 'en'
-                    ? activeCommander.skillNameEn
-                    : activeCommander.skillName}
-                </span>
+                {commanderId === 'lovely' ? (
+                  <span
+                    className={`text-[7px] lg:text-[9px] font-bold shrink-0 px-1 py-[1px] rounded border leading-none ${
+                      isLovelyExpired
+                        ? 'bg-slate-200/80 border-slate-300 text-slate-600'
+                        : 'bg-pink-100 border-pink-300 text-pink-700'
+                    }`}
+                  >
+                    {isLovelyExpired ? mc.lovelyExpiredBadge : mc.lovelyActiveBadge}
+                  </span>
+                ) : (
+                  <span
+                    className={`text-[7.5px] lg:text-[9.5px] font-bold shrink-0 ${activeCommander.textAccentClass}`}
+                  >
+                    {language === 'en'
+                      ? activeCommander.skillNameEn
+                      : activeCommander.skillName}
+                  </span>
+                )}
               </div>
-              <p className="text-[8px] lg:text-[10px] font-semibold text-[#54656F] truncate leading-tight mt-0.5">
-                {language === 'en'
-                  ? activeCommander.shortDescEn
-                  : activeCommander.shortDesc}
+              <p className={`text-[8px] lg:text-[10px] font-semibold truncate leading-tight mt-0.5 ${
+                isLovelyExpired ? 'text-slate-500' : 'text-[#54656F]'
+              }`}>
+                {isLovelyExpired
+                  ? mc.lovelyExpiredDesc
+                  : language === 'en'
+                    ? activeCommander.shortDescEn
+                    : activeCommander.shortDesc}
               </p>
             </div>
           </div>
@@ -4003,7 +4111,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                     const facThreshLabel = facDef.maxThreshold === 2 ? '2' : '2/3';
                     return (
                       <tr key={factionId}>
-                        <td className="sticky left-0 z-10 bg-[#F8FAFB] border border-[#E6ECE9] px-1.5 py-0.5 sm:px-2 sm:py-1">
+                        <td className="sticky left-0 z-10 bg-[#F8FAFB] border border-[#E6ECE9] px-1.5 py-[1px] sm:px-2 sm:py-0.5">
                           <div className="flex items-center gap-1">
                             <FactionVectorIcon
                               factionId={factionId}
@@ -4011,10 +4119,10 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                               className="w-2.5 h-2.5 sm:w-3 sm:h-3 lg:w-3.5 lg:h-3.5 shrink-0"
                             />
                             <div className="min-w-0 leading-tight">
-                              <span className="font-extrabold text-[#111B21] text-[8px] sm:text-[9.5px] lg:text-[10.5px] whitespace-nowrap block">
+                              <span className="font-extrabold text-[#111B21] text-[8px] sm:text-[9px] lg:text-[10px] whitespace-nowrap block">
                                 {facDef.name}
                               </span>
-                              <span className="text-[7px] sm:text-[8px] font-semibold text-[#667781] tabular-nums block">
+                              <span className="text-[7px] sm:text-[7.5px] font-semibold text-[#667781] tabular-nums block">
                                 ({facThreshLabel})
                               </span>
                             </div>
@@ -4027,12 +4135,12 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                           return (
                             <td
                               key={`${factionId}-${roleId}`}
-                              className="border border-[#E6ECE9] p-[2px] sm:p-0.5 lg:p-1 align-middle text-center bg-white"
+                              className="border border-[#E6ECE9] p-[1px] sm:p-[2px] lg:p-0.5 align-middle text-center bg-white"
                             >
                               {matches.length === 0 ? (
                                 <span className="text-slate-300 text-[8.5px]">—</span>
                               ) : (
-                                <div className="flex flex-col items-stretch gap-[2px]">
+                                <div className="flex flex-col items-stretch gap-[1px]">
                                   {matches.map((hero) => {
                                     const ownedCount = copyCountByHero[hero.id] ?? 0;
                                     const isOwned = ownedCount > 0;
@@ -4051,7 +4159,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                                             setHeroTableSelectedId(hero.id);
                                           }
                                         }}
-                                        className={`w-full rounded border px-1 py-[2px] sm:px-1.5 sm:py-[3px] flex items-center gap-1 min-w-[66px] sm:min-w-[82px] lg:min-w-[96px] cursor-pointer transition-colors ${
+                                        className={`w-full rounded border px-1 py-[1px] sm:px-1.5 sm:py-[2px] flex items-center gap-1 min-w-[66px] sm:min-w-[82px] lg:min-w-[96px] cursor-pointer transition-colors ${
                                           heroTableSelectedId === hero.id
                                             ? 'bg-violet-50 border-violet-400 ring-1 ring-violet-300'
                                             : isOwned
@@ -4062,8 +4170,8 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                                         <MiniChessHeroVector
                                           heroId={hero.id}
                                           team={isOwned ? 'player' : 'neutral'}
-                                          size={22}
-                                          className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6 shrink-0"
+                                          size={20}
+                                          className="w-4 h-4 sm:w-4 sm:h-4 lg:w-5 lg:h-5 shrink-0"
                                         />
                                         <div className="min-w-0 flex-1 text-left">
                                           <div className="flex items-center justify-between gap-0.5 leading-none">

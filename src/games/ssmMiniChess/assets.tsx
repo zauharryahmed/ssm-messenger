@@ -171,6 +171,12 @@ export const FactionVectorIcon: React.FC<{
           />
         </g>
       )}
+      {factionId === 'summoner' && (
+        <g>
+          <circle cx="8" cy="8" r="5.6" fill="none" stroke={color} strokeWidth="1.5" strokeDasharray="3 1.5" />
+          <path d="M8 3.2L9.4 6.6L12.8 8L9.4 9.4L8 12.8L6.6 9.4L3.2 8L6.6 6.6L8 3.2Z" fill={color} />
+        </g>
+      )}
     </svg>
   );
 };
@@ -585,6 +591,57 @@ function HeroIllustration({ heroId }: { heroId: HeroId }) {
           <circle cx="50" cy="42" r="2.3" fill="#FEF08A" />
         </g>
       );
+    case 'beetle':
+      return (
+        <g>
+          {/* Armored scarab shell & legs */}
+          <path d="M16 32L10 27M16 39L10 43M48 32L54 27M48 39L54 43" stroke="#3B0764" strokeWidth="2.2" strokeLinecap="round" />
+          <ellipse cx="32" cy="36" rx="14" ry="12" fill="#7E22CE" stroke="#3B0764" strokeWidth="2" />
+          <path d="M32 24V48" stroke="#D8B4FE" strokeWidth="1.5" />
+          {/* Beetle head & royal horn */}
+          <circle cx="32" cy="21" r="8.5" fill="#581C87" stroke="#3B0764" strokeWidth="2" />
+          <path d="M29 14L32 5L35 14" fill="#FDE047" stroke="#92400E" strokeWidth="1.4" strokeLinejoin="round" />
+          <circle cx="28.5" cy="20.5" r="1.5" fill="#FDE047" />
+          <circle cx="35.5" cy="20.5" r="1.5" fill="#FDE047" />
+          {/* Defender rune shield */}
+          <path d="M40 31L51 35V42C51 46 46 49.5 45.5 50C45 49.5 40 46 40 42V31Z" fill="#C084FC" stroke="#4C1D95" strokeWidth="1.8" />
+        </g>
+      );
+    case 'toad':
+      return (
+        <g>
+          {/* Mystic toad body */}
+          <ellipse cx="32" cy="37" rx="14.5" ry="11" fill="#6D28D9" stroke="#3B0764" strokeWidth="2" />
+          <ellipse cx="32" cy="40" rx="9" ry="6.5" fill="#E9D5FF" />
+          {/* Raised eyes & hood */}
+          <circle cx="23" cy="22" r="5.5" fill="#7E22CE" stroke="#3B0764" strokeWidth="1.8" />
+          <circle cx="41" cy="22" r="5.5" fill="#7E22CE" stroke="#3B0764" strokeWidth="1.8" />
+          <circle cx="23" cy="22" r="2.2" fill="#FDE047" />
+          <circle cx="41" cy="22" r="2.2" fill="#FDE047" />
+          <path d="M23 28Q32 33 41 28" fill="none" stroke="#3B0764" strokeWidth="1.8" strokeLinecap="round" />
+          {/* Floating spore dart */}
+          <circle cx="51" cy="32" r="4.5" fill="#A855F7" stroke="#581C87" strokeWidth="1.6" />
+          <circle cx="51" cy="32" r="1.8" fill="#FEF08A" />
+        </g>
+      );
+    case 'raven':
+      return (
+        <g>
+          {/* Dark violet cloak wings */}
+          <path d="M10 34L24 26L21 46L10 34Z" fill="#4C1D95" stroke="#2E1065" strokeWidth="1.8" strokeLinejoin="round" />
+          <path d="M54 34L40 26L43 46L54 34Z" fill="#4C1D95" stroke="#2E1065" strokeWidth="1.8" strokeLinejoin="round" />
+          {/* Robed torso & raven head */}
+          <path d="M22 48L25 27H39L42 48H22Z" fill="#581C87" stroke="#2E1065" strokeWidth="2" />
+          <circle cx="32" cy="21" r="8.5" fill="#1E1B4B" stroke="#0F172A" strokeWidth="2" />
+          <polygon points="32,22 42,24.5 32,27" fill="#F59E0B" stroke="#92400E" strokeWidth="1.2" />
+          <circle cx="29" cy="19.5" r="1.6" fill="#E879F9" />
+          <circle cx="35.5" cy="19.5" r="1.6" fill="#E879F9" />
+          {/* Summoner rune staff */}
+          <path d="M49 47L49 19" stroke="#92400E" strokeWidth="2.4" strokeLinecap="round" />
+          <circle cx="49" cy="16" r="5" fill="#C084FC" stroke="#581C87" strokeWidth="1.8" />
+          <circle cx="49" cy="16" r="2" fill="#FEF08A" />
+        </g>
+      );
   }
 }
 
@@ -666,6 +723,36 @@ export const SpecialUnitVector: React.FC<{
           <path d="M25 12C30 7 34 7 39 12" fill="none" stroke="#92400E" strokeWidth="2.6" strokeLinecap="round" />
           <path d="M32 6V16" stroke="#F59E0B" strokeWidth="2" strokeLinecap="round" />
           <polygon points="32,4 29.5,8.5 34.5,8.5" fill="#FDE047" stroke="#92400E" strokeWidth="1" />
+        </g>
+      )}
+      {kind === 'summon_beetle' && (
+        <g>
+          <path d="M22 36L16 32M22 42L16 45M42 36L48 32M42 42L48 45" stroke="#4C1D95" strokeWidth="2" strokeLinecap="round" />
+          <ellipse cx="32" cy="39" rx="10" ry="8.5" fill="#9333EA" stroke="#3B0764" strokeWidth="1.8" />
+          <circle cx="32" cy="28" r="6" fill="#6B21A8" stroke="#3B0764" strokeWidth="1.8" />
+          <path d="M30 22.5L32 16L34 22.5" fill="#FDE047" stroke="#92400E" strokeWidth="1.2" />
+          <circle cx="29.8" cy="27.5" r="1.2" fill="#FEF08A" />
+          <circle cx="34.2" cy="27.5" r="1.2" fill="#FEF08A" />
+        </g>
+      )}
+      {kind === 'summon_tadpole' && (
+        <g>
+          <path d="M32 42Q42 45 48 37" fill="none" stroke="#7E22CE" strokeWidth="3.2" strokeLinecap="round" />
+          <circle cx="28" cy="35" r="9.5" fill="#A855F7" stroke="#4C1D95" strokeWidth="1.8" />
+          <circle cx="24.5" cy="32.5" r="1.8" fill="#FEF08A" />
+          <circle cx="31.5" cy="32.5" r="1.8" fill="#FEF08A" />
+          <path d="M25.5 38Q28 40 30.5 38" fill="none" stroke="#FFFFFF" strokeWidth="1.3" strokeLinecap="round" />
+        </g>
+      )}
+      {kind === 'summon_crow' && (
+        <g>
+          <path d="M16 36L25 30L24 44L16 36Z" fill="#581C87" stroke="#2E1065" strokeWidth="1.6" strokeLinejoin="round" />
+          <path d="M48 36L39 30L40 44L48 36Z" fill="#581C87" stroke="#2E1065" strokeWidth="1.6" strokeLinejoin="round" />
+          <ellipse cx="32" cy="37" rx="8.5" ry="9" fill="#312E81" stroke="#1E1B4B" strokeWidth="1.8" />
+          <circle cx="32" cy="25" r="6.5" fill="#1E1B4B" stroke="#0F172A" strokeWidth="1.8" />
+          <polygon points="32,26 39,27.5 32,29" fill="#FBBF24" />
+          <circle cx="29.8" cy="24" r="1.3" fill="#E879F9" />
+          <circle cx="34.2" cy="24" r="1.3" fill="#E879F9" />
         </g>
       )}
     </svg>

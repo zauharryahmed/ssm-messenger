@@ -5,7 +5,8 @@ export type FactionId =
   | 'karang_batu'
   | 'taring_liar'
   | 'embunnusa'
-  | 'kilau_fajar';
+  | 'kilau_fajar'
+  | 'summoner';
 
 export type RoleId =
   | 'defender'
@@ -37,13 +38,22 @@ export type HeroId =
   | 'kitsune'
   | 'griffin'
   | 'kodiak'
-  | 'drake';
+  | 'drake'
+  | 'beetle'
+  | 'toad'
+  | 'raven';
+
+export type SummonMinionKind =
+  | 'summon_beetle'
+  | 'summon_tadpole'
+  | 'summon_crow';
 
 export type SpecialUnitId =
   | 'creep_imp'
   | 'creep_boar'
   | 'creep_boss'
-  | 'archer_tower';
+  | 'archer_tower'
+  | SummonMinionKind;
 
 export type StarLevel = 1 | 2 | 3;
 
@@ -126,6 +136,7 @@ export interface HeroDef {
   baseAtk: number;
   attackCooldownTicks: number; // lower = faster attacks (2..4)
   range: number;
+  summonKind?: SummonMinionKind;
   combatKit: HeroSkillDef;
 }
 
@@ -251,9 +262,15 @@ export interface BattleUnit {
   maxMana: number;
   atkSpeedBonusPct?: number;
   ownerCommanderId?: CommanderId;
+  targetPriority?: TargetPriorityMode;
+  isSummonedMinion?: boolean;
+  summonParentUid?: string;
+  summonActionCount?: number;
   activeFactions: Record<FactionId, number>;
   activeRoles: Record<RoleId, number>;
 }
+
+export type TargetPriorityMode = 'nearest' | 'lowest_hp';
 
 export interface SynergyEntry {
   id: string;

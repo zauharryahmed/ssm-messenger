@@ -15,12 +15,16 @@ import {
   GO_GO_CARDS,
   HERO_BY_ID,
   HERO_ROSTER,
+  LOVELY_MAX_GOLD_ROUND,
   MAX_ACTIVE_POPUPS,
   MID_CREEP_ROUNDS,
   NORMAL_CREEP_ROUNDS,
   ROLES,
   SHOP_ODDS_BY_ROUND,
   SHOP_SIZE,
+  SUMMON_ACTION_INTERVAL,
+  SUMMON_INHERIT_RATIO,
+  SUMMON_STAR2_MULT,
   TOWER_CREEP_ROUNDS,
   type ShopOddsTier,
 } from './constants';
@@ -45,6 +49,7 @@ import type {
   StarLevel,
   SummonedTower,
   SynergyEntry,
+  TargetPriorityMode,
   TeamCreepBuffs,
   UnitTeam,
 } from './types';
@@ -628,6 +633,7 @@ export function getActiveCountsForUnits(
     taring_liar: 0,
     embunnusa: 0,
     kilau_fajar: 0,
+    summoner: 0,
   };
   const roles: Record<RoleId, number> = {
     defender: 0,
@@ -1112,7 +1118,8 @@ export interface CommanderPassiveEffects {
 }
 
 export function getCommanderEffects(
-  commanderId?: CommanderId
+  commanderId?: CommanderId,
+  round?: number
 ): CommanderPassiveEffects {
   switch (commanderId) {
     case 'brave':
@@ -1129,20 +1136,22 @@ export function getCommanderEffects(
         startingMana: 0,
         manaGainBonusPct: 0,
       };
-    case 'lovely':
+    case 'lovely': {
+      const bonusActive = round === undefined || round <= LOVELY_MAX_GOLD_ROUND;
       return {
         atkPct: 0,
         atkSpeedPct: 0,
         hpPct: 0,
         flatShield: 0,
         startingGold: 2,
-        roundGoldBonus: 1,
+        roundGoldBonus: bonusActive ? 1 : 0,
         cooldownHasteChance: 0,
         skillBurstInterval: 0,
         skillBurstBonusPct: 0,
         startingMana: 0,
         manaGainBonusPct: 0,
       };
+    }
     case 'genius':
       return {
         atkPct: 0,
@@ -1224,6 +1233,10 @@ export function previewUnitCombatStats(
       atkMult += 0.18;
       shield += 100;
     }
+    if (fid === 'summoner') {
+      if (factionCount >= 3) atkMult += 0.18;
+      else if (factionCount >= 2) atkMult += 0.12;
+    }
   }
 
   // Check all roles possessed by this hero (supports Hybrid 2-Role heroes)
@@ -1261,7 +1274,8 @@ export function createBattleUnitsFromTeam(
   buffs: TeamPermanentBuffs,
   creepBuffs?: TeamCreepBuffs,
   towers: SummonedTower[] = [],
-  commanderId?: CommanderId
+  commanderId?: CommanderId,
+  targetPriority: TargetPriorityMode = 'nearest'
 ): BattleUnit[] {
   const { factions, roles } = getActiveCountsForUnits(units, towers);
   const cmdEffects = getCommanderEffects(commanderId);
@@ -1308,6 +1322,8 @@ export function createBattleUnitsFromTeam(
       maxMana: def.combatKit.maxMana,
       atkSpeedBonusPct: atkSpeedPct,
       ownerCommanderId: commanderId,
+      targetPriority,
+      summonActionCount: 0,
       activeFactions: factions,
       activeRoles: roles,
     };
@@ -1390,6 +1406,7 @@ export function createBattleUnitsFromTeam(
         maxMana: 100,
         atkSpeedBonusPct: atkSpeedPct,
         ownerCommanderId: commanderId,
+        targetPriority,
         activeFactions: factions,
         activeRoles: roles,
       });
@@ -1412,6 +1429,7 @@ export function generateCreepWave(
     taring_liar: 0,
     embunnusa: 0,
     kilau_fajar: 0,
+    summoner: 0,
   };
   const emptyRoles: Record<RoleId, number> = {
     defender: 0,
@@ -2091,9 +2109,184 @@ export function stepBattleTick(
     }
   }
 
-  // 2. Unit movement & combat actions
-  for (const actor of units) {
-    if (actor.currentHp <= 0) continue;
+  const findNearestEmptyTile = (
+    originRow: number,
+    originCol: number,
+    occupied: Set<string>
+  ): { row: number; col: number } | null => {
+    const candidates: Array<{ row: number; col: number; cheb: number; manh: number }> = [];
+    for (let r = 0; r < BOARD_SIZE; r++) {
+      for (let c = 0; c < BOARD_SIZE; c++) {
+        if (occupied.has(`${r},${c}`)) continue;
+        const dr = Math.abs(r - originRow);
+        const dc = Math.abs(c - originCol);
+        candidates.push({ row: r, col: c, cheb: Math.max(dr, dc), manh: dr + dc });
+      }
+    }
+    if (candidates.length === 0) return null;
+    candidates.sort((a, b) => a.cheb - b.cheb || a.manh - b.manh);
+    return { row: candidates[0].row, col: candidates[0].col };
+  };
+
+  const trySummonMinion = (actor: BattleUnit): void => {
+    if (actor.currentHp <= 0 || actor.isSummonedMinion || actor.specialKind) return;
+    const def = HERO_BY_ID[actor.heroId];
+    const summonKind = def?.summonKind;
+    if (!summonKind) return;
+
+    const baseAtk = Math.max(1, Math.round(actor.atk * SUMMON_INHERIT_RATIO));
+    const baseHp = Math.max(10, Math.round(actor.maxHp * SUMMON_INHERIT_RATIO));
+    const summonerTier = actor.activeFactions.summoner ?? 0;
+
+    // Same-battle ★2 auto-merge: when 2 alive ★1 minions of the same type already exist,
+    // the 3rd summon merges them into 1 stronger ★2 minion (frees 1 tile and never touches Archer Tower).
+    const existingStar1 = units.filter(
+      (u) =>
+        u.currentHp > 0 &&
+        u.isSummonedMinion &&
+        u.team === actor.team &&
+        u.specialKind === summonKind &&
+        u.star === 1
+    );
+
+    if (existingStar1.length >= 2) {
+      const keeper = existingStar1[0];
+      const sacrifice = existingStar1[1];
+      const sacIdx = units.findIndex((u) => u.uid === sacrifice.uid);
+      if (sacIdx !== -1) {
+        units.splice(sacIdx, 1);
+      }
+
+      const upgradedHp = Math.max(
+        keeper.maxHp + 10,
+        Math.round(baseHp * SUMMON_STAR2_MULT)
+      );
+      const upgradedAtk = Math.max(
+        keeper.atk + 2,
+        Math.round(baseAtk * SUMMON_STAR2_MULT)
+      );
+      keeper.star = 2;
+      keeper.maxHp = upgradedHp;
+      keeper.currentHp = upgradedHp;
+      keeper.atk = upgradedAtk;
+      if (summonerTier >= 3) {
+        keeper.shield += Math.max(18, Math.round(upgradedHp * 0.25));
+      }
+
+      pushEffect({
+        kind: 'skill',
+        fromRow: actor.row,
+        fromCol: actor.col,
+        toRow: keeper.row,
+        toCol: keeper.col,
+        team: actor.team,
+        accentHex: '#9333EA',
+      });
+      appendPopup(popups, keeper.row, keeper.col, '★2 MERGE!', 'arcane');
+      sfxEvents.push('merge');
+      const minionLabel = keeper.customName ?? (lang === 'en' ? 'Mini Summon' : 'Monster Mini');
+      logs.push(
+        lang === 'en'
+          ? `${minionLabel} merged into ★2!`
+          : `${minionLabel} merge menjadi ★2!`
+      );
+      return;
+    }
+
+    // Never overwrite any alive hero, creep, minion, or Archer Tower
+    const occupied = new Set(
+      units.filter((u) => u.currentHp > 0).map((u) => `${u.row},${u.col}`)
+    );
+    const spot = findNearestEmptyTile(actor.row, actor.col, occupied);
+    if (!spot) return;
+
+    const emptyFactions: Record<FactionId, number> = {
+      rim_rimba: 0,
+      bara_senja: 0,
+      bayu_angin: 0,
+      karang_batu: 0,
+      taring_liar: 0,
+      embunnusa: 0,
+      kilau_fajar: 0,
+      summoner: 0,
+    };
+    const emptyRoles: Record<RoleId, number> = {
+      defender: 0,
+      bruiser: 0,
+      swordsman: 0,
+      marksman: 0,
+      mage: 0,
+      assassin: 0,
+    };
+
+    const minionName =
+      summonKind === 'summon_beetle'
+        ? lang === 'en'
+          ? 'Mini Beetle'
+          : 'Kumbang Mini'
+        : summonKind === 'summon_tadpole'
+          ? lang === 'en'
+            ? 'Mini Tadpole'
+            : 'Berudu Mini'
+          : lang === 'en'
+            ? 'Mini Crow'
+            : 'Gagak Mini';
+
+    units.push({
+      uid: createUnitUid('minion'),
+      heroId: actor.heroId,
+      specialKind: summonKind,
+      customName: minionName,
+      customFactions: [],
+      customRoles: [],
+      isSummonedMinion: true,
+      summonParentUid: actor.uid,
+      team: actor.team,
+      star: 1,
+      row: spot.row,
+      col: spot.col,
+      maxHp: baseHp,
+      currentHp: baseHp,
+      shield: 0,
+      atk: baseAtk,
+      range: summonKind === 'summon_beetle' ? 1 : 2,
+      attackCooldownTicks: 3,
+      ticksUntilAction: 1,
+      attackCount: 0,
+      firstStrikeUsed: false,
+      bruiserStacks: 0,
+      bleedTicks: 0,
+      bleedDamage: 0,
+      isHitFlash: false,
+      lastActionTick: -1,
+      mana: 0,
+      maxMana: 100,
+      targetPriority: actor.targetPriority,
+      activeFactions: emptyFactions,
+      activeRoles: emptyRoles,
+    });
+
+    pushEffect({
+      kind: 'skill',
+      fromRow: actor.row,
+      fromCol: actor.col,
+      toRow: spot.row,
+      toCol: spot.col,
+      team: actor.team,
+      accentHex: '#9333EA',
+    });
+    appendPopup(popups, spot.row, spot.col, '+1 Summon', 'arcane');
+    logs.push(
+      lang === 'en'
+        ? `${getBattleUnitName(actor)} summoned ${minionName}!`
+        : `${getBattleUnitName(actor)} memanggil ${minionName}!`
+    );
+  };
+
+  // 2. Unit movement & combat actions (iterate snapshot so ★2 minion merge splice is safe)
+  const turnOrder = [...units];
+  for (const actor of turnOrder) {
+    if (!units.includes(actor) || actor.currentHp <= 0) continue;
 
     const enemies = units.filter((u) => u.team !== actor.team && u.currentHp > 0);
     if (enemies.length === 0) break;
@@ -2104,16 +2297,36 @@ export function stepBattleTick(
     const marksmanCount = actor.activeRoles.marksman ?? 0;
     const assassinCount = actor.activeRoles.assassin ?? 0;
 
-    let target = enemies[0];
-    if (
+    const prefersLowestByRole =
       (actorRoles.includes('marksman') && marksmanCount >= 3) ||
-      (actorRoles.includes('assassin') && assassinCount >= 2)
-    ) {
-      target = [...enemies].sort((a, b) => a.currentHp - b.currentHp)[0];
+      (actorRoles.includes('assassin') && assassinCount >= 2);
+    const effectiveMode: TargetPriorityMode =
+      actor.targetPriority === 'lowest_hp' || prefersLowestByRole
+        ? 'lowest_hp'
+        : 'nearest';
+
+    // Stationary units (e.g., Archer Tower) prioritize enemies inside their range first
+    // so choosing Lowest HP never stalls them on an out-of-range target.
+    const targetPool = actor.isStationary
+      ? (() => {
+          const inRange = enemies.filter((u) => chebyshevDist(actor, u) <= actor.range);
+          return inRange.length > 0 ? inRange : enemies;
+        })()
+      : enemies;
+
+    let target = targetPool[0];
+    if (effectiveMode === 'lowest_hp') {
+      target = [...targetPool].sort((a, b) => {
+        const hpDiff = a.currentHp - b.currentHp;
+        if (hpDiff !== 0) return hpDiff;
+        return chebyshevDist(actor, a) - chebyshevDist(actor, b);
+      })[0];
     } else {
-      target = [...enemies].sort(
-        (a, b) => chebyshevDist(actor, a) - chebyshevDist(actor, b)
-      )[0];
+      target = [...targetPool].sort((a, b) => {
+        const distDiff = chebyshevDist(actor, a) - chebyshevDist(actor, b);
+        if (distDiff !== 0) return distDiff;
+        return a.currentHp - b.currentHp;
+      })[0];
     }
 
     const dist = chebyshevDist(actor, target);
@@ -2532,10 +2745,31 @@ export function stepBattleTick(
       }
     }
 
-    // Bayu Angin 3/3 + Creep Attack Speed% + Commander Haste recovery
+    // Summoner trigger: spawn a mini monster every SUMMON_ACTION_INTERVAL (5) Basic Attack/Skill actions
+    if (
+      actor.currentHp > 0 &&
+      !actor.isSummonedMinion &&
+      !actor.specialKind &&
+      actorFactions.includes('summoner')
+    ) {
+      const nextCount = (actor.summonActionCount ?? 0) + 1;
+      if (nextCount >= SUMMON_ACTION_INTERVAL) {
+        actor.summonActionCount = 0;
+        trySummonMinion(actor);
+      } else {
+        actor.summonActionCount = nextCount;
+      }
+    }
+
+    // Bayu Angin 3/3 + Summoner 3/3 + Creep Attack Speed% + Commander Haste recovery
     const windTier = actor.activeFactions.bayu_angin ?? 0;
     const windBonus =
       actorFactions.includes('bayu_angin') && windTier >= 3 && Math.random() < 0.21
+        ? 1
+        : 0;
+    const summonerTier = actor.activeFactions.summoner ?? 0;
+    const summonerBonus =
+      actorFactions.includes('summoner') && summonerTier >= 3 && Math.random() < 0.18
         ? 1
         : 0;
     const creepHasteBonus =
@@ -2553,6 +2787,7 @@ export function stepBattleTick(
       actor.attackCooldownTicks -
         1 -
         windBonus -
+        summonerBonus -
         creepHasteBonus -
         commanderCdBonus -
         skillCooldownBonus

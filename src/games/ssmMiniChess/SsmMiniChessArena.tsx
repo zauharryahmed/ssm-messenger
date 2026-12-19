@@ -347,6 +347,25 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
   );
   const [shopSlots, setShopSlots] = useState<ShopSlot[]>(() => rollShopSlots(1));
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
+  const noSelectCleanupRef = useRef<(() => void) | null>(null);
+  const bindNoSelectRef = useCallback((el: HTMLDivElement | null) => {
+    if (noSelectCleanupRef.current) {
+      noSelectCleanupRef.current();
+      noSelectCleanupRef.current = null;
+    }
+    if (!el) return;
+    const prevent = (e: Event) => {
+      e.preventDefault();
+    };
+    el.addEventListener('selectstart', prevent, { capture: true });
+    el.addEventListener('copy', prevent, { capture: true });
+    el.addEventListener('contextmenu', prevent, { capture: true });
+    noSelectCleanupRef.current = () => {
+      el.removeEventListener('selectstart', prevent, { capture: true });
+      el.removeEventListener('copy', prevent, { capture: true });
+      el.removeEventListener('contextmenu', prevent, { capture: true });
+    };
+  }, []);
   const [shopLocked, setShopLocked] = useState<boolean>(false);
   const shopLockedRef = useRef<boolean>(shopLocked);
   shopLockedRef.current = shopLocked;
@@ -2166,8 +2185,11 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
 
   return (
     <div
+      ref={bindNoSelectRef}
+      onCopy={(e) => e.preventDefault()}
+      onContextMenu={(e) => e.preventDefault()}
       onPointerDownCapture={() => unlockMiniChessAudio()}
-      className="relative w-full max-w-6xl mx-auto flex-1 min-h-0 flex flex-col gap-1 lg:gap-2 p-1 sm:p-1.5 lg:p-2.5 overflow-y-auto landscape:overflow-hidden lg:overflow-hidden overflow-x-hidden ssm-scroll bg-[#F8FAFB]"
+      className="ssm-mc-no-select relative w-full max-w-6xl mx-auto flex-1 min-h-0 flex flex-col gap-1 lg:gap-2 p-1 sm:p-1.5 lg:p-2.5 overflow-y-auto landscape:overflow-hidden lg:overflow-hidden overflow-x-hidden ssm-scroll bg-[#F8FAFB]"
     >
       {/* Slim Top Overlay Controls & Round HUD Strip (Maximizes vertical gameplay height) */}
       <div className="shrink-0 flex flex-wrap items-center justify-between gap-1.5 bg-white/95 border border-[#E6ECE9] rounded-xl px-1.5 py-0.5 lg:px-3 lg:py-1.5 shadow-2xs">

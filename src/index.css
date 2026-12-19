@@ -519,6 +519,17 @@
   animation: ssm-mc-merge-pop 0.42s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+.ssm-mc-no-select,
+.ssm-mc-no-select *,
+.ssm-mc-no-select *::before,
+.ssm-mc-no-select *::after {
+  user-select: none;
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
+  -webkit-touch-callout: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

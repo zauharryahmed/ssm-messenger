@@ -104,6 +104,25 @@ export const SsmMiniChessFlow: React.FC<SsmMiniChessFlowProps> = ({
   waitingRoomIdRef.current = waitingRoomId;
   const outgoingInvitesRef = useRef<GameInvite[]>(outgoingMiniChessInvites);
   outgoingInvitesRef.current = outgoingMiniChessInvites;
+  const noSelectCleanupRef = useRef<(() => void) | null>(null);
+  const bindNoSelectRef = useCallback((el: HTMLDivElement | null) => {
+    if (noSelectCleanupRef.current) {
+      noSelectCleanupRef.current();
+      noSelectCleanupRef.current = null;
+    }
+    if (!el) return;
+    const prevent = (e: Event) => {
+      e.preventDefault();
+    };
+    el.addEventListener('selectstart', prevent, { capture: true });
+    el.addEventListener('copy', prevent, { capture: true });
+    el.addEventListener('contextmenu', prevent, { capture: true });
+    noSelectCleanupRef.current = () => {
+      el.removeEventListener('selectstart', prevent, { capture: true });
+      el.removeEventListener('copy', prevent, { capture: true });
+      el.removeEventListener('contextmenu', prevent, { capture: true });
+    };
+  }, []);
 
   const clearWaitingTimers = useCallback(() => {
     if (countdownIntervalRef.current !== null) {
@@ -559,7 +578,12 @@ export const SsmMiniChessFlow: React.FC<SsmMiniChessFlowProps> = ({
   if (screenMode === 'commander_select') {
     const selectedCmd = COMMANDER_BY_ID[selectedCommanderId];
     return (
-      <div className="relative flex-1 min-h-0 p-2.5 sm:p-4 bg-[#F8FAFB] overflow-y-auto ssm-scroll">
+      <div
+        ref={bindNoSelectRef}
+        onCopy={(e) => e.preventDefault()}
+        onContextMenu={(e) => e.preventDefault()}
+        className="ssm-mc-no-select relative flex-1 min-h-0 p-2.5 sm:p-4 bg-[#F8FAFB] overflow-y-auto ssm-scroll"
+      >
         <div className="w-full max-w-3xl mx-auto flex flex-col gap-2.5 sm:gap-3">
           <div className="flex items-center justify-between gap-2">
             <button
@@ -726,7 +750,12 @@ export const SsmMiniChessFlow: React.FC<SsmMiniChessFlowProps> = ({
     const selectedCmd = COMMANDER_BY_ID[selectedCommanderId];
     const secDisplay = enterCountdownSec ?? 0;
     return (
-      <div className="relative flex-1 min-h-0 p-3 sm:p-5 bg-[#F8FAFB] flex items-center justify-center overflow-y-auto ssm-scroll">
+      <div
+        ref={bindNoSelectRef}
+        onCopy={(e) => e.preventDefault()}
+        onContextMenu={(e) => e.preventDefault()}
+        className="ssm-mc-no-select relative flex-1 min-h-0 p-3 sm:p-5 bg-[#F8FAFB] flex items-center justify-center overflow-y-auto ssm-scroll"
+      >
         <div className="w-full max-w-md rounded-2xl bg-white border border-[#E6ECE9] p-5 text-center space-y-3.5 shadow-sm">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-bold uppercase tracking-wider text-[#008069]">
@@ -790,7 +819,12 @@ export const SsmMiniChessFlow: React.FC<SsmMiniChessFlowProps> = ({
 
   if (screenMode === 'mode_select') {
     return (
-      <div className="relative flex-1 min-h-0 p-3 sm:p-5 bg-[#F8FAFB] overflow-y-auto ssm-scroll">
+      <div
+        ref={bindNoSelectRef}
+        onCopy={(e) => e.preventDefault()}
+        onContextMenu={(e) => e.preventDefault()}
+        className="ssm-mc-no-select relative flex-1 min-h-0 p-3 sm:p-5 bg-[#F8FAFB] overflow-y-auto ssm-scroll"
+      >
         <div className="w-full max-w-2xl mx-auto space-y-3 sm:space-y-4">
         <div className="flex items-center justify-between gap-2">
           <button
@@ -962,7 +996,12 @@ export const SsmMiniChessFlow: React.FC<SsmMiniChessFlowProps> = ({
   const joinedCount = joinedPlayers.length;
 
   return (
-    <div className="flex-1 min-h-0 p-3 sm:p-5 overflow-y-auto ssm-scroll bg-[#F8FAFB]">
+    <div
+      ref={bindNoSelectRef}
+      onCopy={(e) => e.preventDefault()}
+      onContextMenu={(e) => e.preventDefault()}
+      className="ssm-mc-no-select flex-1 min-h-0 p-3 sm:p-5 overflow-y-auto ssm-scroll bg-[#F8FAFB]"
+    >
       <div className="w-full max-w-2xl mx-auto space-y-3">
       <div className="flex items-center justify-between gap-2 bg-white border border-[#E6ECE9] rounded-xl px-3 py-2">
         <button

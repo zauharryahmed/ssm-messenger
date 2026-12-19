@@ -1243,16 +1243,14 @@ export function previewUnitCombatStats(
   for (const rid of getHeroRoles(def)) {
     const roleCount = roles[rid] ?? 0;
     if (rid === 'bruiser') {
-      if (roleCount >= 5) hpMult += 0.3;
-      else if (roleCount >= 3) hpMult += 0.18;
-      else if (roleCount >= 2) hpMult += 0.1;
+      if (roleCount >= 4) hpMult += 0.26;
+      else if (roleCount >= 2) hpMult += 0.12;
     }
     if (rid === 'marksman' && roleCount >= 3) {
       atkMult += 0.2;
     }
     if (rid === 'mage') {
-      if (roleCount >= 6) atkMult += 0.38;
-      else if (roleCount >= 4) atkMult += 0.24;
+      if (roleCount >= 4) atkMult += 0.28;
       else if (roleCount >= 2) atkMult += 0.14;
     }
   }
@@ -1358,7 +1356,7 @@ export function createBattleUnitsFromTeam(
         tShield += 100;
       }
       if (tower.role === 'bruiser') {
-        tHpMult += rCnt >= 5 ? 0.3 : rCnt >= 3 ? 0.18 : rCnt >= 2 ? 0.1 : 0;
+        tHpMult += rCnt >= 4 ? 0.26 : rCnt >= 2 ? 0.12 : 0;
       }
       if ((roles.defender ?? 0) >= 4) {
         tShield += 90;
@@ -1367,7 +1365,7 @@ export function createBattleUnitsFromTeam(
         tAtkMult += 0.2;
       }
       if (tower.role === 'mage') {
-        tAtkMult += rCnt >= 6 ? 0.38 : rCnt >= 4 ? 0.24 : rCnt >= 2 ? 0.14 : 0;
+        tAtkMult += rCnt >= 4 ? 0.28 : rCnt >= 2 ? 0.14 : 0;
       }
 
       const windTier = factions.bayu_angin ?? 0;
@@ -1921,18 +1919,16 @@ function applyDamageToUnit(
     dmg *= 0.88;
   }
 
-  // Bruiser Role stack ATK & sustain on hit (2/5, 3/5, 5/5)
+  // Bruiser Role stack ATK & sustain on hit (2/4, 4/4)
   const bruiserCount = defender.activeRoles.bruiser ?? 0;
   if (defenderRoles.includes('bruiser') && bruiserCount >= 2) {
-    const maxStacks = bruiserCount >= 5 ? 6 : bruiserCount >= 3 ? 5 : 4;
+    const maxStacks = bruiserCount >= 4 ? 6 : 4;
     if (defender.bruiserStacks < maxStacks) {
       defender.bruiserStacks += 1;
       defender.atk +=
-        bruiserCount >= 5
-          ? Math.max(4, Math.round(defender.atk * 0.12))
-          : bruiserCount >= 3
-            ? Math.max(3, Math.round(defender.atk * 0.07))
-            : 4;
+        bruiserCount >= 4
+          ? Math.max(4, Math.round(defender.atk * 0.1))
+          : 5;
     }
   }
 
@@ -1955,11 +1951,11 @@ function applyDamageToUnit(
     tone
   );
 
-  // Bruiser 5/5 sustain: heal +2% Max HP when surviving a hit
+  // Bruiser 4/4 sustain: heal +2% Max HP when surviving a hit
   if (
     defender.currentHp > 0 &&
     defenderRoles.includes('bruiser') &&
-    bruiserCount >= 5 &&
+    bruiserCount >= 4 &&
     defender.currentHp < defender.maxHp
   ) {
     const healAmt = Math.max(3, Math.round(defender.maxHp * 0.02));
@@ -2496,9 +2492,9 @@ export function stepBattleTick(
         }
       }
 
-      // Mage 4/6 & 6/6 synergy passive: Arcane AoE explosion
+      // Mage 4/4 synergy passive: Arcane AoE explosion
       const mageCount = actor.activeRoles.mage ?? 0;
-      const baseMageInterval = mageCount >= 6 ? 2 : mageCount >= 4 ? 3 : 0;
+      const baseMageInterval = mageCount >= 4 ? 3 : 0;
       const mageProcInterval =
         baseMageInterval > 0
           ? Math.max(1, baseMageInterval - (actor.ownerCommanderId === 'genius' ? 1 : 0))
@@ -2508,7 +2504,7 @@ export function stepBattleTick(
         mageProcInterval > 0 &&
         actor.attackCount % mageProcInterval === 0
       ) {
-        const splashScale = mageCount >= 6 ? 0.52 : 0.34;
+        const splashScale = 0.4;
         const splashDmg = Math.max(9, Math.round(actor.atk * splashScale));
         for (const splashTarget of enemies) {
           if (splashTarget.currentHp <= 0) continue;

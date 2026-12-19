@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, Crosshair, Grid3x3, Lock, Music, RefreshCw, Shield, Sparkles, Volume2, VolumeX, X } from 'lucide-react';
+import { AlertCircle, Crosshair, Gift, Grid3x3, Lock, Music, RefreshCw, Shield, Sparkles, Volume2, VolumeX, X } from 'lucide-react';
 import { useTranslation } from '../../i18n/LanguageContext';
 import {
   CoinVectorIcon,
@@ -325,16 +325,19 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
   const [summonedTowers, setSummonedTowers] = useState<SummonedTower[]>([]);
   const summonedTowersRef = useRef<SummonedTower[]>(summonedTowers);
   summonedTowersRef.current = summonedTowers;
-  const [creepRewardMode, setCreepRewardMode] = useState<
-    | 'normal_buff'
-    | 'mid_gold_hp'
-    | 'tower_gain'
-    | 'tower_bonus_buff'
-    | 'boss_special_offer'
-    | null
-  >(null);
-  const [pendingBossTower, setPendingBossTower] = useState<SummonedTower | null>(null);
-  const [midCreepHeroChoices, setMidCreepHeroChoices] = useState<HeroDef[]>([]);
+  const [pendingRewards, setPendingRewards] = useState<
+    Array<{
+      id: string;
+      sourceRound: number;
+      mode: 'normal_buff' | 'mid_gold_hp' | 'tower_gain' | 'tower_bonus_buff' | 'boss_special_offer';
+      heroChoices?: HeroDef[];
+      tower?: SummonedTower;
+    }>
+  >([]);
+  const pendingRewardsRef = useRef(pendingRewards);
+  pendingRewardsRef.current = pendingRewards;
+  const [isRewardModalOpen, setIsRewardModalOpen] = useState(false);
+  const activePendingReward = pendingRewards[0] ?? null;
 
   const [participants, setParticipants] = useState<ParticipantState[]>(() =>
     createInitialParticipants(playerName, room, currentUserUid, mc.you)
@@ -1392,15 +1395,32 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
     [mc.noticeAutoMerge, offeredGoGoRounds, showNotice, triggerMergeHighlight]
   );
 
+  const consumeHeadPendingReward = () => {
+    setPendingRewards((prev) => {
+      const next = prev.slice(1);
+      if (next.length === 0) {
+        setIsRewardModalOpen(false);
+      }
+      return next;
+    });
+  };
+
   const handlePickNormalCreepBuff = (buff: CreepBuffDef) => {
     if (
-      phase !== 'CREEP_REWARD' ||
-      (creepRewardMode !== 'normal_buff' && creepRewardMode !== 'tower_bonus_buff')
+      phase !== 'PREP' ||
+      !activePendingReward ||
+      (activePendingReward.mode !== 'normal_buff' &&
+        activePendingReward.mode !== 'tower_bonus_buff')
     ) {
       return;
     }
     unlockMiniChessAudio();
     playMiniChessSfx('cardPick', soundEnabled);
+
+    if (activePendingReward.mode === 'tower_bonus_buff') {
+      // Apply the +5 bonus Gold strictly when claimed (never while deferred)
+      applyGoldDelta(5);
+    }
 
     setTeamCreepBuffs((prev) => {
       if (buff.id === 'creep_atk') {
@@ -1414,14 +1434,11 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
 
     const buffTitle = language === 'en' ? buff.titleEn : buff.title;
     showNotice(mc.creepBuffAppliedNotice.replace('{title}', buffTitle));
-    setCreepRewardMode(null);
-    setPendingBossTower(null);
-    setMidCreepHeroChoices([]);
-    advanceFromRound(round, participants);
+    consumeHeadPendingReward();
   };
 
   const handlePickMidCreepHero = (chosenHero: HeroDef) => {
-    if (phase !== 'CREEP_REWARD' || creepRewardMode !== 'mid_gold_hp') return;
+    if (phase !== 'PREP' || activePendingReward?.mode !== 'mid_gold_hp') return;
     unlockMiniChessAudio();
 
     const rewardResult = grantTwoStarHeroReward(
@@ -1461,24 +1478,28 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
         : mc.creepMidAppliedNotice.replace('{title}', summaryMsg)
     );
 
-    setCreepRewardMode(null);
-    setPendingBossTower(null);
-    setMidCreepHeroChoices([]);
-    advanceFromRound(round, participants);
+    consumeHeadPendingReward();
   };
 
   const handleConfirmBossTower = () => {
-    if (phase !== 'CREEP_REWARD' || creepRewardMode !== 'tower_gain') return;
+    if (phase !== 'PREP' || activePendingReward?.mode !== 'tower_gain') return;
     unlockMiniChessAudio();
     playMiniChessSfx('cardPick', soundEnabled);
-    setCreepRewardMode(null);
-    setPendingBossTower(null);
-    setMidCreepHeroChoices([]);
-    advanceFromRound(round, participants);
+
+    const towerToGrant = activePendingReward.tower;
+    if (towerToGrant) {
+      if (summonedTowersRef.current.length >= 1) {
+        // Safety fallback in case a tower is already present when claiming
+        applyGoldDelta(5);
+      } else {
+        setSummonedTowers((prev) => (prev.length >= 1 ? prev : [...prev, towerToGrant]));
+      }
+    }
+    consumeHeadPendingReward();
   };
 
   const handlePickBossSpecialOffer = (offer: SpecialOfferDef) => {
-    if (phase !== 'CREEP_REWARD' || creepRewardMode !== 'boss_special_offer') return;
+    if (phase !== 'PREP' || activePendingReward?.mode !== 'boss_special_offer') return;
     unlockMiniChessAudio();
     playMiniChessSfx('cardPick', soundEnabled);
 
@@ -1515,10 +1536,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
 
     const offerTitle = language === 'en' ? offer.titleEn : offer.title;
     showNotice(mc.creepSpecialAppliedNotice.replace('{title}', offerTitle));
-    setCreepRewardMode(null);
-    setPendingBossTower(null);
-    setMidCreepHeroChoices([]);
-    advanceFromRound(round, participants);
+    consumeHeadPendingReward();
   };
 
   const finalizeBattleRound = useCallback(
@@ -1736,39 +1754,47 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
       roundAdvanceTimeoutRef.current = window.setTimeout(() => {
         roundAdvanceTimeoutRef.current = null;
         if (isCreepRound && playerWon) {
-          setBattleUnits([]);
-          setPopups([]);
-          setCombatEffects([]);
-          setRoundSummary(null);
-          if (creepRoundKind === 'tower') {
-            if (summonedTowersRef.current.length >= 1) {
-              // Max 1 Archer Tower per match: grant +5 bonus Gold + 3-choice global Team Buff
-              applyGoldDelta(5);
-              setPendingBossTower(null);
-              setMidCreepHeroChoices([]);
-              setCreepRewardMode('tower_bonus_buff');
-            } else {
-              const newTower = createRandomSummonedTower();
-              setSummonedTowers((prev) => (prev.length >= 1 ? prev : [...prev, newTower]));
-              setPendingBossTower(newTower);
-              setMidCreepHeroChoices([]);
-              setCreepRewardMode('tower_gain');
-            }
-          } else if (creepRoundKind === 'mid_gold_hp') {
-            setPendingBossTower(null);
-            setMidCreepHeroChoices(rollOneCostHeroRewardChoices(3));
-            setCreepRewardMode('mid_gold_hp');
-          } else if (creepRoundKind === 'boss') {
-            setPendingBossTower(null);
-            setMidCreepHeroChoices([]);
-            setCreepRewardMode('boss_special_offer');
-          } else {
-            setPendingBossTower(null);
-            setMidCreepHeroChoices([]);
-            setCreepRewardMode('normal_buff');
-          }
-          setPhase('CREEP_REWARD');
-          return;
+          const rewardId = `creep-${currentRound}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+          const hasTowerAlready =
+            summonedTowersRef.current.length >= 1 ||
+            pendingRewardsRef.current.some((r) => r.mode === 'tower_gain');
+
+          const newRewardItem =
+            creepRoundKind === 'tower'
+              ? hasTowerAlready
+                ? {
+                    id: rewardId,
+                    sourceRound: currentRound,
+                    mode: 'tower_bonus_buff' as const,
+                  }
+                : {
+                    id: rewardId,
+                    sourceRound: currentRound,
+                    mode: 'tower_gain' as const,
+                    tower: createRandomSummonedTower(),
+                  }
+              : creepRoundKind === 'mid_gold_hp'
+                ? {
+                    id: rewardId,
+                    sourceRound: currentRound,
+                    mode: 'mid_gold_hp' as const,
+                    heroChoices: rollOneCostHeroRewardChoices(3),
+                  }
+                : creepRoundKind === 'boss'
+                  ? {
+                      id: rewardId,
+                      sourceRound: currentRound,
+                      mode: 'boss_special_offer' as const,
+                    }
+                  : {
+                      id: rewardId,
+                      sourceRound: currentRound,
+                      mode: 'normal_buff' as const,
+                    };
+
+          // Append reward to FIFO queue without applying effects or blocking the next Prep round
+          setPendingRewards((prev) => [...prev, newRewardItem]);
+          setIsRewardModalOpen(true);
         }
         advanceFromRound(currentRound, nextParticipants);
       }, 1700);
@@ -1826,6 +1852,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
       }
       return p;
     });
+    setIsRewardModalOpen(false);
     setParticipants(nextParticipants);
     setPhase('GAME_OVER');
     playMiniChessSfx('defeat', soundEnabledRef.current);
@@ -1911,6 +1938,8 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
     setSelectedUid(null);
     setInspectedSynergyId(null);
     setDragState(null);
+    // Close any open reward modal when battle begins without auto-claiming or clearing pendingRewards
+    setIsRewardModalOpen(false);
 
     const playerBattleUnits = createBattleUnitsFromTeam(
       activeBoard.map((u) => ({
@@ -2082,9 +2111,9 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
     setBuffs({ hpPct: 0, atkPct: 0, flatShield: 0 });
     setTeamCreepBuffs({ atkPct: 0, hpPct: 0, atkSpeedPct: 0 });
     setSummonedTowers([]);
-    setCreepRewardMode(null);
-    setPendingBossTower(null);
-    setMidCreepHeroChoices([]);
+    setPendingRewards([]);
+    pendingRewardsRef.current = [];
+    setIsRewardModalOpen(false);
     setDragState(null);
     setParticipants(freshParticipants);
     setOwnedUnits(freshUnits);
@@ -2122,11 +2151,11 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
       : phase === 'GO_GO_CARD'
         ? mc.phaseGoGo
         : phase === 'CREEP_REWARD'
-          ? creepRewardMode === 'boss_special_offer'
+          ? activePendingReward?.mode === 'boss_special_offer'
             ? mc.creepBossName
-            : creepRewardMode === 'tower_gain' || creepRewardMode === 'tower_bonus_buff'
+            : activePendingReward?.mode === 'tower_gain' || activePendingReward?.mode === 'tower_bonus_buff'
               ? mc.creepTowerName
-              : creepRewardMode === 'mid_gold_hp'
+              : activePendingReward?.mode === 'mid_gold_hp'
                 ? mc.creepMidName
                 : mc.creepNormalName
           : phase === 'BATTLE'
@@ -2195,6 +2224,41 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
               </span>
             )}
           </div>
+
+          {pendingRewards.length > 0 && (
+            <button
+              type="button"
+              disabled={phase !== 'PREP'}
+              onClick={() => {
+                if (phase !== 'PREP') return;
+                unlockMiniChessAudio();
+                setIsRewardModalOpen(true);
+              }}
+              aria-label={`${mc.pendingRewardBtn} (${pendingRewards.length})${
+                phase !== 'PREP' ? ` · ${mc.targetPrepOnly}` : ''
+              }`}
+              title={`${mc.pendingRewardTooltip}${
+                phase !== 'PREP' ? ` · ${mc.targetPrepOnly}` : ''
+              }`}
+              className={`inline-flex items-center gap-1 h-6 lg:h-7 px-1.5 lg:px-2 rounded-lg border text-[9px] lg:text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 ${
+                phase !== 'PREP'
+                  ? 'bg-slate-100 border-slate-200 text-slate-500 opacity-70 cursor-not-allowed'
+                  : 'bg-amber-50 border-amber-300 text-amber-800 hover:bg-amber-100 cursor-pointer'
+              }`}
+            >
+              <Gift className="w-3 h-3 lg:w-3.5 lg:h-3.5 shrink-0" />
+              <span className="hidden sm:inline">{mc.pendingRewardBtn}</span>
+              <span
+                className={`inline-flex items-center justify-center min-w-[15px] h-[15px] px-1 rounded-full text-[9px] font-extrabold tabular-nums leading-none ${
+                  phase !== 'PREP'
+                    ? 'bg-slate-400 text-white'
+                    : 'bg-amber-600 text-white'
+                }`}
+              >
+                {pendingRewards.length}
+              </span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -3779,38 +3843,72 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
           );
         })()}
 
-      {/* Creep Round Reward Modal (R1 Team Buff, R5 Gold/HP, R9 Archer Tower max 1x, R13 Boss Special Offer) */}
-      {phase === 'CREEP_REWARD' && creepRewardMode && (
+      {/* Creep Round Reward Modal (FIFO Queue, Deferrable without pausing Prep Timer) */}
+      {isRewardModalOpen && activePendingReward && phase === 'PREP' && (
         <div
-          className="fixed inset-0 z-[75] flex items-center justify-center p-4 bg-black/55 backdrop-blur-[1px]"
+          className="fixed inset-0 z-[75] flex items-center justify-center p-2.5 sm:p-4 bg-black/55 backdrop-blur-[1px]"
           role="dialog"
           aria-modal="true"
+          onClick={() => setIsRewardModalOpen(false)}
         >
-          <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-[#E6ECE9] p-4 space-y-3">
-            {creepRewardMode === 'normal_buff' || creepRewardMode === 'tower_bonus_buff' ? (
+          <div
+            className="w-full max-w-md max-h-[94dvh] overflow-y-auto bg-white rounded-2xl shadow-2xl border border-[#E6ECE9] p-3 sm:p-4 space-y-2.5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Queue & Defer Top Bar (timer keeps running visibly) */}
+            <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[#E6ECE9]">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold whitespace-nowrap">
+                  <Gift className="w-3 h-3 shrink-0" />
+                  <span>
+                    {mc.rewardSourceRound.replace('{r}', String(activePendingReward.sourceRound))}
+                  </span>
+                </span>
+                {pendingRewards.length > 1 && (
+                  <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-slate-700 text-[10px] font-bold tabular-nums whitespace-nowrap">
+                    {mc.rewardQueueStep.replace('{n}', String(pendingRewards.length))}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-[#F4FBF7] border border-[#008069]/30 text-[#008069] text-[10px] font-extrabold tabular-nums">
+                  {prepSecondsLeft}s
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setIsRewardModalOpen(false)}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-[#CBD5E1] bg-white hover:bg-slate-50 text-[#334155] text-[10px] font-bold transition-colors cursor-pointer"
+                >
+                  <span>{mc.deferRewardBtn}</span>
+                  <X className="w-3 h-3 shrink-0" />
+                </button>
+              </div>
+            </div>
+
+            {activePendingReward.mode === 'normal_buff' || activePendingReward.mode === 'tower_bonus_buff' ? (
               <>
-                <div className="text-center space-y-1">
-                  <div className="inline-flex items-center gap-1.5 text-[#008069] font-display text-sm font-extrabold">
+                <div className="text-center space-y-0.5">
+                  <div className="inline-flex items-center gap-1.5 text-[#008069] font-display text-xs sm:text-sm font-extrabold">
                     <Shield className="w-4 h-4" />
                     <span>
-                      {creepRewardMode === 'tower_bonus_buff'
+                      {activePendingReward.mode === 'tower_bonus_buff'
                         ? mc.creepBossBonusBuffTitle
                         : mc.creepNormalRewardTitle}
                     </span>
                   </div>
-                  <p className="text-xs text-[#54656F]">
-                    {creepRewardMode === 'tower_bonus_buff'
+                  <p className="text-[11px] sm:text-xs text-[#54656F]">
+                    {activePendingReward.mode === 'tower_bonus_buff'
                       ? mc.creepBossBonusBuffSub
                       : mc.creepNormalRewardSub}
                   </p>
                 </div>
-                <div className="space-y-2">
+                <div className="space-y-1.5">
                   {CREEP_BUFF_CHOICES.map((buff) => (
                     <button
                       key={buff.id}
                       type="button"
                       onClick={() => handlePickNormalCreepBuff(buff)}
-                      className="w-full text-left rounded-xl border border-[#D8E3DF] bg-[#F8FAFB] hover:bg-[#E7F8F2] hover:border-[#008069] p-3 transition-colors cursor-pointer"
+                      className="w-full text-left rounded-xl border border-[#D8E3DF] bg-[#F8FAFB] hover:bg-[#E7F8F2] hover:border-[#008069] p-2.5 transition-colors cursor-pointer"
                     >
                       <p
                         className="font-display text-xs font-extrabold"
@@ -3818,34 +3916,34 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                       >
                         {language === 'en' ? buff.titleEn : buff.title}
                       </p>
-                      <p className="text-[11px] text-[#54656F] mt-0.5">
+                      <p className="text-[10.5px] sm:text-[11px] text-[#54656F] mt-0.5">
                         {language === 'en' ? buff.descEn : buff.desc}
                       </p>
                     </button>
                   ))}
                 </div>
               </>
-            ) : creepRewardMode === 'mid_gold_hp' ? (
+            ) : activePendingReward.mode === 'mid_gold_hp' ? (
               <>
-                <div className="text-center space-y-1">
-                  <div className="inline-flex items-center gap-1.5 text-amber-700 font-display text-sm font-extrabold">
+                <div className="text-center space-y-0.5">
+                  <div className="inline-flex items-center gap-1.5 text-amber-700 font-display text-xs sm:text-sm font-extrabold">
                     <Sparkles className="w-4 h-4" />
                     <span>{mc.creepMidRewardTitle}</span>
                   </div>
-                  <p className="text-xs text-[#54656F]">{mc.creepMidRewardSub}</p>
+                  <p className="text-[11px] sm:text-xs text-[#54656F]">{mc.creepMidRewardSub}</p>
                 </div>
                 <div className="grid grid-cols-3 gap-2">
-                  {midCreepHeroChoices.map((hero) => (
+                  {(activePendingReward.heroChoices ?? []).map((hero) => (
                     <button
                       key={hero.id}
                       type="button"
                       onClick={() => handlePickMidCreepHero(hero)}
-                      className="flex flex-col items-center gap-1.5 rounded-xl border border-[#D8E3DF] bg-[#F8FAFB] hover:bg-[#E7F8F2] hover:border-[#008069] p-2.5 transition-colors cursor-pointer text-center"
+                      className="flex flex-col items-center gap-1 rounded-xl border border-[#D8E3DF] bg-[#F8FAFB] hover:bg-[#E7F8F2] hover:border-[#008069] p-2 transition-colors cursor-pointer text-center"
                     >
                       <span className="text-[10px] font-black text-sky-600 leading-none">
                         ★★
                       </span>
-                      <MiniChessHeroVector heroId={hero.id} team="player" size={42} />
+                      <MiniChessHeroVector heroId={hero.id} team="player" size={38} />
                       <div className="space-y-0.5 w-full">
                         <p className="font-display text-xs font-extrabold text-[#111B21] truncate">
                           {hero.name}
@@ -3854,23 +3952,23 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                           {hero.cost}G
                         </p>
                       </div>
-                      <div className="flex flex-wrap items-center justify-center gap-1">
+                      <div className="flex flex-wrap items-center justify-center gap-0.5">
                         {getHeroFactions(hero).map((fid) => (
                           <span
                             key={fid}
-                            className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-white border border-[#E6ECE9] text-[9.5px] font-semibold text-[#54656F]"
+                            className="inline-flex items-center gap-0.5 px-1 py-0.5 rounded bg-white border border-[#E6ECE9] text-[9px] font-semibold text-[#54656F]"
                           >
                             <FactionVectorIcon factionId={fid} size={10} />
-                            <span className="truncate max-w-[64px]">{FACTIONS[fid].name}</span>
+                            <span className="truncate max-w-[58px]">{FACTIONS[fid].name}</span>
                           </span>
                         ))}
                         {getHeroRoles(hero).map((rid) => (
                           <span
                             key={rid}
-                            className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-white border border-[#E6ECE9] text-[9.5px] font-semibold text-[#54656F]"
+                            className="inline-flex items-center gap-0.5 px-1 py-0.5 rounded bg-white border border-[#E6ECE9] text-[9px] font-semibold text-[#54656F]"
                           >
                             <RoleVectorIcon roleId={rid} size={10} />
-                            <span className="truncate max-w-[64px]">{ROLES[rid].name}</span>
+                            <span className="truncate max-w-[58px]">{ROLES[rid].name}</span>
                           </span>
                         ))}
                       </div>
@@ -3878,16 +3976,16 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                   ))}
                 </div>
               </>
-            ) : creepRewardMode === 'boss_special_offer' ? (
+            ) : activePendingReward.mode === 'boss_special_offer' ? (
               <>
-                <div className="text-center space-y-1">
-                  <div className="inline-flex items-center gap-1.5 text-[#008069] font-display text-sm font-extrabold">
+                <div className="text-center space-y-0.5">
+                  <div className="inline-flex items-center gap-1.5 text-[#008069] font-display text-xs sm:text-sm font-extrabold">
                     <Sparkles className="w-4 h-4" />
                     <span>{mc.creepSpecialOfferTitle}</span>
                   </div>
-                  <p className="text-xs text-[#54656F]">{mc.creepSpecialOfferSub}</p>
+                  <p className="text-[11px] sm:text-xs text-[#54656F]">{mc.creepSpecialOfferSub}</p>
                 </div>
-                <div className="space-y-2">
+                <div className="space-y-1.5">
                   {(extraSlotCardUsed || extraSlotCardAppeared
                     ? BOSS_SPECIAL_OFFERS.filter((o) => o.id !== 'offer_slot')
                     : BOSS_SPECIAL_OFFERS.filter((o) => o.id !== 'offer_bulwark')
@@ -3896,7 +3994,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                       key={offer.id}
                       type="button"
                       onClick={() => handlePickBossSpecialOffer(offer)}
-                      className="w-full text-left rounded-xl border border-[#D8E3DF] bg-[#F8FAFB] hover:bg-[#E7F8F2] hover:border-[#008069] p-3 transition-colors cursor-pointer"
+                      className="w-full text-left rounded-xl border border-[#D8E3DF] bg-[#F8FAFB] hover:bg-[#E7F8F2] hover:border-[#008069] p-2.5 transition-colors cursor-pointer"
                     >
                       <p
                         className="font-display text-xs font-extrabold"
@@ -3904,7 +4002,7 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                       >
                         {language === 'en' ? offer.titleEn : offer.title}
                       </p>
-                      <p className="text-[11px] text-[#54656F] mt-0.5">
+                      <p className="text-[10.5px] sm:text-[11px] text-[#54656F] mt-0.5">
                         {language === 'en' ? offer.descEn : offer.desc}
                       </p>
                     </button>
@@ -3912,37 +4010,37 @@ export const SsmMiniChessArena: React.FC<SsmMiniChessArenaProps> = ({
                 </div>
               </>
             ) : (
-              pendingBossTower && (
-                <div className="text-center space-y-3">
-                  <div className="inline-flex items-center gap-1.5 text-amber-700 font-display text-sm font-extrabold">
+              activePendingReward.tower && (
+                <div className="text-center space-y-2">
+                  <div className="inline-flex items-center gap-1.5 text-amber-700 font-display text-xs sm:text-sm font-extrabold">
                     <Sparkles className="w-4 h-4" />
                     <span>{mc.creepBossRewardTitle}</span>
                   </div>
-                  <div className="mx-auto w-24 h-24 rounded-2xl bg-amber-50 border border-amber-300 flex items-center justify-center">
-                    <SpecialUnitVector kind="archer_tower" team="player" size={64} />
+                  <div className="mx-auto w-20 h-20 rounded-2xl bg-amber-50 border border-amber-300 flex items-center justify-center">
+                    <SpecialUnitVector kind="archer_tower" team="player" size={56} />
                   </div>
-                  <p className="text-xs text-[#54656F] leading-relaxed">
+                  <p className="text-[11px] sm:text-xs text-[#54656F] leading-relaxed">
                     {mc.creepBossRewardSub}
                   </p>
-                  <div className="rounded-xl bg-[#F8FAFB] border border-[#E6ECE9] p-2.5 space-y-1.5">
+                  <div className="rounded-xl bg-[#F8FAFB] border border-[#E6ECE9] p-2 space-y-1">
                     <p className="text-[11px] font-bold text-[#111B21]">
                       {mc.creepTowerTraitsLabel}
                     </p>
                     <div className="flex items-center justify-center gap-2">
-                      <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-[#D8E3DF] text-xs font-bold text-[#111B21]">
-                        <FactionVectorIcon factionId={pendingBossTower.faction} size={14} />
-                        <span>{FACTIONS[pendingBossTower.faction].name}</span>
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white border border-[#D8E3DF] text-xs font-bold text-[#111B21]">
+                        <FactionVectorIcon factionId={activePendingReward.tower.faction} size={14} />
+                        <span>{FACTIONS[activePendingReward.tower.faction].name}</span>
                       </span>
-                      <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-[#D8E3DF] text-xs font-bold text-[#111B21]">
-                        <RoleVectorIcon roleId={pendingBossTower.role} size={14} />
-                        <span>{ROLES[pendingBossTower.role].name}</span>
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white border border-[#D8E3DF] text-xs font-bold text-[#111B21]">
+                        <RoleVectorIcon roleId={activePendingReward.tower.role} size={14} />
+                        <span>{ROLES[activePendingReward.tower.role].name}</span>
                       </span>
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={handleConfirmBossTower}
-                    className="w-full py-2.5 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-xs font-bold transition-colors cursor-pointer"
+                    className="w-full py-2 px-4 rounded-xl bg-[#008069] hover:bg-[#006B57] text-white text-xs font-bold transition-colors cursor-pointer"
                   >
                     {mc.creepContinueBtn}
                   </button>

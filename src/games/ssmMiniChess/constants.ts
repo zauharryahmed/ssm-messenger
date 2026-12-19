@@ -1285,6 +1285,11 @@ export const MINI_CHESS_UI = {
     lovelyActiveBadge: 'Aktif R1–R10',
     lovelyExpiredBadge: 'Selesai (R10)',
     lovelyExpiredDesc: 'Bonus +1 Gold/ronde telah berakhir mulai R11 (interest tetap aktif).',
+    pendingRewardBtn: 'Reward',
+    deferRewardBtn: 'Tunda',
+    pendingRewardTooltip: 'Buka antrean reward tertunda',
+    rewardQueueStep: 'Antrean {n}',
+    rewardSourceRound: 'Hadiah R{r}',
   },
   en: {
     lobby: 'Lobby',
@@ -1468,6 +1473,11 @@ export const MINI_CHESS_UI = {
     lovelyActiveBadge: 'Active R1–R10',
     lovelyExpiredBadge: 'Ended (R10)',
     lovelyExpiredDesc: 'Bonus +1 Gold/round ended starting R11 (interest remains active).',
+    pendingRewardBtn: 'Reward',
+    deferRewardBtn: 'Defer',
+    pendingRewardTooltip: 'Open pending reward queue',
+    rewardQueueStep: 'Queue {n}',
+    rewardSourceRound: 'R{r} Reward',
   },
 } as const;
 

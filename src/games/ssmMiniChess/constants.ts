@@ -17,7 +17,7 @@ import type {
 
 export const BOARD_SIZE = 6;
 export const BENCH_CAPACITY = 6;
-export const INITIAL_GOLD = 10;
+export const INITIAL_GOLD = 5;
 export const ROUND_BASE_GOLD_LOSS = 3;
 export const ROUND_BASE_GOLD_WIN = 4;
 export const ROUND_BASE_GOLD_BOSS_WIN = 5;

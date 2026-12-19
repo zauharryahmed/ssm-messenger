@@ -42,8 +42,8 @@ export const ARCHER_TOWER_BASE_HP = 660;
 export const ARCHER_TOWER_BASE_ATK = 72;
 export const ARCHER_TOWER_BASE_COOLDOWN_TICKS = 3;
 export const ARCHER_TOWER_RANGE = BOARD_SIZE;
-export const SUMMON_ACTION_INTERVAL = 5;
-export const SUMMON_INHERIT_RATIO = 0.1;
+export const SUMMON_ACTION_INTERVAL = 4;
+export const SUMMON_INHERIT_RATIO = 0.2;
 export const SUMMON_STAR2_MULT = 2.2;
 
 export interface ShopOddsTier {
@@ -155,10 +155,10 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
     colorHex: '#7E22CE',
     bgTint: '#F3E8FF',
     borderTint: '#D8B4FE',
-    bonus2Desc: '2/3: +12% ATK Summoner & panggil monster kecil (10% ATK/HP) tiap 5 aksi',
-    bonus3Desc: '3/3: +18% ATK & +18% SPD Summoner + Monster ★2 dapat Shield 25% HP',
-    bonus2DescEn: '2/3: +12% Summoner ATK & summon mini monster (10% ATK/HP) every 5 actions',
-    bonus3DescEn: '3/3: +18% ATK & +18% SPD Summoners + ★2 Monster gains 25% HP Shield',
+    bonus2Desc: '2/3: +12% ATK Summoner & panggil monster kecil (20% ATK/HP) tiap 4 aksi',
+    bonus3Desc: '3/3: +18% ATK & +18% SPD Summoner + Monster ★2 (20%×2.2) dapat Shield 25% HP',
+    bonus2DescEn: '2/3: +12% Summoner ATK & summon mini monster (20% ATK/HP) every 4 actions',
+    bonus3DescEn: '3/3: +18% ATK & +18% SPD Summoners + ★2 Monster (20%×2.2) gains 25% HP Shield',
   },
 };
 
@@ -831,8 +831,8 @@ export const HERO_ROSTER: HeroDef[] = [
       basicDescEn: '100% ATK melee hit',
       name: 'Panggil Kumbang',
       nameEn: 'Beetle Call',
-      skillDesc: '125% ATK & +18% HP Shield · Summon/5 aksi',
-      skillDescEn: '125% ATK & +18% HP Shield · Summon/5 act',
+      skillDesc: '125% ATK & +18% Shield · Summon 20%/4 aksi',
+      skillDescEn: '125% ATK & +18% Shield · Summon 20%/4 act',
       maxMana: 100,
       kind: 'shield_bash',
     },
@@ -855,8 +855,8 @@ export const HERO_ROSTER: HeroDef[] = [
       basicDescEn: '100% ATK ranged shot',
       name: 'Panah Berudu',
       nameEn: 'Tadpole Volley',
-      skillDesc: '160% ATK tembus Shield · Summon/5 aksi',
-      skillDescEn: '160% ATK pierces Shield · Summon/5 act',
+      skillDesc: '160% ATK tembus Shield · Summon 20%/4 aksi',
+      skillDescEn: '160% ATK pierces Shield · Summon 20%/4 act',
       maxMana: 100,
       kind: 'pierce_shot',
     },
@@ -879,8 +879,8 @@ export const HERO_ROSTER: HeroDef[] = [
       basicDescEn: '100% ATK ranged bolt',
       name: 'Pakta Gagak',
       nameEn: 'Crow Pact',
-      skillDesc: '140% ATK & Heal sekutu · Summon/5 aksi',
-      skillDescEn: '140% ATK & Heal ally · Summon/5 act',
+      skillDesc: '140% ATK & Heal sekutu · Summon 20%/4 aksi',
+      skillDescEn: '140% ATK & Heal ally · Summon 20%/4 act',
       maxMana: 100,
       kind: 'heal_ally',
     },

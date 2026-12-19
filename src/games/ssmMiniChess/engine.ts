@@ -2745,7 +2745,7 @@ export function stepBattleTick(
       }
     }
 
-    // Summoner trigger: spawn a mini monster every SUMMON_ACTION_INTERVAL (5) Basic Attack/Skill actions
+    // Summoner trigger: spawn a mini monster every SUMMON_ACTION_INTERVAL (4) Basic Attack/Skill actions
     if (
       actor.currentHp > 0 &&
       !actor.isSummonedMinion &&
